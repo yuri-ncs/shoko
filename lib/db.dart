@@ -49,6 +49,9 @@ class Db {
       path ?? p.join(await f.getDatabasesPath(), 'shoko.db'),
       options: OpenDatabaseOptions(
         version: 1,
+        // A tela e a tarefa diária abrem o mesmo arquivo; com instância única,
+        // o close() de uma fecharia a conexão da outra.
+        singleInstance: false,
         onCreate: (db, _) async {
           await db.execute('''
 CREATE TABLE novels(id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL,

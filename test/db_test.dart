@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shoko/db.dart';
 import 'package:shoko/models.dart';
@@ -93,5 +95,17 @@ void main() {
     await db.setSetting('font', '18');
     await db.setSetting('font', '20');
     expect(await db.getSetting('font'), '20');
+  });
+
+  test('fechar uma conexão não derruba outra no mesmo arquivo (tela x tarefa diária)', () async {
+    final dir = Directory.systemTemp.createTempSync('shoko');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final path = '${dir.path}/shoko.db';
+    final ui = await Db.open(path: path, factory: databaseFactoryFfi);
+    final background = await Db.open(path: path, factory: databaseFactoryFfi);
+    await background.close();
+    await ui.setSetting('k', 'v');
+    expect(await ui.getSetting('k'), 'v');
+    await ui.close();
   });
 }
