@@ -1,0 +1,154 @@
+/// Tudo que conhece o freewebnovel.com: extração (funções puras) e rede.
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:html/parser.dart' as html;
+import 'package:http/http.dart' as http;
+
+import 'models.dart';
+
+const baseUrl = 'https://freewebnovel.com';
+const userAgent =
+    'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36';
+
+/// Máximo que o endpoint de índice do site aceita por página.
+const _indexPageSize = 200;
+
+String _abs(String href) => Uri.parse(baseUrl).resolve(href).toString();
+
+final _slugRe = RegExp(r'/novel/([^/?#\s]+)');
+
+String? slugFromInput(String text) =>
+    RegExp(r'freewebnovel\.com/novel/([^/?#\s]+)').firstMatch(text)?.group(1);
+
+// ---------------------------------------------------------------- extração
+
+List<SearchResult> parseSearch(String body) {
+  final out = <SearchResult>[];
+  for (final row in html.parse(body).querySelectorAll('div.li-row')) {
+    final a = row.querySelector('h3.tit a');
+    final slug = _slugRe.firstMatch(a?.attributes['href'] ?? '')?.group(1);
+    final title = a?.text.trim() ?? '';
+    if (slug == null || title.isEmpty) continue;
+    final cover = row.querySelector('div.pic img')?.attributes['src'];
+    out.add(SearchResult(slug, title, cover == null ? '' : _abs(cover)));
+  }
+  return out;
+}
+
+NovelInfo parseNovel(String body, String slug) {
+  final doc = html.parse(body);
+  final title = doc.querySelector('h1.tit')?.text.trim() ?? '';
+  final latest = doc
+      .querySelector('meta[property="og:novel:lastest_chapter_url"]')
+      ?.attributes['content'];
+  if (title.isEmpty || latest == null || latest.isEmpty) {
+    throw const ParseException('página da novel sem título ou último capítulo');
+  }
+  final cover = doc.querySelector('div.pic img')?.attributes['src'];
+  return NovelInfo(slug, title, cover == null ? '' : _abs(cover), _abs(latest));
+}
+
+/// Resposta JSON de `/novel/<slug>?ajax=chapters&page=N`.
+IndexPage parseIndexJson(String body) {
+  final Object? data;
+  try {
+    data = jsonDecode(body);
+  } on FormatException {
+    throw const ParseException('índice de capítulos não é JSON');
+  }
+  if (data is! Map || data['code'] != 200 || data['html'] is! String) {
+    throw const ParseException('índice de capítulos com formato inesperado');
+  }
+  final chapters = [
+    for (final a in html.parseFragment(data['html'] as String).querySelectorAll('a[href]'))
+      ChapterRef(a.text.trim(), _abs(a.attributes['href']!)),
+  ];
+  if (chapters.isEmpty) throw const ParseException('índice de capítulos vazio');
+  return IndexPage(chapters, int.tryParse('${data['totalPage']}') ?? 1);
+}
+
+ChapterContent parseChapter(String body) {
+  final doc = html.parse(body);
+  final article = doc.querySelector('div#article');
+  final paragraphs = [
+    for (final p in article?.querySelectorAll('p') ?? const [])
+      if (p.text.trim().isNotEmpty) p.text.trim(),
+  ];
+  if (paragraphs.isEmpty) throw const ParseException('capítulo sem texto');
+  final title = doc.querySelector('span.chapter')?.text.trim() ??
+      article?.querySelector('h4')?.text.trim() ??
+      '';
+  return ChapterContent(title, paragraphs.join('\n\n'));
+}
+
+// -------------------------------------------------------------------- rede
+
+/// GET (ou POST de busca, com [formKeyword]). Lança [FetchException] em
+/// qualquer falha de rede, status != 200 ou página de desafio do Cloudflare.
+Future<String> fetchHtml(Uri url, {String? formKeyword, bool ajax = false, http.Client? client}) async {
+  final c = client ?? http.Client();
+  final headers = {'User-Agent': userAgent, if (ajax) 'X-Requested-With': 'XMLHttpRequest'};
+  try {
+    final r = await (formKeyword == null
+            ? c.get(url, headers: headers)
+            : c.post(url, headers: headers, body: {'keyword': formKeyword}))
+        .timeout(const Duration(seconds: 20));
+    if (r.statusCode != 200) throw FetchException('HTTP ${r.statusCode}');
+    final body = utf8.decode(r.bodyBytes, allowMalformed: true);
+    // Não usar só "Just a moment": a frase pode aparecer no texto de um capítulo.
+    if (body.contains('<title>Just a moment') || body.contains('cf-challenge')) {
+      throw const FetchException('site pediu verificação (Cloudflare)');
+    }
+    return body;
+  } on TimeoutException {
+    throw const FetchException('tempo esgotado');
+  } on SocketException catch (e) {
+    throw FetchException(e.message);
+  } on http.ClientException catch (e) {
+    throw FetchException(e.message);
+  } finally {
+    if (client == null) c.close();
+  }
+}
+
+Future<List<SearchResult>> search(String keyword, {http.Client? client}) async =>
+    parseSearch(await fetchHtml(Uri.parse('$baseUrl/search'), formKeyword: keyword, client: client));
+
+Future<NovelInfo> fetchNovel(String slug, {http.Client? client}) async =>
+    parseNovel(await fetchHtml(Uri.parse('$baseUrl/novel/$slug'), client: client), slug);
+
+Future<ChapterContent> fetchChapter(String url, {http.Client? client}) async =>
+    parseChapter(await fetchHtml(Uri.parse(url), client: client));
+
+Future<IndexPage> _fetchIndexPage(String slug, int page, http.Client? client) async {
+  final url = Uri.parse('$baseUrl/novel/$slug').replace(
+    queryParameters: {'ajax': 'chapters', 'page': '$page', 'pageSize': '$_indexPageSize'},
+  );
+  return parseIndexJson(await fetchHtml(url, ajax: true, client: client));
+}
+
+Future<List<ChapterRef>> fetchAllChapters(String slug, {http.Client? client}) async {
+  final first = await _fetchIndexPage(slug, 1, client);
+  return [
+    ...first.chapters,
+    for (var p = 2; p <= first.totalPage; p++) ...(await _fetchIndexPage(slug, p, client)).chapters,
+  ];
+}
+
+/// Capítulos posteriores a [lastKnownUrl], em ordem. Lê o índice do fim para
+/// o começo e para na página que contém o último conhecido.
+Future<List<ChapterRef>> fetchNewChapters(String slug, String lastKnownUrl, {http.Client? client}) async {
+  final first = await _fetchIndexPage(slug, 1, client);
+  final after = <ChapterRef>[];
+  for (var p = first.totalPage; p >= 1; p--) {
+    final chapters = p == 1 ? first.chapters : (await _fetchIndexPage(slug, p, client)).chapters;
+    final i = chapters.indexWhere((c) => c.url == lastKnownUrl);
+    if (i >= 0) return [...chapters.sublist(i + 1), ...after];
+    after.insertAll(0, chapters);
+  }
+  throw const ParseException('último capítulo conhecido não está mais no índice');
+}

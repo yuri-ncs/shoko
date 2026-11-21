@@ -1,0 +1,97 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shoko/db.dart';
+import 'package:shoko/models.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+String ch(int n) => 'https://freewebnovel.com/novel/x/chapter-$n';
+List<ChapterRef> refs(int from, int to) => [for (var n = from; n <= to; n++) ChapterRef('C$n', ch(n))];
+
+void main() {
+  sqfliteFfiInit();
+  late Db db;
+  late int id;
+  final t0 = DateTime.fromMillisecondsSinceEpoch(1000000);
+  final t1 = DateTime.fromMillisecondsSinceEpoch(2000000);
+  final info = NovelInfo('x', 'X Novel', 'https://freewebnovel.com/x.jpg', ch(5));
+
+  setUp(() async {
+    db = await Db.open(path: inMemoryDatabasePath, factory: databaseFactoryFfi);
+    id = await db.addNovel(info, refs(1, 5), t0);
+  });
+  tearDown(() => db.close());
+
+  test('addNovel: tudo não lido, checado agora', () async {
+    final n = (await db.novels()).single;
+    expect(n.unread, 5);
+    expect(n.pointerOrd, 0);
+    expect(n.checkedAt, t0);
+    expect(n.latestUrl, ch(5));
+    expect(await db.lastChapterUrl(id), ch(5));
+  });
+
+  test('addNovel repetido não duplica', () async {
+    expect(await db.addNovel(info, refs(1, 5), t1), id);
+    expect((await db.chapters(id)).length, 5);
+    expect((await db.novels()).single.checkedAt, t0);
+  });
+
+  test('ponteiro só avança sozinho', () async {
+    await db.openChapter(id, 3);
+    expect((await db.novel(id))!.unread, 2);
+    await db.openChapter(id, 1);
+    expect((await db.novel(id))!.pointerOrd, 3);
+  });
+
+  test('saveScroll só grava no capítulo do ponteiro', () async {
+    await db.openChapter(id, 3);
+    await db.saveScroll(id, 3, 120.0);
+    await db.saveScroll(id, 1, 50.0);
+    expect((await db.novel(id))!.pointerOffset, 120.0);
+  });
+
+  test('setPointer volta de propósito', () async {
+    await db.openChapter(id, 3);
+    await db.saveScroll(id, 3, 120.0);
+    await db.setPointer(id, 1);
+    final n = (await db.novel(id))!;
+    expect(n.pointerOrd, 1);
+    expect(n.pointerOffset, 0);
+    expect(n.unread, 4);
+  });
+
+  test('appendChapters é idempotente', () async {
+    expect(await db.appendChapters(id, refs(6, 7), ch(7), t1), 2);
+    var n = (await db.novel(id))!;
+    expect(n.unread, 7);
+    expect(n.latestUrl, ch(7));
+    expect(n.checkedAt, t1);
+    expect((await db.chapter(id, 7))!.url, ch(7));
+    expect(await db.appendChapters(id, refs(6, 7), ch(7), t1), 0);
+    n = (await db.novel(id))!;
+    expect(n.unread, 7);
+    expect((await db.chapters(id)).length, 7);
+  });
+
+  test('conteúdo guardado sobrevive e a listagem não o carrega', () async {
+    final c = (await db.chapter(id, 2))!;
+    await db.saveContent(c.id, 'texto');
+    await db.appendChapters(id, refs(6, 6), ch(6), t1);
+    expect((await db.chapter(id, 2))!.content, 'texto');
+    final list = await db.chapters(id);
+    expect(list.map((e) => e.ord), [6, 5, 4, 3, 2, 1]);
+    expect(list.every((e) => e.content == null), isTrue);
+  });
+
+  test('deleteNovel remove novel e capítulos', () async {
+    await db.deleteNovel(id);
+    expect(await db.novels(), isEmpty);
+    expect(await db.chapter(id, 1), isNull);
+  });
+
+  test('settings', () async {
+    expect(await db.getSetting('font'), isNull);
+    await db.setSetting('font', '18');
+    await db.setSetting('font', '20');
+    expect(await db.getSetting('font'), '20');
+  });
+}
