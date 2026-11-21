@@ -1,0 +1,103 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shoko/checker.dart';
+import 'package:shoko/db.dart';
+import 'package:shoko/models.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+String ch(String slug, int n) => 'https://freewebnovel.com/novel/$slug/chapter-$n';
+List<ChapterRef> refs(String slug, int to) => [for (var n = 1; n <= to; n++) ChapterRef('C$n', ch(slug, n))];
+
+void main() {
+  sqfliteFfiInit();
+  late Db db;
+  late Map<String, int> site; // slug -> total de capítulos no "site"
+  late Set<String> blocked;
+  late int requests;
+  late MockClient client;
+  final t0 = DateTime.fromMillisecondsSinceEpoch(1000000);
+  final t1 = DateTime.fromMillisecondsSinceEpoch(2000000);
+
+  Future<NovelRow> add(String slug, int known) async {
+    final id = await db.addNovel(NovelInfo(slug, slug, '', ch(slug, known)), refs(slug, known), t0);
+    return (await db.novel(id))!;
+  }
+
+  setUp(() async {
+    db = await Db.open(path: inMemoryDatabasePath, factory: databaseFactoryFfi);
+    site = {};
+    blocked = {};
+    requests = 0;
+    client = MockClient((r) async {
+      requests++;
+      final slug = r.url.pathSegments[1];
+      if (blocked.contains(slug)) {
+        return http.Response(File('test/fixtures/challenge.html').readAsStringSync(), 200);
+      }
+      final total = site[slug]!;
+      if (r.url.queryParameters['ajax'] == 'chapters') {
+        return http.Response(
+            jsonEncode({
+              'code': 200,
+              'totalPage': 1,
+              'html': [for (var n = 1; n <= total; n++) '<li><a href="/novel/$slug/chapter-$n">C$n</a></li>'].join(),
+            }),
+            200);
+      }
+      return http.Response(
+          '<h1 class="tit">$slug</h1>'
+          '<meta property="og:novel:lastest_chapter_url" content="${ch(slug, total)}">',
+          200);
+    });
+  });
+  tearDown(() => db.close());
+
+  test('sem mudança: 0, uma requisição, marca checado', () async {
+    site['a'] = 5;
+    final n = await add('a', 5);
+    expect(await checkNovel(db, n, client: client, now: t1), 0);
+    expect(requests, 1);
+    expect((await db.novel(n.id))!.checkedAt, t1);
+  });
+
+  test('capítulos novos são contados uma única vez', () async {
+    site['a'] = 7;
+    final n = await add('a', 5);
+    expect(await checkNovel(db, n, client: client, now: t1), 2);
+    expect((await db.novel(n.id))!.unread, 7);
+    // Segunda checagem com a linha antiga (corrida entre manual e diária).
+    expect(await checkNovel(db, n, client: client, now: t1), 0);
+    expect(await checkNovel(db, (await db.novel(n.id))!, client: client, now: t1), 0);
+  });
+
+  test('bloqueio não altera nada guardado', () async {
+    site['a'] = 7;
+    blocked.add('a');
+    final n = await add('a', 5);
+    await expectLater(checkNovel(db, n, client: client, now: t1), throwsA(isA<FetchException>()));
+    final after = (await db.novel(n.id))!;
+    expect(after.latestUrl, ch('a', 5));
+    expect(after.unread, 5);
+    expect(after.checkedAt, t0);
+  });
+
+  test('checkAll segue adiante quando uma novel falha', () async {
+    site['a'] = 7;
+    site['b'] = 6;
+    blocked.add('a');
+    await add('a', 5);
+    final b = await add('b', 5);
+    final r = await checkAll(db, client: client, gap: Duration.zero);
+    expect(r.failed, 1);
+    expect(r.added.map((k, v) => MapEntry(k.id, v)), {b.id: 1});
+  });
+
+  test('notificationText', () {
+    expect(notificationText('Bollywoods King', 1), 'Bollywoods King: 1 capítulo novo');
+    expect(notificationText('Bollywoods King', 2), 'Bollywoods King: 2 capítulos novos');
+  });
+}

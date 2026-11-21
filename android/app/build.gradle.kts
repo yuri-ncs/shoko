@@ -6,10 +6,11 @@ plugins {
 
 android {
     namespace = "app.shoko.shoko"
-    compileSdk = flutter.compileSdkVersion
+    compileSdkVersion("android-37.0") // flutter_local_notifications exige 37; o Flutter ainda usa 36
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -42,4 +43,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
