@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'add_page.dart';
@@ -5,22 +7,38 @@ import 'battery_prompt.dart';
 import 'checker.dart';
 import 'db.dart';
 import 'browser_client.dart';
-import 'freewebnovel.dart' show httpClient, userAgent;
+import 'freewebnovel.dart' show httpClient;
 import 'main.dart' show db;
 import 'novel_page.dart';
 import 'session.dart';
 import 'verify_page.dart';
 
-/// Capa pequena; o site pode recusar o User-Agent padrão do Dart.
+// ponytail: cache só em memória e sem nova tentativa para capa que falhou;
+// guardar em disco se o recarregamento a cada abertura do app incomodar.
+final _covers = <String, Future<Uint8List?>>{};
+
+Future<Uint8List?> _loadCover(String url) async {
+  try {
+    final r = await httpClient.get(Uri.parse(url));
+    return r.statusCode == 200 ? r.bodyBytes : null;
+  } on Exception {
+    return null;
+  }
+}
+
+/// Capa pequena, baixada pelo mesmo cliente das páginas (o site recusa o dart:io).
 Widget cover(String url) => SizedBox(
       width: 40,
       height: 56,
       child: url.isEmpty
           ? const Icon(Icons.menu_book)
-          : Image.network(url,
-              fit: BoxFit.cover,
-              headers: const {'User-Agent': userAgent},
-              errorBuilder: (_, _, _) => const Icon(Icons.menu_book)),
+          : FutureBuilder<Uint8List?>(
+              future: _covers[url] ??= _loadCover(url),
+              builder: (_, snap) => snap.data == null
+                  ? const Icon(Icons.menu_book)
+                  : Image.memory(snap.data!,
+                      fit: BoxFit.cover, errorBuilder: (_, _, _) => const Icon(Icons.menu_book)),
+            ),
     );
 
 class LibraryPage extends StatefulWidget {

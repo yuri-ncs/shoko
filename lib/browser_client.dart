@@ -59,7 +59,13 @@ class BrowserClient extends http.BaseClient {
     });
     await _web!.runJavaScript('''
 fetch(${jsonEncode(request.url.toString())}, $options)
-  .then(async (r) => Shoko.postMessage(JSON.stringify({id: $id, status: r.status, body: await r.text()})))
+  .then(async (r) => {
+    // Corpo em base64: serve para HTML, JSON e imagens (capas).
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+    Shoko.postMessage(JSON.stringify({id: $id, status: r.status, body: btoa(s)}));
+  })
   .catch((e) => Shoko.postMessage(JSON.stringify({id: $id, error: String(e)})));''');
     final data = await reply.future.timeout(const Duration(seconds: 30), onTimeout: () {
       _pending.remove(id);
@@ -67,7 +73,7 @@ fetch(${jsonEncode(request.url.toString())}, $options)
     });
     if (data['error'] != null) throw http.ClientException('${data['error']}', request.url);
     return http.StreamedResponse(
-      Stream.value(utf8.encode(data['body'] as String)),
+      Stream.value(base64Decode(data['body'] as String)),
       data['status'] as int,
       request: request,
     );
