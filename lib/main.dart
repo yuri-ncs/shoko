@@ -3,9 +3,12 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'checker.dart';
+import 'browser_client.dart';
 import 'db.dart';
+import 'freewebnovel.dart' show httpClient;
 import 'library_page.dart';
 import 'novel_page.dart';
+import 'session.dart';
 
 late final Db db;
 final navigatorKey = GlobalKey<NavigatorState>();
@@ -19,6 +22,7 @@ Future<void> openNovel(int novelId) async {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   db = await Db.open();
+  httpClient = BrowserClient(await customUserAgent(db));
   await initNotifications(openNovel);
   final launchId = await launchNovelId();
   runApp(const ShokoApp());

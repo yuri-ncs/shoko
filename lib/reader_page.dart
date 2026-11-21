@@ -4,6 +4,7 @@ import 'db.dart';
 import 'freewebnovel.dart';
 import 'main.dart' show db;
 import 'models.dart';
+import 'verify_page.dart';
 
 const _fontKey = 'font_size';
 
@@ -51,7 +52,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (s != null && s.hasClients) db.saveScroll(widget.novelId, widget.ord, s.offset);
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool retried = false}) async {
     setState(() => _failed = false);
     try {
       var chapter = await db.chapter(widget.novelId, widget.ord);
@@ -76,6 +77,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       });
     } on Exception catch (e) {
       if (e is! FetchException && e is! ParseException) rethrow;
+      if (!mounted) return;
+      if (e is FetchException && e.blocked && !retried && await verifySite(context)) {
+        return _load(retried: true);
+      }
       if (mounted) setState(() => _failed = true);
     }
   }
@@ -104,7 +109,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 const Text('Não deu para carregar o capítulo'),
                 const SizedBox(height: 12),
-                FilledButton(onPressed: _load, child: const Text('Tentar de novo')),
+                FilledButton(onPressed: () => _load(), child: const Text('Tentar de novo')),
               ]),
             )
           : chapter == null

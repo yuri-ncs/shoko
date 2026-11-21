@@ -1,0 +1,61 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+
+import 'freewebnovel.dart';
+import 'main.dart' show db;
+import 'session.dart';
+
+/// Abre a verificação e devolve true se o dono a concluiu.
+Future<bool> verifySite(BuildContext context) async =>
+    await Navigator.push(context, MaterialPageRoute<bool>(builder: (_) => const VerifyPage())) == true;
+
+/// O site abre num WebView visível para o dono resolver o desafio. Os cookies
+/// ficam no WebView do aparelho, o mesmo que o BrowserClient usa.
+class VerifyPage extends StatefulWidget {
+  const VerifyPage({super.key});
+
+  @override
+  State<VerifyPage> createState() => _VerifyPageState();
+}
+
+class _VerifyPageState extends State<VerifyPage> {
+  WebViewController? _web;
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  Future<void> _start() async {
+    final customUa = await customUserAgent(db);
+    final web = WebViewController();
+    await web.setJavaScriptMode(JavaScriptMode.unrestricted);
+    if (customUa.isNotEmpty) await web.setUserAgent(customUa);
+    await web.loadRequest(Uri.parse(baseUrl));
+    if (mounted) setState(() => _web = web);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final web = _web;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Verificação do site'),
+        actions: [TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Concluir'))],
+      ),
+      body: web == null
+          ? const Center(child: CircularProgressIndicator())
+          : Column(
+              children: [
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text('O site pediu uma verificação de navegador. Aguarde a página carregar, '
+                      'resolva o desafio se aparecer, e toque em Concluir.'),
+                ),
+                Expanded(child: WebViewWidget(controller: web)),
+              ],
+            ),
+    );
+  }
+}

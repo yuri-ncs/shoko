@@ -8,7 +8,9 @@ import 'package:workmanager/workmanager.dart';
 
 import 'db.dart';
 import 'freewebnovel.dart';
+import 'browser_client.dart';
 import 'models.dart';
+import 'session.dart';
 
 const _dailyTask = 'daily-check';
 
@@ -31,25 +33,29 @@ Future<int> checkNovel(Db db, NovelRow novel, {http.Client? client, DateTime? no
 class CheckResult {
   final Map<NovelRow, int> added;
   final int failed;
-  const CheckResult(this.added, this.failed);
+
+  /// Alguma falha foi verificação de navegador: a tela pode oferecer resolvê-la.
+  final bool blocked;
+  const CheckResult(this.added, this.failed, this.blocked);
 }
 
 Future<CheckResult> checkAll(Db db, {http.Client? client, Duration gap = const Duration(seconds: 2)}) async {
   final added = <NovelRow, int>{};
-  var failed = 0;
+  var failed = 0, blocked = false;
   final novels = await db.novels();
   for (final (i, novel) in novels.indexed) {
     if (i > 0) await Future<void>.delayed(gap); // não martelar o site
     try {
       final n = await checkNovel(db, novel, client: client);
       if (n > 0) added[novel] = n;
-    } on FetchException {
+    } on FetchException catch (e) {
       failed++;
+      blocked = blocked || e.blocked;
     } on ParseException {
       failed++;
     }
   }
-  return CheckResult(added, failed);
+  return CheckResult(added, failed, blocked);
 }
 
 String notificationText(String title, int count) =>
@@ -111,6 +117,7 @@ void callbackDispatcher() {
     final db = await Db.open();
     try {
       await initNotifications();
+      httpClient = BrowserClient(await customUserAgent(db));
       final result = await checkAll(db);
       for (final e in result.added.entries) {
         await notifyNew(e.key, e.value);

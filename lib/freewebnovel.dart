@@ -14,6 +14,10 @@ const baseUrl = 'https://freewebnovel.com';
 const userAgent =
     'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36';
 
+/// Cliente usado quando nenhum é passado. No app é o BrowserClient: o site
+/// responde 403 à conexão TLS do dart:io, mas atende um navegador de verdade.
+http.Client httpClient = http.Client();
+
 /// Máximo que o endpoint de índice do site aceita por página.
 const _indexPageSize = 200;
 
@@ -90,18 +94,21 @@ ChapterContent parseChapter(String body) {
 /// GET (ou POST de busca, com [formKeyword]). Lança [FetchException] em
 /// qualquer falha de rede, status != 200 ou página de desafio do Cloudflare.
 Future<String> fetchHtml(Uri url, {String? formKeyword, bool ajax = false, http.Client? client}) async {
-  final c = client ?? http.Client();
+  final c = client ?? httpClient;
   final headers = {'User-Agent': userAgent, if (ajax) 'X-Requested-With': 'XMLHttpRequest'};
   try {
     final r = await (formKeyword == null
             ? c.get(url, headers: headers)
             : c.post(url, headers: headers, body: {'keyword': formKeyword}))
         .timeout(const Duration(seconds: 20));
+    if (r.statusCode == 403 || r.statusCode == 503) {
+      throw FetchException('HTTP ${r.statusCode}', blocked: true);
+    }
     if (r.statusCode != 200) throw FetchException('HTTP ${r.statusCode}');
     final body = utf8.decode(r.bodyBytes, allowMalformed: true);
     // Não usar só "Just a moment": a frase pode aparecer no texto de um capítulo.
     if (body.contains('<title>Just a moment') || body.contains('cf-challenge')) {
-      throw const FetchException('site pediu verificação (Cloudflare)');
+      throw const FetchException('site pediu verificação (Cloudflare)', blocked: true);
     }
     return body;
   } on TimeoutException {
@@ -110,8 +117,6 @@ Future<String> fetchHtml(Uri url, {String? formKeyword, bool ajax = false, http.
     throw FetchException(e.message);
   } on http.ClientException catch (e) {
     throw FetchException(e.message);
-  } finally {
-    if (client == null) c.close();
   }
 }
 

@@ -5,6 +5,7 @@ import 'freewebnovel.dart';
 import 'library_page.dart' show cover;
 import 'main.dart' show db;
 import 'models.dart';
+import 'verify_page.dart';
 
 class AddPage extends StatefulWidget {
   const AddPage({super.key});
@@ -25,12 +26,16 @@ class _AddPageState extends State<AddPage> {
   }
 
   /// Roda [action] com indicador de progresso; em falha, oferece repetir.
-  Future<void> _run(Future<void> Function() action) async {
+  Future<void> _run(Future<void> Function() action, {bool retried = false}) async {
     setState(() => _busy = true);
     try {
       await action();
     } on Exception catch (e) {
       if (e is! FetchException && e is! ParseException) rethrow;
+      if (!mounted) return;
+      if (e is FetchException && e.blocked && !retried && await verifySite(context)) {
+        return _run(action, retried: true);
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: const Text('Não deu para carregar.'),

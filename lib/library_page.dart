@@ -4,9 +4,12 @@ import 'add_page.dart';
 import 'battery_prompt.dart';
 import 'checker.dart';
 import 'db.dart';
-import 'freewebnovel.dart' show userAgent;
+import 'browser_client.dart';
+import 'freewebnovel.dart' show httpClient, userAgent;
 import 'main.dart' show db;
 import 'novel_page.dart';
+import 'session.dart';
+import 'verify_page.dart';
 
 /// Capa pequena; o site pode recusar o User-Agent padrão do Dart.
 Widget cover(String url) => SizedBox(
@@ -49,8 +52,16 @@ class _LibraryPageState extends State<LibraryPage> {
     }
     await _load();
     if (result.failed > 0 && mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Não foi possível checar ${result.failed} novel(s)')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Não foi possível checar ${result.failed} novel(s)'),
+        action: result.blocked
+            ? SnackBarAction(
+                label: 'Verificar',
+                onPressed: () async {
+                  if (await verifySite(context)) await _refresh();
+                })
+            : null,
+      ));
     }
   }
 
@@ -69,6 +80,35 @@ class _LibraryPageState extends State<LibraryPage> {
       await db.deleteNovel(n.id);
       await _load();
     }
+  }
+
+  /// Navegador que o app anuncia ao site (User-Agent do WebView que faz as requisições).
+  Future<void> _editUserAgent() async {
+    final text = TextEditingController(text: await customUserAgent(db));
+    if (!mounted) return;
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Navegador anunciado'),
+        content: TextField(
+          controller: text,
+          maxLines: 4,
+          decoration: const InputDecoration(
+            labelText: 'User-Agent',
+            helperText: 'Vazio = o do navegador do aparelho',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Salvar')),
+        ],
+      ),
+    );
+    if (save == true) {
+      await setCustomUserAgent(db, text.text.trim());
+      httpClient = BrowserClient(text.text.trim());
+    }
+    text.dispose();
   }
 
   Widget _tile(NovelRow n) {
@@ -90,7 +130,9 @@ class _LibraryPageState extends State<LibraryPage> {
   Widget build(BuildContext context) {
     final novels = _novels;
     return Scaffold(
-      appBar: AppBar(title: const Text('Shoko')),
+      appBar: AppBar(title: const Text('Shoko'), actions: [
+        IconButton(icon: const Icon(Icons.settings), tooltip: 'Navegador anunciado', onPressed: _editUserAgent),
+      ]),
       floatingActionButton: FloatingActionButton(
         tooltip: 'Adicionar novel',
         onPressed: () async {

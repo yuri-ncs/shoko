@@ -35,7 +35,10 @@ class ParseException implements Exception {
 /// A página não veio: rede, status HTTP ou bloqueio do site.
 class FetchException implements Exception {
   final String message;
-  const FetchException(this.message);
+
+  /// O site recusou por verificação de navegador (Cloudflare).
+  final bool blocked;
+  const FetchException(this.message, {this.blocked = false});
   @override
   String toString() => 'FetchException: $message';
 }
