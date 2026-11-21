@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'checker.dart' show requestNotificationPermission;
 import 'freewebnovel.dart';
-import 'library_page.dart' show cover;
+import 'library_page.dart' show cover, loadCover;
 import 'main.dart' show db;
 import 'models.dart';
 import 'verify_page.dart';
@@ -63,7 +63,9 @@ class _AddPageState extends State<AddPage> {
   void _add(String slug) => _run(() async {
         final info = await fetchNovel(slug);
         final chapters = await fetchAllChapters(slug);
-        await db.addNovel(info, chapters, DateTime.now());
+        final id = await db.addNovel(info, chapters, DateTime.now());
+        final image = await loadCover(info.coverUrl);
+        if (image != null) await db.saveCover(id, image);
         await requestNotificationPermission();
         if (mounted) Navigator.pop(context, true);
       });

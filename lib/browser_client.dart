@@ -19,22 +19,33 @@ class BrowserClient extends http.BaseClient {
   int _seq = 0;
   final _pending = <int, Completer<Map<String, dynamic>>>{};
 
+  /// Abre (ou reabre, no mesmo WebView) uma página leve do site, para o
+  /// fetch() ser de mesma origem. Falha se a página não carregar de verdade.
   Future<void> _init() async {
-    final web = WebViewController();
-    await web.setJavaScriptMode(JavaScriptMode.unrestricted);
-    if (customUserAgent.isNotEmpty) await web.setUserAgent(customUserAgent);
-    await web.addJavaScriptChannel('Shoko', onMessageReceived: (m) {
-      final data = jsonDecode(m.message) as Map<String, dynamic>;
-      _pending.remove(data['id'])?.complete(data);
-    });
+    var web = _web;
+    if (web == null) {
+      web = WebViewController();
+      await web.setJavaScriptMode(JavaScriptMode.unrestricted);
+      if (customUserAgent.isNotEmpty) await web.setUserAgent(customUserAgent);
+      await web.addJavaScriptChannel('Shoko', onMessageReceived: (m) {
+        final data = jsonDecode(m.message) as Map<String, dynamic>;
+        _pending.remove(data['id'])?.complete(data);
+      });
+      _web = web;
+    }
     final loaded = Completer<void>();
-    await web.setNavigationDelegate(NavigationDelegate(onPageFinished: (_) {
-      if (!loaded.isCompleted) loaded.complete();
-    }));
-    // Página leve do mesmo domínio, só para o fetch() ser de mesma origem.
+    await web.setNavigationDelegate(NavigationDelegate(
+      // Sem rede o Android mostra uma página de erro e também chama
+      // onPageFinished; o erro chega antes e marca a carga como falha.
+      onWebResourceError: (e) {
+        if (e.isForMainFrame != false && !loaded.isCompleted) loaded.completeError(e.description);
+      },
+      onPageFinished: (_) {
+        if (!loaded.isCompleted) loaded.complete();
+      },
+    ));
     await web.loadRequest(Uri.parse('$baseUrl/robots.txt'));
     await loaded.future.timeout(const Duration(seconds: 30));
-    _web = web;
   }
 
   @override
@@ -42,7 +53,7 @@ class BrowserClient extends http.BaseClient {
     try {
       await (_ready ??= _init());
     } on Object catch (e) {
-      _ready = null; // tenta abrir o WebView de novo na próxima requisição
+      _ready = null; // recarrega a página na próxima requisição
       throw http.ClientException('navegador interno não abriu: $e', request.url);
     }
     final id = _seq++;
@@ -57,7 +68,9 @@ class BrowserClient extends http.BaseClient {
       'credentials': 'include',
       if (request is http.Request && request.method != 'GET') 'body': request.body,
     });
-    await _web!.runJavaScript('''
+    final Map<String, dynamic> data;
+    try {
+      await _web!.runJavaScript('''
 fetch(${jsonEncode(request.url.toString())}, $options)
   .then(async (r) => {
     // Corpo em base64: serve para HTML, JSON e imagens (capas).
@@ -67,11 +80,18 @@ fetch(${jsonEncode(request.url.toString())}, $options)
     Shoko.postMessage(JSON.stringify({id: $id, status: r.status, body: btoa(s)}));
   })
   .catch((e) => Shoko.postMessage(JSON.stringify({id: $id, error: String(e)})));''');
-    final data = await reply.future.timeout(const Duration(seconds: 30), onTimeout: () {
+      data = await reply.future.timeout(const Duration(seconds: 30));
+    } on Object catch (e) {
       _pending.remove(id);
-      throw http.ClientException('navegador interno não respondeu', request.url);
-    });
-    if (data['error'] != null) throw http.ClientException('${data['error']}', request.url);
+      _ready = null;
+      throw http.ClientException('navegador interno não respondeu: $e', request.url);
+    }
+    if (data['error'] != null) {
+      // Falha de rede ou página de origem errada (ex.: app aberto sem
+      // internet): recarrega antes da próxima requisição.
+      _ready = null;
+      throw http.ClientException('${data['error']}', request.url);
+    }
     return http.StreamedResponse(
       Stream.value(base64Decode(data['body'] as String)),
       data['status'] as int,

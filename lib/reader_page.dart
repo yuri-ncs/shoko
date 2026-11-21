@@ -76,7 +76,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             initialScrollOffset: novel?.pointerOrd == widget.ord ? novel!.pointerOffset : 0);
       });
     } on Exception catch (e) {
-      if (e is! FetchException && e is! ParseException) rethrow;
       if (!mounted) return;
       if (e is FetchException && e.blocked && !retried && await verifySite(context)) {
         return _load(retried: true);

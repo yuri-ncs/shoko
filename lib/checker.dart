@@ -26,8 +26,12 @@ Future<int> checkNovel(Db db, NovelRow novel, {http.Client? client, DateTime? no
   final fresh = last == null
       ? await fetchAllChapters(novel.slug, client: client)
       : await fetchNewChapters(novel.slug, last, client: client);
+  // Só dá a página por alcançada quando o índice já traz o capítulo anunciado;
+  // senão a próxima checagem tenta de novo.
+  final caughtUp = fresh.isNotEmpty && fresh.last.url == info.latestChapterUrl;
   // appendChapters ignora o que já existe: duas checagens simultâneas não duplicam.
-  return db.appendChapters(novel.id, fresh, info.latestChapterUrl, now ?? DateTime.now());
+  return db.appendChapters(
+      novel.id, fresh, caughtUp ? info.latestChapterUrl : novel.latestUrl, now ?? DateTime.now());
 }
 
 class CheckResult {
@@ -39,7 +43,14 @@ class CheckResult {
   const CheckResult(this.added, this.failed, this.blocked);
 }
 
-Future<CheckResult> checkAll(Db db, {http.Client? client, Duration gap = const Duration(seconds: 2)}) async {
+/// [onNew] é chamado logo que uma novel ganha capítulos, antes de seguir para
+/// a próxima: se a checagem abortar adiante, o aviso dela já saiu.
+Future<CheckResult> checkAll(
+  Db db, {
+  http.Client? client,
+  Duration gap = const Duration(seconds: 2),
+  Future<void> Function(NovelRow novel, int count)? onNew,
+}) async {
   final added = <NovelRow, int>{};
   var failed = 0, blocked = false;
   final novels = await db.novels();
@@ -47,11 +58,15 @@ Future<CheckResult> checkAll(Db db, {http.Client? client, Duration gap = const D
     if (i > 0) await Future<void>.delayed(gap); // não martelar o site
     try {
       final n = await checkNovel(db, novel, client: client);
-      if (n > 0) added[novel] = n;
+      if (n > 0) {
+        added[novel] = n;
+        await onNew?.call(novel, n);
+      }
     } on FetchException catch (e) {
       failed++;
       blocked = blocked || e.blocked;
-    } on ParseException {
+    } on Exception {
+      // Qualquer falha numa novel não pode impedir as outras.
       failed++;
     }
   }
@@ -118,10 +133,7 @@ void callbackDispatcher() {
     try {
       await initNotifications();
       httpClient = BrowserClient(await customUserAgent(db));
-      final result = await checkAll(db);
-      for (final e in result.added.entries) {
-        await notifyNew(e.key, e.value);
-      }
+      await checkAll(db, onNew: notifyNew);
     } finally {
       await db.close();
     }

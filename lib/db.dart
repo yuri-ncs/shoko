@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -11,6 +13,9 @@ class NovelRow {
   final DateTime? checkedAt;
   final int unread;
 
+  /// Imagem da capa, baixada uma vez; null enquanto não foi.
+  final Uint8List? cover;
+
   NovelRow.fromMap(Map<String, Object?> m)
       : id = m['id'] as int,
         slug = m['slug'] as String,
@@ -22,7 +27,8 @@ class NovelRow {
         checkedAt = m['checked_at'] == null
             ? null
             : DateTime.fromMillisecondsSinceEpoch(m['checked_at'] as int),
-        unread = m['unread'] as int;
+        unread = m['unread'] as int,
+        cover = m['cover'] as Uint8List?;
 }
 
 class ChapterRow {
@@ -48,15 +54,18 @@ class Db {
     final db = await f.openDatabase(
       path ?? p.join(await f.getDatabasesPath(), 'shoko.db'),
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
         // A tela e a tarefa diária abrem o mesmo arquivo; com instância única,
         // o close() de uma fecharia a conexão da outra.
         singleInstance: false,
+        onUpgrade: (db, from, _) async {
+          if (from < 2) await db.execute('ALTER TABLE novels ADD COLUMN cover BLOB');
+        },
         onCreate: (db, _) async {
           await db.execute('''
 CREATE TABLE novels(id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL,
   cover_url TEXT NOT NULL, latest_url TEXT NOT NULL, pointer_ord INTEGER NOT NULL DEFAULT 0,
-  pointer_offset REAL NOT NULL DEFAULT 0, checked_at INTEGER)''');
+  pointer_offset REAL NOT NULL DEFAULT 0, checked_at INTEGER, cover BLOB)''');
           // As duas UNIQUE são os índices que atendem todo WHERE novel_id = ?.
           await db.execute('''
 CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INTEGER NOT NULL,
@@ -139,12 +148,18 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
     return rows.isEmpty ? null : rows.first['url'] as String;
   }
 
+  Future<void> saveCover(int novelId, Uint8List bytes) =>
+      _db.update('novels', {'cover': bytes}, where: 'id = ?', whereArgs: [novelId]);
+
   Future<void> saveContent(int chapterId, String text) =>
       _db.update('chapters', {'content': text}, where: 'id = ?', whereArgs: [chapterId]);
 
   /// Acrescenta capítulos ainda desconhecidos e devolve quantos entraram.
   Future<int> appendChapters(int novelId, List<ChapterRef> refs, String latestUrl, DateTime now) =>
       _db.transaction((tx) async {
+        // Novel removida durante a checagem: não deixar capítulos órfãos.
+        final alive = await tx.query('novels', columns: ['id'], where: 'id = ?', whereArgs: [novelId]);
+        if (alive.isEmpty) return 0;
         final max = await tx.rawQuery('SELECT MAX(ord) AS m FROM chapters WHERE novel_id = ?', [novelId]);
         final inserted = await _insertChapters(tx, novelId, refs, (max.first['m'] as int?) ?? 0);
         await tx.update('novels', {'latest_url': latestUrl, 'checked_at': now.millisecondsSinceEpoch},

@@ -16,7 +16,8 @@ void main() {
   sqfliteFfiInit();
   late Db db;
   late Map<String, int> site; // slug -> total de capítulos no "site"
-  late Set<String> blocked;
+  late Set<String> blocked, crash;
+  late Map<String, int> lag; // capítulos que o índice ainda não traz
   late int requests;
   late MockClient client;
   final t0 = DateTime.fromMillisecondsSinceEpoch(1000000);
@@ -31,6 +32,8 @@ void main() {
     db = await Db.open(path: inMemoryDatabasePath, factory: databaseFactoryFfi);
     site = {};
     blocked = {};
+    crash = {};
+    lag = {};
     requests = 0;
     client = MockClient((r) async {
       requests++;
@@ -38,13 +41,15 @@ void main() {
       if (blocked.contains(slug)) {
         return http.Response(File('test/fixtures/challenge.html').readAsStringSync(), 200);
       }
+      if (crash.contains(slug)) throw Exception('boom');
       final total = site[slug]!;
       if (r.url.queryParameters['ajax'] == 'chapters') {
+        final indexed = total - (lag[slug] ?? 0);
         return http.Response(
             jsonEncode({
               'code': 200,
               'totalPage': 1,
-              'html': [for (var n = 1; n <= total; n++) '<li><a href="/novel/$slug/chapter-$n">C$n</a></li>'].join(),
+              'html': [for (var n = 1; n <= indexed; n++) '<li><a href="/novel/$slug/chapter-$n">C$n</a></li>'].join(),
             }),
             200);
       }
@@ -99,5 +104,28 @@ void main() {
   test('notificationText', () {
     expect(notificationText('Bollywoods King', 1), 'Bollywoods King: 1 capítulo novo');
     expect(notificationText('Bollywoods King', 2), 'Bollywoods King: 2 capítulos novos');
+  });
+
+  test('avisa de cada novel na hora, mesmo se outra quebrar depois', () async {
+    site['a'] = 7;
+    site['b'] = 6;
+    crash.add('b');
+    await add('a', 5);
+    await add('b', 5);
+    final told = <String, int>{};
+    final r = await checkAll(db, client: client, gap: Duration.zero, onNew: (n, c) async => told[n.slug] = c);
+    expect(told, {'a': 2});
+    expect(r.failed, 1);
+  });
+
+  test('índice atrasado em relação à página: tenta de novo na próxima', () async {
+    site['a'] = 7;
+    lag['a'] = 1;
+    final n = await add('a', 5);
+    expect(await checkNovel(db, n, client: client, now: t1), 1);
+    expect((await db.novel(n.id))!.latestUrl, ch('a', 5));
+    lag['a'] = 0;
+    expect(await checkNovel(db, (await db.novel(n.id))!, client: client, now: t1), 1);
+    expect((await db.novel(n.id))!.latestUrl, ch('a', 7));
   });
 }

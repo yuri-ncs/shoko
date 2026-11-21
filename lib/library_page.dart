@@ -13,11 +13,11 @@ import 'novel_page.dart';
 import 'session.dart';
 import 'verify_page.dart';
 
-// ponytail: cache só em memória e sem nova tentativa para capa que falhou;
-// guardar em disco se o recarregamento a cada abertura do app incomodar.
+/// Capas de resultados de busca, só em memória. As da biblioteca ficam no banco.
 final _covers = <String, Future<Uint8List?>>{};
 
-Future<Uint8List?> _loadCover(String url) async {
+Future<Uint8List?> loadCover(String url) async {
+  if (url.isEmpty) return null;
   try {
     final r = await httpClient.get(Uri.parse(url));
     return r.statusCode == 200 ? r.bodyBytes : null;
@@ -26,18 +26,19 @@ Future<Uint8List?> _loadCover(String url) async {
   }
 }
 
-/// Capa pequena, baixada pelo mesmo cliente das páginas (o site recusa o dart:io).
-Widget cover(String url) => SizedBox(
+Widget _image(Uint8List? bytes) => bytes == null
+    ? const Icon(Icons.menu_book)
+    : Image.memory(bytes, fit: BoxFit.cover, errorBuilder: (_, _, _) => const Icon(Icons.menu_book));
+
+/// Capa pequena. Com [saved] (capa guardada no banco) não usa a rede.
+Widget cover(String url, [Uint8List? saved]) => SizedBox(
       width: 40,
       height: 56,
-      child: url.isEmpty
-          ? const Icon(Icons.menu_book)
+      child: saved != null || url.isEmpty
+          ? _image(saved)
           : FutureBuilder<Uint8List?>(
-              future: _covers[url] ??= _loadCover(url),
-              builder: (_, snap) => snap.data == null
-                  ? const Icon(Icons.menu_book)
-                  : Image.memory(snap.data!,
-                      fit: BoxFit.cover, errorBuilder: (_, _, _) => const Icon(Icons.menu_book)),
+              future: _covers[url] ??= loadCover(url),
+              builder: (_, snap) => _image(snap.data),
             ),
     );
 
@@ -50,6 +51,7 @@ class LibraryPage extends StatefulWidget {
 
 class _LibraryPageState extends State<LibraryPage> {
   List<NovelRow>? _novels;
+  final _coverTried = <int>{}; // uma tentativa de baixar a capa por abertura do app
 
   @override
   void initState() {
@@ -59,15 +61,25 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _load() async {
-    final novels = await db.novels();
+    var novels = await db.novels();
     if (mounted) setState(() => _novels = novels);
+    // Novels sem capa guardada (adicionadas antes, ou cuja capa falhou): baixa uma vez.
+    var saved = false;
+    for (final n in novels.where((n) => n.cover == null && n.coverUrl.isNotEmpty)) {
+      if (!_coverTried.add(n.id)) continue;
+      final image = await loadCover(n.coverUrl);
+      if (image == null) continue;
+      await db.saveCover(n.id, image);
+      saved = true;
+    }
+    if (saved) {
+      novels = await db.novels();
+      if (mounted) setState(() => _novels = novels);
+    }
   }
 
   Future<void> _refresh() async {
-    final result = await checkAll(db);
-    for (final e in result.added.entries) {
-      await notifyNew(e.key, e.value);
-    }
+    final result = await checkAll(db, onNew: notifyNew);
     await _load();
     if (result.failed > 0 && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -132,7 +144,7 @@ class _LibraryPageState extends State<LibraryPage> {
   Widget _tile(NovelRow n) {
     final stale = staleLabel(n.checkedAt, DateTime.now());
     return ListTile(
-      leading: cover(n.coverUrl),
+      leading: cover(n.coverUrl, n.cover),
       title: Text(n.title),
       subtitle: stale == null ? null : Text(stale, style: TextStyle(color: Theme.of(context).colorScheme.error)),
       trailing: n.unread > 0 ? Badge(label: Text('${n.unread}')) : null,

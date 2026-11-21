@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shoko/db.dart';
@@ -107,5 +108,48 @@ void main() {
     await ui.setSetting('k', 'v');
     expect(await ui.getSetting('k'), 'v');
     await ui.close();
+  });
+
+  test('capa guardada volta na listagem', () async {
+    expect((await db.novel(id))!.cover, isNull);
+    await db.saveCover(id, Uint8List.fromList([1, 2, 3]));
+    expect((await db.novels()).single.cover, [1, 2, 3]);
+  });
+
+  test('appendChapters em novel removida não cria órfãos', () async {
+    await db.deleteNovel(id);
+    expect(await db.appendChapters(id, refs(6, 7), ch(7), t1), 0);
+    expect(await db.chapter(id, 6), isNull);
+  });
+
+  test('banco da versão 1 é migrado sem perder dados', () async {
+    final dir = Directory.systemTemp.createTempSync('shoko');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final path = '${dir.path}/shoko.db';
+    final v1 = await databaseFactoryFfi.openDatabase(path,
+        options: OpenDatabaseOptions(
+            version: 1,
+            onCreate: (d, _) async {
+              await d.execute("""
+CREATE TABLE novels(id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL,
+  cover_url TEXT NOT NULL, latest_url TEXT NOT NULL, pointer_ord INTEGER NOT NULL DEFAULT 0,
+  pointer_offset REAL NOT NULL DEFAULT 0, checked_at INTEGER)""");
+              await d.execute("""
+CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INTEGER NOT NULL,
+  title TEXT NOT NULL, url TEXT NOT NULL, content TEXT,
+  UNIQUE(novel_id, ord), UNIQUE(novel_id, url))""");
+              await d.execute('CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+              await d.insert('novels',
+                  {'slug': 'v', 'title': 'Velha', 'cover_url': '', 'latest_url': ch(1), 'pointer_ord': 3});
+            }));
+    await v1.close();
+    final migrated = await Db.open(path: path, factory: databaseFactoryFfi);
+    final n = (await migrated.novels()).single;
+    expect(n.title, 'Velha');
+    expect(n.pointerOrd, 3);
+    expect(n.cover, isNull);
+    await migrated.saveCover(n.id, Uint8List.fromList([9]));
+    expect((await migrated.novel(n.id))!.cover, [9]);
+    await migrated.close();
   });
 }
