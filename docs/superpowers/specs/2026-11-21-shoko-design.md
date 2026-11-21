@@ -181,3 +181,23 @@ aparece nele e a verificação final deve ser feita nesse aparelho.
 - Verificação final num aparelho ou emulador Android: adicionar uma novel, ler,
   fechar e reabrir na mesma posição, e forçar a tarefa de checagem para ver a
   notificação.
+
+## Adendo de 2026-11-21: o que mudou na implementação
+
+- **Rede pelo WebView.** O Cloudflare do site responde 403 ao cliente HTTP do
+  Dart (bloqueio pela conexão TLS, não por cookie). Por decisão do dono, as
+  requisições passam por um WebView invisível do aparelho
+  (`lib/browser_client.dart`), inclusive na tarefa diária. Isso substitui o item
+  "não há contorno para desafio do Cloudflare".
+- **Tela de verificação.** Quando o site responde com bloqueio (403/503 ou
+  página de desafio) numa ação do dono, o app abre o site num WebView visível
+  para ele resolver o desafio e tocar em "Concluir". Os cookies ficam no WebView
+  do aparelho, o mesmo que faz as requisições.
+- **Navegador anunciado.** Engrenagem na biblioteca: User-Agent do WebView,
+  vazio = padrão do aparelho.
+- **Índice de capítulos.** Vem de `GET /novel/<slug>?ajax=chapters&page=N&pageSize=200`
+  (JSON com `html`, `totalPage`), não das opções de `select#indexselect`.
+- **Capas.** Ainda baixadas pelo cliente do Dart; se o site as bloquear, aparece
+  o ícone genérico.
+- **Versões.** Flutter 3.50.1, AGP 9.3.1, Gradle 9.5.0, Kotlin 2.4.20, pacotes
+  nas versões mais novas, a pedido do dono.
