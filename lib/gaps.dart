@@ -1,6 +1,9 @@
 /// Detecção de capítulos faltando pela numeração dos títulos.
 library;
 
+/// Chave da configuração que liga o detector ('1' = ligado; desligado por padrão).
+const detectGapsKey = 'detect_gaps';
+
 class Gap {
   /// `ord` do capítulo que vem logo depois da falha.
   final int beforeOrd;

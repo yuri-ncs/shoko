@@ -8,6 +8,7 @@ import 'checker.dart';
 import 'db.dart';
 import 'browser_client.dart';
 import 'freewebnovel.dart' show httpClient;
+import 'gaps.dart' show detectGapsKey;
 import 'main.dart' show db;
 import 'novel_page.dart';
 import 'session.dart';
@@ -112,20 +113,36 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  /// Navegador que o app anuncia ao site (User-Agent do WebView que faz as requisições).
-  Future<void> _editUserAgent() async {
-    final text = TextEditingController(text: await customUserAgent(db));
+  Future<void> _settings() async {
+    final oldUa = await customUserAgent(db);
+    var detectGaps = await db.getSetting(detectGapsKey) == '1';
+    final text = TextEditingController(text: oldUa);
     if (!mounted) return;
     final save = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Navegador anunciado'),
-        content: TextField(
-          controller: text,
-          maxLines: 4,
-          decoration: const InputDecoration(
-            labelText: 'User-Agent',
-            helperText: 'Vazio = o do navegador do aparelho',
+        title: const Text('Configurações'),
+        content: StatefulBuilder(
+          builder: (ctx, setState) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Detectar capítulos faltando'),
+                subtitle: const Text('Avisa quando a numeração dos títulos pula'),
+                value: detectGaps,
+                onChanged: (v) => setState(() => detectGaps = v),
+              ),
+              // Navegador que o app anuncia ao site (User-Agent do WebView das requisições).
+              TextField(
+                controller: text,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Navegador anunciado (User-Agent)',
+                  helperText: 'Vazio = o do navegador do aparelho',
+                ),
+              ),
+            ],
           ),
         ),
         actions: [
@@ -135,8 +152,12 @@ class _LibraryPageState extends State<LibraryPage> {
       ),
     );
     if (save == true) {
-      await setCustomUserAgent(db, text.text.trim());
-      httpClient = BrowserClient(text.text.trim());
+      await db.setSetting(detectGapsKey, detectGaps ? '1' : '0');
+      final ua = text.text.trim();
+      if (ua != oldUa) {
+        await setCustomUserAgent(db, ua);
+        httpClient = BrowserClient(ua);
+      }
     }
     text.dispose();
   }
@@ -161,7 +182,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final novels = _novels;
     return Scaffold(
       appBar: AppBar(title: const Text('Shoko'), actions: [
-        IconButton(icon: const Icon(Icons.settings), tooltip: 'Navegador anunciado', onPressed: _editUserAgent),
+        IconButton(icon: const Icon(Icons.settings), tooltip: 'Configurações', onPressed: _settings),
       ]),
       floatingActionButton: FloatingActionButton(
         tooltip: 'Adicionar novel',

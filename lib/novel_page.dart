@@ -27,12 +27,15 @@ class _NovelPageState extends State<NovelPage> {
   Future<void> _load() async {
     final novel = await db.novel(widget.novelId);
     final chapters = await db.chapters(widget.novelId);
+    final detect = await db.getSetting(detectGapsKey) == '1';
     if (mounted) {
       setState(() {
         _novel = novel;
         _chapters = chapters;
         // A lista vem do mais novo para o mais antigo; a detecção lê na ordem de leitura.
-        _gaps = {for (final g in findGaps(chapters.reversed.map((c) => (c.ord, c.title)))) g.beforeOrd: g};
+        _gaps = detect
+            ? {for (final g in findGaps(chapters.reversed.map((c) => (c.ord, c.title)))) g.beforeOrd: g}
+            : const {};
       });
     }
   }
