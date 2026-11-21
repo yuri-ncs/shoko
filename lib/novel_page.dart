@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'db.dart';
+import 'gaps.dart';
 import 'main.dart' show db;
 import 'reader_page.dart';
 
@@ -15,6 +16,7 @@ class NovelPage extends StatefulWidget {
 class _NovelPageState extends State<NovelPage> {
   NovelRow? _novel;
   List<ChapterRow> _chapters = const [];
+  Map<int, Gap> _gaps = const {}; // ord do capítulo depois da falha -> falha
 
   @override
   void initState() {
@@ -29,6 +31,8 @@ class _NovelPageState extends State<NovelPage> {
       setState(() {
         _novel = novel;
         _chapters = chapters;
+        // A lista vem do mais novo para o mais antigo; a detecção lê na ordem de leitura.
+        _gaps = {for (final g in findGaps(chapters.reversed.map((c) => (c.ord, c.title)))) g.beforeOrd: g};
       });
     }
   }
@@ -75,13 +79,30 @@ class _NovelPageState extends State<NovelPage> {
                 onPressed: () => _read(current?.ord ?? 1),
               ),
             ),
+          if (_gaps.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                'Capítulos faltando na numeração: ${_gaps.values.fold(0, (sum, g) => sum + g.count)}',
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
           Expanded(
             child: ListView.builder(
               itemCount: _chapters.length,
               itemBuilder: (_, i) {
                 final c = _chapters[i];
+                final gap = _gaps[c.ord];
                 return ListTile(
                   title: Text(c.title),
+                  subtitle: gap == null
+                      ? null
+                      : Text(
+                          gap.count == 1
+                              ? 'Falta o capítulo ${gap.from} antes deste'
+                              : 'Faltam ${gap.count} capítulos antes deste (${gap.from} a ${gap.to})',
+                          style: TextStyle(color: Theme.of(context).colorScheme.error),
+                        ),
                   selected: c.ord == novel.pointerOrd,
                   trailing: c.ord > novel.pointerOrd ? const Text('novo') : null,
                   onTap: () => _read(c.ord),
