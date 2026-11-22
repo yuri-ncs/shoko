@@ -177,4 +177,71 @@ void main() {
       expect(sourceRegistry.byId('teste/site-x'), isNotNull);
     },
   );
+
+  test(
+    'instalar de arquivos: mesmas conferências, sem rede e sem atualização',
+    () async {
+      final json = jsonEncode({
+        'name': 'Do arquivo',
+        'sources': [
+          {
+            'id': 'teste/site-x',
+            'name': 'Site X',
+            'lang': 'pt-BR',
+            'version': 4,
+            'origins': ['https://site-x.example'],
+            'script': 'site-x.js',
+            'sha256': _sha(_script),
+          },
+        ],
+      });
+      final repo = parseRepoFile(json);
+      final none = MockClient((_) async => fail('não pode usar a rede'));
+
+      // Falta o .js, ou ele não é o que o .json anuncia: nada entra.
+      await expectLater(
+        installRepo(db, repo, fileRepo, client: none, files: {}),
+        throwsA(
+          isA<RepoException>().having(
+            (e) => e.message,
+            'm',
+            contains('site-x.js'),
+          ),
+        ),
+      );
+      await expectLater(
+        installRepo(
+          db,
+          repo,
+          fileRepo,
+          client: none,
+          files: {'site-x.js': 'outro'},
+        ),
+        throwsA(isA<RepoException>()),
+      );
+      expect((await db.sources()).length, 1);
+
+      expect(
+        await installRepo(
+          db,
+          repo,
+          fileRepo,
+          client: none,
+          files: {'site-x.js': _script},
+        ),
+        1,
+      );
+      final row = await installed();
+      expect([row.version, row.repoUrl], [4, 'arquivo']);
+      expect(await db.sourceScript(row.id), _script);
+      // Fonte de arquivo não tem onde procurar versão nova.
+      expect(await sourceUpdates(db, client: none), isEmpty);
+      // E um repositório não pode tomar o lugar dela em silêncio.
+      final web = _server();
+      await expectLater(
+        installRepo(db, await fetchRepo(url, client: web), url, client: web),
+        throwsA(isA<RepoException>()),
+      );
+    },
+  );
 }

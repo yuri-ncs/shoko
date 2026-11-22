@@ -34,6 +34,14 @@ Future<String> _get(Uri url, http.Client? client, String what) async {
   }
 }
 
+/// "Endereço" das fontes instaladas de arquivos do aparelho.
+final fileRepo = Uri.parse('arquivo');
+
+/// Lê um `.json` de repositório escolhido no aparelho. Os scripts são
+/// procurados pelo nome entre os arquivos escolhidos junto.
+Repo parseRepoFile(String json) =>
+    parseRepo(json, Uri.parse('https://arquivo.invalid/shoko.json'));
+
 /// Baixa e confere o `.json` de um repositório. Não instala nada.
 Future<Repo> fetchRepo(Uri url, {http.Client? client}) async =>
     parseRepo(await _get(url, client, 'o repositório'), url);
@@ -41,11 +49,15 @@ Future<Repo> fetchRepo(Uri url, {http.Client? client}) async =>
 /// Instala (ou atualiza) as fontes de [repo], baixado de [url]: baixa cada
 /// script, confere o sha256 e só então grava. Ou entram todas, ou nenhuma.
 /// Chamar isto é a confirmação do dono; nada aqui roda sozinho.
+///
+/// Com [files] (nome do arquivo -> conteúdo), os scripts vêm de arquivos
+/// escolhidos no aparelho em vez da rede; [url] é então [fileRepo].
 Future<int> installRepo(
   Db db,
   Repo repo,
   Uri url, {
   http.Client? client,
+  Map<String, String>? files,
 }) async {
   final current = {for (final s in await db.sources()) s.id: s};
   for (final s in repo.sources) {
@@ -58,7 +70,13 @@ Future<int> installRepo(
   }
   final scripts = <String>[];
   for (final s in repo.sources) {
-    final script = await _get(s.scriptUrl, client, 'o script de ${s.name}');
+    final file = s.scriptUrl.pathSegments.last;
+    final script = files == null
+        ? await _get(s.scriptUrl, client, 'o script de ${s.name}')
+        : files[file] ??
+              (throw RepoException(
+                'falta o arquivo $file (o script de ${s.name})',
+              ));
     if (!scriptMatches(script, s.sha256)) {
       throw RepoException(
         'o script de ${s.name} não confere com o sha256 do repositório',
@@ -93,6 +111,7 @@ Future<List<RepoSource>> sourceUpdates(Db db, {http.Client? client}) async {
   ];
   final updates = <RepoSource>[];
   for (final url in {for (final s in installed) s.repoUrl!}) {
+    if (url == '$fileRepo') continue; // veio de arquivo: não há onde procurar
     final Repo repo;
     try {
       repo = await fetchRepo(Uri.parse(url), client: client);

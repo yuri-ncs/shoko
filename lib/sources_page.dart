@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
 
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
@@ -170,7 +173,12 @@ class _SourcesState extends State<SourcesPage> {
                 'SITES QUE ELA USA',
                 [for (final o in row.origins) Uri.parse(o).host].join('\n'),
               ),
-              line('REPOSITÓRIO', row.repoUrl ?? '—'),
+              line(
+                'REPOSITÓRIO',
+                row.repoUrl == '$fileRepo'
+                    ? 'Instalada de arquivos do aparelho (sem atualização automática)'
+                    : row.repoUrl ?? '—',
+              ),
               line(
                 'VERSÃO',
                 '${row.version} · ${row.lang.toUpperCase()} · ${row.id}',
@@ -482,7 +490,15 @@ class AddSourceSheet extends StatefulWidget {
   /// Só os testes passam estes dois.
   final http.Client? client;
   final String initialUrl;
-  const AddSourceSheet({super.key, this.client, this.initialUrl = ''});
+
+  /// Só os testes: arquivos já "escolhidos" (nome -> conteúdo).
+  final Map<String, String>? initialFiles;
+  const AddSourceSheet({
+    super.key,
+    this.client,
+    this.initialUrl = '',
+    this.initialFiles,
+  });
 
   @override
   State<AddSourceSheet> createState() => _AddSourceState();
@@ -494,12 +510,16 @@ class _AddSourceState extends State<AddSourceSheet> {
   Repo? _repo;
   Uri? _url;
   String? _error;
+
+  /// Instalação por arquivos do aparelho: nome -> conteúdo. Null = pela rede.
+  Map<String, String>? _files;
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
     if (widget.initialUrl.isNotEmpty) _check();
+    if (widget.initialFiles != null) _useFiles(widget.initialFiles!);
   }
 
   @override
@@ -514,6 +534,7 @@ class _AddSourceState extends State<AddSourceSheet> {
     setState(() {
       _repo = null;
       _error = null;
+      _files = null;
     });
     _debounce = Timer(const Duration(milliseconds: 600), _check);
   }
@@ -541,10 +562,67 @@ class _AddSourceState extends State<AddSourceSheet> {
     });
   }
 
+  /// O dono escolhe o `.json` do repositório e os `.js` dele, de uma vez.
+  Future<void> _pickFiles() async {
+    final picked = await FilePicker.pickFiles();
+    if (picked.isEmpty || !mounted) return;
+    final files = <String, String>{};
+    for (final f in picked) {
+      final bytes = await f.xFile.readAsBytes();
+      // Mesmo teto do que vem da rede: repositório e script são texto pequeno.
+      if (bytes.length > 1024 * 1024) continue;
+      files[f.name] = utf8.decode(bytes, allowMalformed: true);
+    }
+    if (mounted) _useFiles(files);
+  }
+
+  void _useFiles(Map<String, String> files) {
+    _debounce?.cancel();
+    final lists = files.keys.where((n) => n.toLowerCase().endsWith('.json'));
+    Repo? repo;
+    String? error;
+    try {
+      if (lists.length != 1) {
+        throw const RepoException(
+          'escolha um arquivo .json (o repositório) e os .js que ele lista',
+        );
+      }
+      repo = parseRepoFile(files[lists.single]!);
+      for (final s in repo.sources) {
+        final name = s.scriptUrl.pathSegments.last;
+        if (!files.containsKey(name)) {
+          throw RepoException('falta o arquivo $name (o script de ${s.name})');
+        }
+        if (!scriptMatches(files[name]!, s.sha256)) {
+          throw RepoException(
+            'o arquivo $name não confere com o sha256 do repositório',
+          );
+        }
+      }
+    } on RepoException catch (e) {
+      repo = null;
+      error = e.message;
+    }
+    _field.clear();
+    setState(() {
+      _busy = false;
+      _files = files;
+      _url = fileRepo;
+      _repo = repo;
+      _error = error;
+    });
+  }
+
   Future<void> _install() async {
     setState(() => _busy = true);
     try {
-      await installRepo(db, _repo!, _url!, client: widget.client);
+      await installRepo(
+        db,
+        _repo!,
+        _url!,
+        client: widget.client,
+        files: _files,
+      );
       if (mounted) Navigator.pop(context, true);
     } on RepoException catch (e) {
       if (!mounted) return;
@@ -659,12 +737,24 @@ class _AddSourceState extends State<AddSourceSheet> {
                   color: palette.muted,
                 ),
               ),
-              const SizedBox(height: 16),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(0, 44),
+                  ),
+                  onPressed: _busy ? null : _pickFiles,
+                  icon: const Icon(Symbols.folder_open_rounded, size: 20),
+                  label: const Text('Ou escolher arquivos do aparelho'),
+                ),
+              ),
+              const SizedBox(height: 8),
               if (repo != null)
                 _card(
                   Symbols.check_circle_rounded,
                   shokoSuccess,
-                  'Repositório válido',
+                  _files == null ? 'Repositório válido' : 'Arquivos conferidos',
                   [
                     '$n $plural · ${{for (final s in repo.sources) s.lang.toUpperCase()}.join(', ')}',
                     for (final s in repo.sources)

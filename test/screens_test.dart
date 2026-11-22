@@ -9,6 +9,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -407,6 +408,38 @@ void main() {
                   200,
                 ),
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+    const js = 'registerSource({})';
+    await shot(
+      t,
+      '18-fontes-arquivos',
+      Scaffold(
+        body: Align(
+          alignment: Alignment.bottomCenter,
+          child: Material(
+            color: palette.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            child: AddSourceSheet(
+              initialFiles: {
+                'vale.js': js,
+                'shoko.json': jsonEncode({
+                  'sources': [
+                    {
+                      'id': 'teste/arquivo',
+                      'name': 'Vale das Novels',
+                      'lang': 'pt-BR',
+                      'version': 1,
+                      'origins': ['https://vale.example'],
+                      'script': 'vale.js',
+                      'sha256': sha256.convert(utf8.encode(js)).toString(),
+                    },
+                  ],
+                }),
+              },
             ),
           ),
         ),
