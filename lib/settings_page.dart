@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -1407,6 +1408,131 @@ class WhatsNewPage extends StatelessWidget {
                     ),
                   ),
               ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Licenças de código aberto no modelo da tela 52: a lista do LicenseRegistry,
+/// um pacote por linha; tocar abre o texto.
+class LicensesPage extends StatefulWidget {
+  const LicensesPage({super.key});
+
+  @override
+  State<LicensesPage> createState() => _LicensesState();
+}
+
+class _LicensesState extends State<LicensesPage> {
+  Map<String, List<String>>? _byPackage; // pacote -> textos das licenças
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final map = <String, List<String>>{};
+    await for (final entry in LicenseRegistry.licenses) {
+      final text = entry.paragraphs.map((p) => p.text).join('\n\n');
+      for (final package in entry.packages) {
+        map.putIfAbsent(package, () => []).add(text);
+      }
+    }
+    if (mounted) {
+      setState(
+        () => _byPackage = Map.fromEntries(
+          map.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final packages = _byPackage;
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            const PageHeader('Licenças', size: 32),
+            Expanded(
+              child: packages == null
+                  ? const Padding(
+                      padding: EdgeInsets.fromLTRB(22, 18, 22, 0),
+                      child: Column(children: [SkeletonRow(), SkeletonRow()]),
+                    )
+                  : ListView(
+                      padding: const EdgeInsets.only(top: 6, bottom: 40),
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
+                          child: Text(
+                            '${packages.length} pacotes de código aberto fazem parte do Shoko.',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: palette.muted,
+                            ),
+                          ),
+                        ),
+                        GroupCard(
+                          children: [
+                            for (final e in packages.entries)
+                              SettingRow(
+                                Symbols.code_rounded,
+                                e.key,
+                                subtitle: e.value.length == 1
+                                    ? '1 licença'
+                                    : '${e.value.length} licenças',
+                                onTap: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute<void>(
+                                    builder: (_) =>
+                                        _LicenseText(e.key, e.value),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LicenseText extends StatelessWidget {
+  final String package;
+  final List<String> texts;
+  const _LicenseText(this.package, this.texts);
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Column(
+        children: [
+          PageHeader(package, size: 32),
+          Expanded(
+            child: ListView.separated(
+              padding: const EdgeInsets.fromLTRB(22, 6, 22, 40),
+              itemCount: texts.length,
+              separatorBuilder: (_, _) =>
+                  Divider(height: 36, color: palette.ink(.08)),
+              itemBuilder: (_, i) => Text(
+                texts[i],
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.5,
+                  fontFamily: 'monospace',
+                  color: shokoSoft,
+                ),
+              ),
             ),
           ),
         ],

@@ -76,12 +76,12 @@ class _AboutPageState extends State<AboutPage> {
               style: TextStyle(fontSize: 13, color: palette.muted),
             ),
           ),
-          const GroupTitle('VERSÃO'),
+          const GroupTitle('O APP'),
           GroupCard(
             children: [
               SettingRow(
                 Symbols.new_releases_rounded,
-                'Novidades da versão',
+                'Novidades desta versão',
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute<void>(builder: (_) => const WhatsNewPage()),
@@ -117,8 +117,10 @@ class _AboutPageState extends State<AboutPage> {
               SettingRow(
                 Symbols.code_rounded,
                 'Licenças de código aberto',
-                onTap: () =>
-                    showLicensePage(context: context, applicationName: 'Shoko'),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(builder: (_) => const LicensesPage()),
+                ),
               ),
             ],
           ),
