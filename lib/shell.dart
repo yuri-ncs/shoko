@@ -3,7 +3,7 @@ import 'dart:ui';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'add_page.dart';
+import 'explore_page.dart';
 import 'downloads_page.dart';
 import 'home_page.dart';
 import 'library_page.dart';
@@ -12,6 +12,9 @@ import 'profile_page.dart';
 /// Incrementado sempre que a biblioteca muda (novel adicionada, removida,
 /// backup restaurado), para as abas recarregarem.
 final libraryChanged = ValueNotifier<int>(0);
+
+/// Aba atual; as telas trocam de aba escrevendo aqui (ex.: "Ver tudo").
+final shellTab = ValueNotifier<int>(1);
 
 const _tabs = [
   (Symbols.home_rounded, 'Início'),
@@ -30,7 +33,21 @@ class Shell extends StatefulWidget {
 }
 
 class _ShellState extends State<Shell> {
-  int _tab = 1;
+  int get _tab => shellTab.value;
+
+  void _onTab() => setState(() {});
+
+  @override
+  void initState() {
+    super.initState();
+    shellTab.addListener(_onTab);
+  }
+
+  @override
+  void dispose() {
+    shellTab.removeListener(_onTab);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -43,10 +60,7 @@ class _ShellState extends State<Shell> {
             children: [
               const HomePage(),
               const LibraryPage(),
-              AddPage(onAdded: () {
-                libraryChanged.value++;
-                setState(() => _tab = 1);
-              }),
+              const ExplorePage(),
               const DownloadsPage(),
               const ProfilePage(),
             ],
@@ -74,7 +88,7 @@ class _ShellState extends State<Shell> {
             left: 0,
             right: 0,
             bottom: 30,
-            child: Center(child: _Selector(index: _tab, onTap: (i) => setState(() => _tab = i))),
+            child: Center(child: _Selector(index: _tab, onTap: (i) => shellTab.value = i)),
           ),
         ],
       ),

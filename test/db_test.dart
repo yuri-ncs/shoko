@@ -218,4 +218,18 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     final n = (await db.novel(id))!;
     expect((n.total, n.downloaded), (5, 1));
   });
+
+  test('tamanho baixado por obra e apagar o que já foi lido', () async {
+    for (final ord in [1, 2, 4]) {
+      await db.saveContent((await db.chapter(id, ord))!.id, 'x' * 10);
+    }
+    await db.saveTranslation((await db.chapter(id, 2))!.id, 'y' * 5);
+    expect(await db.downloadSizes(), {id: 35});
+    await db.openChapter(id, 3);
+    expect(await db.clearReadContent(id), 2); // capítulos 1 e 2; o 4 ainda não foi lido
+    expect((await db.chapter(id, 2))!.content, isNull);
+    expect((await db.chapter(id, 2))!.translated, isNull);
+    expect((await db.chapter(id, 4))!.content, isNotNull);
+    expect(await db.downloadSizes(), {id: 10});
+  });
 }

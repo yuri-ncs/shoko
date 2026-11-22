@@ -32,6 +32,15 @@ final shokoDark = ThemeData(
     backgroundColor: Color(0xFF1F1C19),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(22))),
   ),
+  // Chave do design: trilho coral quando ligada, só contorno quando desligada.
+  switchTheme: SwitchThemeData(
+    trackColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? const Color(0xFFF0764F) : Colors.transparent),
+    thumbColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? const Color(0xFF1A0F0A) : const Color(0xFFA8A196)),
+    trackOutlineColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? const Color(0xFFF0764F) : const Color(0x4DF2EDE4)),
+  ),
   // Guia: snackbar flutuante.
   snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
   // Guia: botão principal com 52 de altura, em pílula.
@@ -104,3 +113,89 @@ const readerPalettes = [
 
 /// Espaçamentos de linha do leitor: apertado, médio, folgado.
 const readerLineHeights = [1.5, 1.7, 1.95];
+
+/// Ajustes guardados em `settings` e lidos por mais de uma tela.
+const keepScreenOnKey = 'keep_screen_on'; // '0' desliga; ligado por padrão
+const autoDeleteReadKey = 'auto_delete_read'; // '1' liga
+const readerThemeKey = 'reader_theme', readerSerifKey = 'reader_serif', readerFontKey = 'font_size';
+
+/// Rótulo pequeno em maiúsculas (kicker · 11/700 +.12em).
+class Kicker extends StatelessWidget {
+  final String text;
+  const Kicker(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Text(text,
+      style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 1.32,
+          color: Theme.of(context).colorScheme.onSurfaceVariant));
+}
+
+/// Cartão que agrupa linhas de ajuste (raio 20, sobre `surfaceContainer`).
+class GroupCard extends StatelessWidget {
+  final List<Widget> children;
+  const GroupCard({super.key, required this.children});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainer, borderRadius: BorderRadius.circular(20)),
+        child: Column(children: children),
+      );
+}
+
+/// Linha de ajuste: ícone, rótulo e, à direita, um valor com seta ou uma chave.
+class SettingRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String? subtitle, value;
+  final VoidCallback? onTap;
+  final bool? toggle;
+  final ValueChanged<bool>? onToggle;
+  const SettingRow(this.icon, this.label,
+      {super.key, this.subtitle, this.value, this.onTap, this.toggle, this.onToggle});
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return InkWell(
+      onTap: toggle == null ? onTap : () => onToggle?.call(!toggle!),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 56),
+        padding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0x0DF2EDE4)))),
+        child: Row(
+          children: [
+            Icon(icon, color: shokoSoft),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label, style: const TextStyle(fontSize: 15)),
+                  if (subtitle != null) Text(subtitle!, style: TextStyle(fontSize: 12.5, color: muted)),
+                ],
+              ),
+            ),
+            if (toggle != null)
+              Switch(value: toggle!, onChanged: onToggle)
+            else ...[
+              if (value != null)
+                Flexible(
+                  child: Text(value!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13.5, color: muted)),
+                ),
+              const Icon(Icons.chevron_right_rounded, size: 20, color: shokoFaint),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

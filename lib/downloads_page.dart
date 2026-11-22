@@ -1,16 +1,29 @@
+import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'checker.dart' show downloadChapters;
 import 'db.dart';
-import 'library_page.dart' show cover;
+import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
+import 'novel_page.dart';
 import 'shell.dart' show libraryChanged;
 import 'theme.dart';
-import 'translator.dart' show autoTranslator;
 
-/// Aba Downloads. Por enquanto: o que já está guardado por obra e um botão
-/// para baixar os próximos capítulos; a fila pausável da tela 09 vem depois.
+/// "8 MB", "1,4 GB": tamanho legível, com vírgula decimal.
+String formatBytes(int bytes) {
+  if (bytes < 1024) return '$bytes B';
+  const units = ['KB', 'MB', 'GB'];
+  var value = bytes / 1024;
+  var unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return '${value >= 10 ? value.round() : value.toStringAsFixed(1).replaceAll('.', ',')} ${units[unit]}';
+}
+
+/// Aba Downloads (tela 09): quanto está guardado, o que foi baixado e os ajustes.
+/// A fila pausável do design não existe ainda: os downloads rodam na tela da obra.
 class DownloadsPage extends StatefulWidget {
   const DownloadsPage({super.key});
 
@@ -20,7 +33,8 @@ class DownloadsPage extends StatefulWidget {
 
 class _DownloadsPageState extends State<DownloadsPage> {
   List<NovelRow> _novels = const [];
-  final _busy = <int>{};
+  Map<int, int> _sizes = const {};
+  bool _autoDelete = false;
 
   @override
   void initState() {
@@ -37,52 +51,105 @@ class _DownloadsPageState extends State<DownloadsPage> {
 
   Future<void> _load() async {
     final novels = await db.novels();
-    if (mounted) setState(() => _novels = novels);
-  }
-
-  Future<void> _download(NovelRow n) async {
-    setState(() => _busy.add(n.id));
-    final count =
-        await downloadChapters(db, n.id, afterOrd: n.pointerOrd, translate: await autoTranslator(db));
-    await _load();
+    final sizes = await db.downloadSizes();
+    final autoDelete = await db.getSetting(autoDeleteReadKey) == '1';
     if (!mounted) return;
-    setState(() => _busy.remove(n.id));
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(count == 0 ? 'Nenhum capítulo baixado' : '$count capítulo(s) prontos para ler sem internet')));
+    setState(() {
+      _novels = novels.where((n) => n.downloaded > 0).toList();
+      _sizes = sizes;
+      _autoDelete = autoDelete;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final muted = scheme.onSurfaceVariant;
+    final total = _sizes.values.fold<int>(0, (a, b) => a + b);
+    final chapters = _novels.fold<int>(0, (a, n) => a + n.downloaded);
     return SafeArea(
       bottom: false,
       child: ListView(
         padding: const EdgeInsets.only(bottom: 130),
         children: [
           const ScreenTitle('Downloads'),
-          const SizedBox(height: 14),
+          Container(
+            margin: const EdgeInsets.fromLTRB(18, 14, 18, 0),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(color: scheme.surfaceContainer, borderRadius: BorderRadius.circular(20)),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(formatBytes(total), style: GoogleFonts.instrumentSerif(fontSize: 32, height: 1)),
+                Text('$chapters ${chapters == 1 ? 'capítulo guardado' : 'capítulos guardados'}',
+                    style: TextStyle(fontSize: 12.5, color: muted)),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 26, 22, 8),
+            child: Text('Baixados', style: sectionTitle()),
+          ),
           if (_novels.isEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
-              child: Text('Os capítulos baixados das suas obras aparecem aqui.',
-                  style: TextStyle(fontSize: 13.5, color: scheme.onSurfaceVariant)),
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 4),
+              child: Text('Nada baixado ainda. Use o botão de download na página de uma obra.',
+                  style: TextStyle(fontSize: 13.5, height: 1.5, color: muted)),
             ),
           for (final n in _novels)
-            ListTile(
-              contentPadding: const EdgeInsets.only(left: 22, right: 12),
-              leading: cover(n.coverUrl, n.cover),
-              title: Text(n.title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-              subtitle: Text('${n.downloaded} de ${n.total} capítulos baixados',
-                  style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant)),
-              trailing: _busy.contains(n.id)
-                  ? const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)))
-                  : IconButton(
-                      icon: const Icon(Symbols.download_rounded),
-                      tooltip: 'Baixar os próximos 20 capítulos',
-                      onPressed: () => _download(n)),
+            InkWell(
+              onTap: () async {
+                await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => NovelPage(novelId: n.id)));
+                await _load();
+              },
+              child: Container(
+                margin: const EdgeInsets.only(left: 22, right: 14),
+                padding: const EdgeInsets.symmetric(vertical: 9),
+                decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0x0FF2EDE4)))),
+                child: Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(5),
+                      child: SizedBox(width: 44, height: 62, child: coverImage(n.coverUrl, n.cover)),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(n.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 3),
+                          Text('Novel · ${n.downloaded} ${n.downloaded == 1 ? 'capítulo' : 'capítulos'}',
+                              style: TextStyle(fontSize: 12.5, color: muted)),
+                        ],
+                      ),
+                    ),
+                    Text(formatBytes(_sizes[n.id] ?? 0),
+                        style: TextStyle(
+                            fontSize: 12.5, color: muted, fontFeatures: const [FontFeature.tabularFigures()])),
+                    const Icon(Symbols.chevron_right_rounded, size: 20, color: shokoFaint),
+                  ],
+                ),
+              ),
             ),
+          const SizedBox(height: 22),
+          GroupCard(children: [
+            SettingRow(
+              Symbols.auto_delete_rounded,
+              'Apagar capítulos lidos',
+              subtitle: 'Libera espaço automaticamente',
+              toggle: _autoDelete,
+              onToggle: (v) async {
+                await db.setSetting(autoDeleteReadKey, v ? '1' : '0');
+                setState(() => _autoDelete = v);
+              },
+            ),
+          ]),
         ],
       ),
     );

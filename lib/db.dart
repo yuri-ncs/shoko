@@ -169,6 +169,22 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
     return rows.map(ChapterRow.fromMap).toList();
   }
 
+  /// Bytes aproximados de texto guardado (original + tradução) por obra.
+  /// Varre os capítulos baixados de todas as obras: não há índice que ajude,
+  /// e é chamado só ao abrir a aba Downloads.
+  Future<Map<int, int>> downloadSizes() async {
+    final rows = await _db.rawQuery('''
+SELECT novel_id, SUM(LENGTH(content) + COALESCE(LENGTH(translated), 0)) AS size
+FROM chapters WHERE content IS NOT NULL GROUP BY novel_id''');
+    return {for (final r in rows) r['novel_id'] as int: r['size'] as int};
+  }
+
+  /// Apaga o texto dos capítulos anteriores ao ponto de leitura. Devolve quantos.
+  Future<int> clearReadContent(int novelId) => _db.rawUpdate('''
+UPDATE chapters SET content = NULL, translated = NULL
+WHERE novel_id = ? AND content IS NOT NULL
+  AND ord < (SELECT pointer_ord FROM novels WHERE id = ?)''', [novelId, novelId]);
+
   // ---------------------------------------------------------------- backup
 
   /// Biblioteca, progresso e configurações. Texto dos capítulos e capas ficam

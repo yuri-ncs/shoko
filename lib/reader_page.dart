@@ -41,7 +41,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    WakelockPlus.enable(); // a tela não apaga no meio da leitura
     _load();
   }
 
@@ -95,6 +94,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       final line = double.tryParse(await db.getSetting(_lineKey) ?? '') ?? readerLineHeights[1];
       final theme = await db.getSetting(_themeKey);
       final serif = await db.getSetting(_serifKey) != '0';
+      // Ajustes do Perfil: manter a tela ligada e apagar o que já foi lido.
+      if (await db.getSetting(keepScreenOnKey) != '0') WakelockPlus.enable();
+      if (await db.getSetting(autoDeleteReadKey) == '1') await db.clearReadContent(widget.novelId);
       final auto = await db.getSetting(autoTranslateKey) == '1' && await db.getSetting(translatorKey) != 'off';
       if (!mounted) return;
       final themeIndex = readerPalettes.indexWhere((p) => p.label == theme);
