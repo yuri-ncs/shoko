@@ -194,7 +194,7 @@
 <div style="padding:0 22px"><sc-for list="{{ chapsL }}" as="c" hint-placeholder-count="3"><div style="display:flex;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid rgba(31,27,23,.08)"><div style="width:46px;height:66px;flex:none;border-radius:5px;background:repeating-linear-gradient(135deg,rgba(255,255,255,.045) 0 5px,transparent 5px 10px),{{ c.color }}"></div><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><span style="font-size:15px;font-weight:600">{{ c.title }}</span><span style="font-size:13px;color:#6e675d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.sub }}</span></div><span style="font-size:12px;color:#6e675d">{{ c.time }}</span></div></sc-for></div>
 </div>
 <div style="position:absolute;left:0;right:0;bottom:0;height:150px;background:linear-gradient(to top,#f4f1eb 30%,rgba(244,241,235,0));pointer-events:none"></div>
-<div style="position:absolute;bottom:30px;left:50%;transform:translateX(-50%);display:flex;gap:2px;padding:6px;border-radius:32px;background:rgba(255,255,255,.92);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid rgba(31,27,23,.08);box-shadow:0 14px 34px -10px rgba(31,27,23,.25)"><sc-for list="{{ navHomeL }}" as="n" hint-placeholder-count="5"><div style="height:50px;min-width:50px;box-sizing:border-box;border-radius:25px;display:flex;align-items:center;justify-content:center;gap:6px;padding:{{ n.pad }};background:{{ n.bg }};color:{{ n.color }}"><span class="material-symbols-rounded" style="font-variation-settings:{{ n.fill }}">{{ n.icon }}</span><sc-if value="{{ n.active }}" hint-placeholder-val="{{ false }}"><span style="font-size:14px;font-weight:600;white-space:nowrap">{{ n.label }}</span></sc-if></div></sc-for></div>
+<div style="position:absolute;bottom:30px;left:50%;transform:translateX(-50%);display:flex;gap:2px;padding:6px;border-radius:32px;background:rgba(255,255,255,.92);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid rgba(31,27,23,.08);box-shadow:0 14px 34px -10px rgba(31,27,23,.25)"><div style="position:relative;height:50px;transition:{{ navHomeL.wtr }};width:{{ navHomeL.w }}"><div style="position:absolute;top:0;height:50px;border-radius:25px;background:#F0764F;left:{{ navHomeL.il }};right:{{ navHomeL.ir }};transition:{{ navHomeL.tr }}"></div><div style="position:relative;display:flex;gap:2px"><sc-for list="{{ navHomeL.items }}" as="n" hint-placeholder-count="5"><div onClick="{{ n.onClick }}" style="height:50px;flex:none;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;transition:{{ n.tr }};width:{{ n.w }};color:{{ n.color }}"><span class="material-symbols-rounded" style="flex:none;transition:font-variation-settings .3s;font-variation-settings:{{ n.fill }}">{{ n.icon }}</span><span style="display:inline-block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;transition:{{ n.ltr }};max-width:{{ n.lmw }};opacity:{{ n.lop }};margin-left:{{ n.lml }};filter:{{ n.lbl }};transform:{{ n.ltf }}">{{ n.label }}</span></div></sc-for></div></div></div>
 <div style="position:absolute;bottom:8px;left:50%;margin-left:-67px;width:134px;height:5px;border-radius:3px;z-index:60;background:rgba(31,27,23,.5);pointer-events:none"></div>
 </div>
 </div>
@@ -224,6 +224,8 @@
 const C={lam:'oklch(0.42 0.1 28)',bib:'oklch(0.42 0.07 220)',alq:'oklch(0.40 0.06 150)',ceu:'oklch(0.48 0.08 75)',cor:'oklch(0.34 0.07 300)',mer:'oklch(0.38 0.05 260)'};
 const NAV=[{icon:'home',label:'Início'},{icon:'book_5',label:'Biblioteca'},{icon:'explore',label:'Explorar'},{icon:'download',label:'Downloads'},{icon:'person',label:'Perfil'}];
 const SRCS=[['LeitorBR',6,true],['Catálogo Shoko',10,true],['NovelHub',14,true],['MangaFonte',18,false]];
+const spring=(z,T,n=40)=>{const w=4.6/(z*T),wd=w*Math.sqrt(1-z*z),p=[];for(let k=0;k<=n;k++){const t=k/n*T;p.push(+(1-Math.exp(-z*w*t)*(Math.cos(wd*t)+(z*w/wd)*Math.sin(wd*t))).toFixed(4));}p[n]=1;return 'linear('+p.join(',')+')';};
+const SPR=spring(.74,.55),PILL_LW=[44,74,64,80,42];
 class Component extends DCLogic {
   state={migTo:0,migKeep:{read:true,cats:true,pos:true,dl:false},migOld:false,mig:0,upd:18,updRun:false,cache:420,cacheLim:1,dlLoc:0,
     repT:0,repWho:2,repOk:false,repSent:false,prv:{lock:true,bio:true,hidePrev:true,anonDef:false,crash:true},lockAfter:1,hid:{2:true},lang:0};
@@ -234,7 +236,12 @@ class Component extends DCLogic {
   box(on){return{icon:on?'check_box':'check_box_outline_blank',ic:on?'#F0764F':'#6b655c',fill:on?"'FILL' 1":"'FILL' 0"};}
   radio(on,dis){return{radio:on?'radio_button_checked':'radio_button_unchecked',rc:dis?'#4a453f':on?'#F0764F':'#6b655c'};}
   later(ms,fn){clearTimeout(this['_t'+ms]);this['_t'+ms]=setTimeout(fn,ms);}
-  pill(a,light){return NAV.map((n,i)=>({...n,active:i===a,pad:i===a?'0 18px 0 14px':'0',bg:i===a?'#F0764F':'transparent',color:i===a?'#1a0f0a':light?'#6e675d':'#cfc8bc',fill:i===a?"'FILL' 1":"'FILL' 0"}));}
+  pill(a,light){const k=a+(light?'L':''),nav=this.state.nav||{},cur=nav[k]??a,from=(this.state.navFrom||{})[k]??cur;
+    const ws=NAV.map((n,i)=>i===cur?62+PILL_LW[i]:50),xs=[];let x=0;ws.forEach(w=>{xs.push(x);x+=w+2;});const inner=x-2,right=cur>=from;
+    const items=NAV.map((n,i)=>{const on=i===cur;return{...n,w:ws[i]+'px',color:on?'#1a0f0a':light?'#6e675d':'#cfc8bc',fill:on?"'FILL' 1":"'FILL' 0",tr:'width .55s '+SPR+', color .25s ease',
+      ltr:'max-width .55s '+SPR+', margin .55s '+SPR+', opacity .28s ease, filter .3s ease, transform .55s '+SPR,lmw:on?'100px':'0px',lop:on?'1':'0',lml:on?'6px':'0px',lbl:on?'blur(0px)':'blur(4px)',ltf:on?'scale(1)':'scale(.8)',
+      onClick:()=>this.setState(s=>({navFrom:{...(s.navFrom||{}),[k]:(s.nav||{})[k]??a},nav:{...(s.nav||{}),[k]:i}}))};});
+    return{items,il:xs[cur]+'px',ir:(inner-xs[cur]-ws[cur])+'px',w:inner+'px',wtr:'width .55s '+SPR,tr:'left .55s '+SPR+' '+(right?'.05s':'0s')+', right .55s '+SPR+' '+(right?'0s':'.05s')};}
   renderVals(){
     const S=this.state,set=o=>()=>this.setState(o);
     const MO=[['LeitorBR','PT-BR','142 capítulos','98% igual',false],['Catálogo Shoko','PT-BR · oficial','140 capítulos','95% igual',false],['NovelHub','EN','—','sem correspondência',true]];

@@ -53,7 +53,7 @@ const _dark = ShokoPalette(
   soft: Color(0xFFCFC8BC),
   dim: Color(0xFF8F887C),
   faint: Color(0xFF6B655C),
-  pill: Color(0xC72C2722),
+  pill: Color(0xE62C2722),
 );
 // surfaceHigh e selected do AMOLED e do claro não estão no design: derivados das superfícies vizinhas.
 const _amoled = ShokoPalette(

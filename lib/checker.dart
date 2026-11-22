@@ -44,6 +44,15 @@ Future<int> checkNovel(
   );
 }
 
+/// Download em andamento, para a ilha de navegação mostrar o progresso.
+class DownloadStatus {
+  final String title;
+  final int done, total;
+  const DownloadStatus(this.title, this.done, this.total);
+}
+
+final downloadStatus = ValueNotifier<DownloadStatus?>(null);
+
 /// Baixa o texto dos próximos capítulos sem texto depois de [afterOrd].
 /// Para na primeira falha (o leitor baixa ao abrir) e devolve quantos baixou.
 /// Com [translate], cada capítulo baixado já é traduzido; se a tradução
@@ -57,23 +66,31 @@ Future<int> downloadChapters(
   Duration gap = const Duration(seconds: 1),
   Future<String> Function(String text)? translate,
 }) async {
+  final pending = await db.chaptersToDownload(novelId, afterOrd, limit);
+  if (pending.isEmpty) return 0;
+  final title = (await db.novel(novelId))?.title ?? '';
   var done = 0;
-  for (final c in await db.chaptersToDownload(novelId, afterOrd, limit)) {
-    if (done > 0) await Future<void>.delayed(gap); // não martelar o site
-    try {
-      final text = (await fetchChapter(c.url, client: client)).text;
-      await db.saveContent(c.id, text);
-      if (translate != null) {
-        try {
-          await db.saveTranslation(c.id, await translate(text));
-        } on Exception {
-          translate = null; // tradutor fora do ar: não insistir nos próximos
+  try {
+    for (final c in pending) {
+      downloadStatus.value = DownloadStatus(title, done, pending.length);
+      if (done > 0) await Future<void>.delayed(gap); // não martelar o site
+      try {
+        final text = (await fetchChapter(c.url, client: client)).text;
+        await db.saveContent(c.id, text);
+        if (translate != null) {
+          try {
+            await db.saveTranslation(c.id, await translate(text));
+          } on Exception {
+            translate = null; // tradutor fora do ar: não insistir nos próximos
+          }
         }
+      } on Exception {
+        break;
       }
-    } on Exception {
-      break;
+      done++;
     }
-    done++;
+  } finally {
+    downloadStatus.value = null;
   }
   return done;
 }
