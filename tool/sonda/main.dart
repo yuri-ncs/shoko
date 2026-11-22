@@ -2,6 +2,9 @@
 // (app.shoko.shoko.probe), e escreve o resultado no logcat com "SONDA".
 // Não toca nos dados do Shoko instalado. Ver tool/sonda/README.md.
 import 'dart:async';
+import 'dart:io';
+
+import 'package:http/io_client.dart';
 
 import 'package:flutter/widgets.dart';
 import 'package:shoko/browser_client.dart';
@@ -9,6 +12,9 @@ import 'package:shoko/checker.dart';
 import 'package:shoko/db.dart';
 import 'package:shoko/freewebnovel.dart' show httpClient;
 import 'package:shoko/models.dart';
+import 'package:shoko/script_source.dart';
+import 'package:shoko/source_install.dart';
+import 'package:shoko/source_repo.dart';
 import 'package:shoko/sources.dart';
 
 import 'script.g.dart';
@@ -23,18 +29,51 @@ Future<void> main() async {
   try {
     final db = await Db.open();
     httpClient = BrowserClient('');
-    await db.saveSource(
-      const SourceRow(
-        id: _id,
-        name: 'freewebnovel (script de exemplo)',
-        lang: 'en',
-        origins: ['https://freewebnovel.com'],
-        version: 1,
-        sha256: exampleSha,
-        repoUrl: 'https://sonda.invalid/shoko.json',
-      ),
-      exampleScript,
-    );
+    const repo = String.fromEnvironment('REPO');
+    if (repo.isEmpty) {
+      await db.saveSource(
+        const SourceRow(
+          id: _id,
+          name: 'freewebnovel (script de exemplo)',
+          lang: 'en',
+          origins: ['https://freewebnovel.com'],
+          version: 1,
+          sha256: exampleSha,
+          repoUrl: 'https://sonda.invalid/shoko.json',
+        ),
+        exampleScript,
+      );
+    } else {
+      // O caminho de verdade da tela Fontes: baixar o repositório por HTTPS,
+      // conferir o sha256 e instalar. Só a sonda aceita o certificado de
+      // teste do computador; o app não.
+      final client = IOClient(
+        HttpClient()..badCertificateCallback = (_, _, _) => true,
+      );
+      final url = Uri.parse(repo);
+      final found = await fetchRepo(url, client: client);
+      _log(
+        'repositório "${found.name}": '
+        '${found.sources.map((s) => '${s.id} v${s.version} ${s.origins}').join('; ')}',
+      );
+      final n = await installRepo(db, found, url, client: client);
+      final row = (await db.sources()).firstWhere((s) => s.id == _id);
+      _log(
+        'instaladas $n; sha confere com o script local: ${row.sha256 == exampleSha}; '
+        'script guardado: ${(await db.sourceScript(_id))?.length} caracteres',
+      );
+      try {
+        await installRepo(
+          db,
+          found,
+          Uri.parse('https://outro.invalid/shoko.json'),
+          client: client,
+        );
+        _log('ERRO: aceitou o mesmo id vindo de outro repositório');
+      } on RepoException catch (e) {
+        _log('outro repositório com o mesmo id recusado: ${e.message}');
+      }
+    }
     await loadSources(db);
     _log('fontes: ${sourceRegistry.all.map((s) => s.id).join(', ')}');
 
@@ -99,6 +138,37 @@ Future<void> main() async {
         break;
       }
       if (i == 35) _log('SEGUNDO PLANO: nada em 3 min');
+    }
+    // Script preso num laço infinito, no mesmo site: o prazo estoura e a
+    // fonte boa tem de continuar respondendo.
+    const hang = SourceRow(
+      id: 'sonda/trava',
+      name: 'Trava',
+      lang: 'en',
+      origins: ['https://freewebnovel.com'],
+      version: 1,
+    );
+    final stuck = ScriptSource(
+      hang,
+      WebScriptRunner(
+        hang.origins,
+        'registerSource({ async search() { while (true) {} } })',
+        '',
+      ),
+      timeout: const Duration(seconds: 8),
+      onStuck: () async =>
+          _log('aviso de trava recebido: a fonte seria desligada'),
+    );
+    try {
+      await stuck.search('x');
+      _log('ERRO: o script travado respondeu');
+    } on FetchException catch (e) {
+      _log('script travado: ${e.message}');
+    }
+    try {
+      await stuck.search('y');
+    } on FetchException catch (e) {
+      _log('segunda chamada falha na hora: ${e.message}');
     }
     for (final l in (await db.logs()).take(8)) {
       _log('registro ${l.level} ${l.source}: ${l.message}');

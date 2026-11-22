@@ -7,6 +7,7 @@
 // mostram hora e "hoje", então comparar pixel a pixel quebraria sozinho. Por
 // isso só roda com --update-goldens; no `flutter test` normal fica pulado.
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -99,6 +100,13 @@ Future<void> _loadFonts() async {
     for (final font in entry['fonts'] as List) {
       loader.addFont(rootBundle.load(font['asset'] as String));
     }
+    await loader.load();
+  }
+  // No Android "monospace" é do sistema; aqui, a do computador (se houver).
+  final mono = File('/usr/share/fonts/google-noto/NotoSansMono-Regular.ttf');
+  if (mono.existsSync()) {
+    final loader = FontLoader('monospace')
+      ..addFont(Future.value(ByteData.sublistView(mono.readAsBytesSync())));
     await loader.load();
   }
   GoogleFonts.config.allowRuntimeFetching = false;
@@ -347,6 +355,9 @@ void main() {
       await app.db.setSourceEnabled('teste/harbor', false);
     });
     await shot(t, '18-fontes', const SourcesPage());
+    await t.runAsync(() => markStuck(app.db, rows[1]));
+    await shot(t, '18-fontes-travada', const SourcesPage());
+    await t.runAsync(() => markStuck(app.db, rows[1], stuck: false));
     await shot(
       t,
       '18-fontes-detalhes',

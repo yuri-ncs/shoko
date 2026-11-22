@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -102,11 +103,41 @@ Future<void> loadSources(Db db) async {
 
 Future<Source?> _build(Db db, SourceRow row) async {
   if (row.builtin) return const FreewebnovelSource();
+  if ((await stuckSources(db)).contains(row.id)) return null;
   final script = await db.sourceScript(row.id);
   if (script == null || row.origins.isEmpty) return null;
   return ScriptSource(
     row,
     WebScriptRunner(row.origins, script, await customUserAgent(db)),
+    onStuck: () => markStuck(db, row),
+  );
+}
+
+const _stuckKey = 'sources_stuck';
+
+/// Fontes que travaram o navegador interno. Ficam desligadas e não são
+/// carregadas até o dono ligá-las de novo na tela Fontes.
+Future<Set<String>> stuckSources(Db db) async {
+  try {
+    return (jsonDecode(await db.getSetting(_stuckKey) ?? '[]') as List)
+        .cast<String>()
+        .toSet();
+  } on Object {
+    return {};
+  }
+}
+
+Future<void> markStuck(Db db, SourceRow row, {bool stuck = true}) async {
+  final all = await stuckSources(db);
+  if (!(stuck ? all.add(row.id) : all.remove(row.id))) return;
+  await db.setSetting(_stuckKey, jsonEncode(all.toList()));
+  if (!stuck) return;
+  await db.setSourceEnabled(row.id, false);
+  await db.addLog(
+    'ERRO',
+    row.name,
+    'o script travou o navegador interno; a fonte foi desligada. '
+        'Feche e abra o app para as outras voltarem a responder.',
   );
 }
 

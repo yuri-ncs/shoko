@@ -16,6 +16,15 @@ Future<String> deviceUserAgent() async {
   }
 }
 
+/// A origem de [url], ou null se não tiver (`about:`, `data:`, lixo).
+String? _originOf(String url) {
+  try {
+    return Uri.parse(url).origin;
+  } on Object {
+    return null;
+  }
+}
+
 /// Página invisível aberta num site, com um canal para o JavaScript de lá
 /// responder ao app. É a base do [BrowserClient] e das fontes de script.
 class HiddenPage {
@@ -63,7 +72,7 @@ class HiddenPage {
     await web.setNavigationDelegate(
       NavigationDelegate(
         onNavigationRequest: (r) =>
-            origins == null || origins!.contains(Uri.tryParse(r.url)?.origin)
+            origins == null || origins!.contains(_originOf(r.url))
             ? NavigationDecision.navigate
             : NavigationDecision.prevent,
         // Sem rede o Android mostra uma página de erro e também chama
@@ -104,11 +113,15 @@ class HiddenPage {
     final id = _seq++;
     final reply = Completer<Map<String, dynamic>>();
     _pending[id] = reply;
-    try {
+    // O prazo cobre também a entrega do comando: com a página presa num
+    // laço, o WebView nem chega a aceitá-lo.
+    Future<Map<String, dynamic>> run() async {
       await _web!.runJavaScript(js(id));
-      return await (timeout == null
-          ? reply.future
-          : reply.future.timeout(timeout));
+      return reply.future;
+    }
+
+    try {
+      return await (timeout == null ? run() : run().timeout(timeout));
     } on Object catch (e) {
       _pending.remove(id);
       reset();

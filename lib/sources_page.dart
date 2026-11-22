@@ -26,6 +26,7 @@ class SourcesPage extends StatefulWidget {
 class _SourcesState extends State<SourcesPage> {
   List<SourceRow> _rows = [];
   Map<String, RepoSource> _updates = {};
+  Set<String> _stuck = {};
 
   @override
   void initState() {
@@ -35,8 +36,14 @@ class _SourcesState extends State<SourcesPage> {
 
   Future<void> _load() async {
     final rows = await db.sources();
+    final stuck = await stuckSources(db);
     await loadSources(db); // o registro acompanha o que a tela mudou
-    if (mounted) setState(() => _rows = rows);
+    if (mounted) {
+      setState(() {
+        _rows = rows;
+        _stuck = stuck;
+      });
+    }
   }
 
   /// Só aqui o app fala com repositórios; nunca em segundo plano.
@@ -58,6 +65,8 @@ class _SourcesState extends State<SourcesPage> {
   }
 
   Future<void> _toggle(SourceRow row, bool on) async {
+    // Ligar de novo uma fonte que travou é dar outra chance a ela.
+    if (on) await markStuck(db, row, stuck: false);
     await db.setSourceEnabled(row.id, on);
     await _load();
   }
@@ -238,7 +247,9 @@ class _SourcesState extends State<SourcesPage> {
 
   Widget _added(SourceRow row, int index) {
     final update = _updates[row.id];
-    final (dot, status) = update != null
+    final (dot, status) = _stuck.contains(row.id)
+        ? (shokoDanger, 'Travou o app e foi desligada')
+        : update != null
         ? (accent, 'Versão ${update.version} disponível')
         : row.enabled
         ? (shokoSuccess, 'Ativa · versão ${row.version}')

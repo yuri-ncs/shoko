@@ -14,10 +14,16 @@ const _row = SourceRow(
 );
 
 /// Executor de mentira: responde o que o teste mandar e anota as chamadas.
-class _Runner implements ScriptRunner {
+class _Runner extends ScriptRunner {
   final Future<Object?> Function(String op, List<Object?> args) reply;
   final calls = <(String, List<Object?>)>[];
-  _Runner(this.reply);
+
+  /// O que [stuck] responde: a página parou de responder?
+  final bool frozen;
+  _Runner(this.reply, {this.frozen = false});
+
+  @override
+  Future<bool> stuck() async => frozen;
 
   @override
   Future<Object?> call(String op, List<Object?> args) {
@@ -91,9 +97,12 @@ void main() {
         ),
       );
 
+      final stuck = _Runner(
+        (_, _) => Completer<Object?>().future,
+      ); // nunca responde
       final slow = ScriptSource(
         _row,
-        _Runner((_, _) => Completer<Object?>().future), // nunca responde
+        stuck,
         timeout: const Duration(milliseconds: 20),
       );
       await expectLater(
@@ -127,6 +136,38 @@ void main() {
       expect(await source.cover('https://outro.example/c.jpg'), isNull);
       expect(await source.cover(''), isNull);
       expect(runner.calls, isEmpty);
+    },
+  );
+
+  test(
+    'script que trava o navegador: a fonte se desliga e falha na hora',
+    () async {
+      final runner = _Runner(
+        (_, _) => Completer<Object?>().future,
+        frozen: true,
+      );
+      var told = 0;
+      final source = ScriptSource(
+        _row,
+        runner,
+        timeout: const Duration(milliseconds: 20),
+        onStuck: () async => told++,
+      );
+      await expectLater(
+        source.novel('k'),
+        throwsA(
+          isA<FetchException>().having(
+            (e) => e.message,
+            'message',
+            contains('travou'),
+          ),
+        ),
+      );
+      expect(told, 1);
+      // Dali em diante nem tenta: não faz ninguém esperar outro prazo.
+      await expectLater(source.search('x'), throwsA(isA<FetchException>()));
+      expect(await source.cover(url('/c.jpg')), isNull);
+      expect([runner.calls.length, told], [1, 1]);
     },
   );
 }

@@ -531,7 +531,7 @@ class _NovelPageState extends State<NovelPage> {
                             Padding(
                               padding: EdgeInsets.only(top: 4),
                               child: Text(
-                                'A fonte desta obra foi removida. O que já foi baixado continua abrindo; ela volta a atualizar e baixar quando a fonte for adicionada de novo em Configurações → Fontes.',
+                                'A fonte desta obra foi removida ou desligada por travar o app. O que já foi baixado continua abrindo; ela volta a atualizar e baixar quando a fonte voltar em Configurações → Fontes.',
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   height: 1.45,

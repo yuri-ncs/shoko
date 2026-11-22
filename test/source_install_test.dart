@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:shoko/db.dart';
 import 'package:shoko/source_install.dart';
 import 'package:shoko/source_repo.dart';
+import 'package:shoko/sources.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 const _script = 'registerSource({})';
@@ -151,4 +152,29 @@ void main() {
     await installRepo(db, await fetchRepo(url, client: ok), url, client: ok);
     expect(await sourceUpdates(db, client: down), isEmpty);
   });
+
+  test(
+    'fonte que travou fica desligada e fora do registro até ser religada',
+    () async {
+      final client = _server();
+      await installRepo(
+        db,
+        await fetchRepo(url, client: client),
+        url,
+        client: client,
+      );
+      await loadSources(db);
+      expect(sourceRegistry.byId('teste/site-x'), isNotNull);
+
+      await markStuck(db, await installed());
+      await loadSources(db);
+      expect(sourceRegistry.byId('teste/site-x'), isNull);
+      expect((await installed()).enabled, isFalse);
+      expect((await db.logs()).first.message, contains('travou'));
+
+      await markStuck(db, await installed(), stuck: false);
+      await loadSources(db);
+      expect(sourceRegistry.byId('teste/site-x'), isNotNull);
+    },
+  );
 }

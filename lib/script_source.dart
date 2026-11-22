@@ -26,6 +26,11 @@ abstract class ScriptRunner {
   /// é do app, não do script: devolve a imagem em base64). Falha com
   /// [ScriptError].
   Future<Object?> call(String op, List<Object?> args);
+
+  /// Chamado quando uma operação estoura o prazo: a página parou de
+  /// responder de vez (script preso num laço)? Isso segura o navegador
+  /// interno inteiro, não só esta fonte.
+  Future<bool> stuck() async => false;
 }
 
 /// Uma fonte instalada pelo dono. O script só recebe o termo buscado, a chave
@@ -35,11 +40,20 @@ class ScriptSource implements Source {
   final SourceRow row;
   final ScriptRunner runner;
   final Duration timeout;
+
+  /// Avisado uma vez, quando a fonte trava o navegador interno.
+  final Future<void> Function()? onStuck;
   ScriptSource(
     this.row,
     this.runner, {
     this.timeout = const Duration(seconds: 60),
+    this.onStuck,
   });
+
+  bool _dead = false;
+  FetchException get _deadError => FetchException(
+    '$name travou o navegador interno e foi desligada. Feche e abra o app.',
+  );
 
   @override
   String get id => row.id;
@@ -61,11 +75,19 @@ class ScriptSource implements Source {
     List<Object?> args,
     T Function(Object? raw) check,
   ) async {
+    if (_dead) throw _deadError;
     try {
       return check(await runner.call(op, args).timeout(timeout));
     } on ScriptError catch (e) {
       throw FetchException('$name: ${e.message}', blocked: e.blocked);
     } on TimeoutException {
+      // Demora comum (rede, promessa que não resolve) só perde esta chamada.
+      // Script preso num laço não devolve o navegador: a fonte sai de cena.
+      if (await runner.stuck()) {
+        _dead = true;
+        await onStuck?.call();
+        throw _deadError;
+      }
       throw FetchException('$name: a fonte não respondeu a tempo');
     } on http.ClientException catch (e) {
       throw FetchException('$name: ${e.message}');
@@ -99,7 +121,7 @@ class ScriptSource implements Source {
 
   @override
   Future<Uint8List?> cover(String url) async {
-    if (!_mine(url)) return null;
+    if (_dead || !_mine(url)) return null;
     try {
       final raw = await runner.call('cover', [url]).timeout(timeout);
       return raw is String ? base64Decode(raw) : null;
@@ -128,7 +150,7 @@ const _maxCoverBytes = 5 * 1024 * 1024;
 
 /// Roda o script num WebView invisível aberto no site da própria fonte (a
 /// primeira origem declarada), que só navega dentro das origens dela.
-class WebScriptRunner implements ScriptRunner {
+class WebScriptRunner extends ScriptRunner {
   final HiddenPage _page;
   WebScriptRunner(List<String> origins, String script, String userAgent)
     : _page = HiddenPage(
@@ -137,6 +159,19 @@ class WebScriptRunner implements ScriptRunner {
         origins: origins,
         setup: '$_prelude\n$script',
       );
+
+  @override
+  Future<bool> stuck() async {
+    try {
+      await _page.eval(
+        (id) => 'Shoko.postMessage(JSON.stringify({id: $id}))',
+        timeout: const Duration(seconds: 3),
+      );
+      return false;
+    } on Object {
+      return true;
+    }
+  }
 
   @override
   Future<Object?> call(String op, List<Object?> args) async {
