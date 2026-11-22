@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'checker.dart';
+import 'backup_page.dart';
 import 'banner.dart';
 import 'browser_client.dart';
 import 'db.dart';
@@ -155,7 +156,12 @@ class _ShokoAppState extends State<ShokoApp> with WidgetsBindingObserver {
 }
 
 /// Procura capítulos novos ao abrir e ao voltar para o app (ver [checkOnOpen]).
-void _checkNow() => unawaited(
+void _checkNow() {
+  unawaited(maybeAutoBackup(db));
+  _checkOnOpen();
+}
+
+void _checkOnOpen() => unawaited(
   checkOnOpen(db, onNew: announceNew, onDone: () => libraryChanged.value++),
 );
 

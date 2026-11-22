@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shoko/backup_page.dart' show autoBackupDue;
 import 'package:shoko/checker.dart';
 import 'package:shoko/db.dart';
 import 'package:shoko/models.dart';
@@ -206,5 +207,15 @@ void main() {
       '“A promessa” saiu. Você parou no cap. 128 — tem 15 te esperando.',
     ));
     expect(chapterNotification('Obra', 1, 'Início', 0, 1).$2, '“Início” saiu. tem 1 te esperando.');
+  });
+
+  test('backup automático vence pelo intervalo', () {
+    final now = DateTime(2026, 11, 22, 12);
+    int ago(Duration d) => now.subtract(d).millisecondsSinceEpoch;
+    expect(autoBackupDue(now, null, 7), isTrue); // nunca foi feito
+    expect(autoBackupDue(now, ago(const Duration(hours: 23)), 1), isFalse);
+    expect(autoBackupDue(now, ago(const Duration(hours: 24)), 1), isTrue);
+    expect(autoBackupDue(now, ago(const Duration(days: 6)), 7), isFalse);
+    expect(autoBackupDue(now, ago(const Duration(days: 30)), 30), isTrue);
   });
 }

@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -416,12 +415,14 @@ class _AdvancedState extends State<AdvancedPage> {
       for (final l in logs)
         '${l.at.toIso8601String()} ${l.level} ${l.source}: ${l.message}',
     ].join('\n');
-    final saved = await FilePicker.saveFile(
-      fileName: 'shoko-diagnostico.txt',
-      bytes: Uint8List.fromList(utf8.encode(text)),
-      mimeType: 'text/plain',
+    // Folha de compartilhar do sistema, com o .txt (cópia em Downloads/Shoko).
+    final ok = await saveToDownloads(
+      'shoko-diagnostico.txt',
+      utf8.encode(text),
+      mime: 'text/plain',
+      share: true,
     );
-    if (saved != null) _say('Diagnóstico salvo');
+    if (!ok) _say('Não deu para preparar o arquivo');
   }
 
   Future<void> _resetSettings() async {
@@ -654,7 +655,7 @@ class _AdvancedState extends State<AdvancedPage> {
               _row(
                 Symbols.ios_share_rounded,
                 'Exportar diagnóstico',
-                'Salva um arquivo de texto',
+                'Abre o compartilhar do sistema',
                 onTap: _exportDiagnostic,
               ),
             ],
@@ -923,19 +924,18 @@ class _LogsState extends State<LogsPage> {
                                 Symbols.ios_share_rounded,
                                 size: 19,
                               ),
-                              label: const Text('Salvar'),
+                              label: const Text('Compartilhar'),
                               onPressed: _logs.isEmpty
                                   ? null
                                   : () async {
-                                      final saved = await FilePicker.saveFile(
-                                        fileName: 'shoko-registros.txt',
-                                        bytes: Uint8List.fromList(
-                                          utf8.encode(_text),
-                                        ),
-                                        mimeType: 'text/plain',
+                                      final ok = await saveToDownloads(
+                                        'shoko-registros.txt',
+                                        utf8.encode(_text),
+                                        mime: 'text/plain',
+                                        share: true,
                                       );
-                                      if (saved != null) {
-                                        _say('Registros salvos');
+                                      if (!ok) {
+                                        _say('Não deu para preparar o arquivo');
                                       }
                                     },
                             ),

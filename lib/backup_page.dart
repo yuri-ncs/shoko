@@ -1,18 +1,95 @@
+import 'package:flutter/services.dart';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'downloads_page.dart' show formatBytes;
+import 'db.dart';
 import 'main.dart' show db;
 import 'shell.dart' show libraryChanged;
+import 'settings_widgets.dart';
 import 'theme.dart';
 
 /// Tela 15: backup e restauração em arquivo. Tudo fica no aparelho.
 /// O backup automático do design ainda não existe.
+/// Ajustes do backup automático (tela 15).
+const autoBackupKey = 'backup_auto',
+    autoBackupDaysKey =
+        'backup_days', // 1, 7 ou 30
+    _autoBackupAtKey = 'backup_auto_at';
+
+/// Vence quando passou o intervalo desde o último automático.
+bool autoBackupDue(DateTime now, int? lastMillis, int days) =>
+    lastMillis == null ||
+    now.difference(DateTime.fromMillisecondsSinceEpoch(lastMillis)).inHours >=
+        days * 24;
+
+String _stamp(DateTime t) =>
+    '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
+
+/// Grava um arquivo em Downloads/Shoko pelo sistema, sem pedir permissão.
+/// Com [share], abre a folha de compartilhar. Devolve se gravou.
+Future<bool> saveToDownloads(
+  String name,
+  List<int> bytes, {
+  String mime = 'application/octet-stream',
+  String prefix = '',
+  int keep = 0,
+  bool share = false,
+}) async {
+  try {
+    await const MethodChannel('shoko/window').invokeMethod('saveDownload', {
+      'name': name,
+      'bytes': Uint8List.fromList(bytes),
+      'mime': mime,
+      'prefix': prefix,
+      'keep': keep,
+      'share': share,
+    });
+    return true;
+  } on PlatformException {
+    return false;
+  } on MissingPluginException {
+    return false;
+  }
+}
+
+/// Backup automático: roda ao abrir o app quando o intervalo venceu. Guarda os
+/// três mais recentes em Downloads/Shoko (biblioteca, progresso e ajustes; os
+/// capítulos baixados ficam de fora para o arquivo continuar pequeno).
+Future<void> maybeAutoBackup(Db db) async {
+  if (await db.getSetting(autoBackupKey) != '1') return;
+  final days = int.tryParse(await db.getSetting(autoBackupDaysKey) ?? '') ?? 7;
+  final now = DateTime.now();
+  final last = int.tryParse(await db.getSetting(_autoBackupAtKey) ?? '');
+  if (!autoBackupDue(now, last, days)) return;
+  final data = await db.exportData(
+    progress: true,
+    settings: true,
+    content: false,
+  );
+  final ok = await saveToDownloads(
+    'shoko-auto-${_stamp(now)}.shoko',
+    utf8.encode(jsonEncode(data)),
+    prefix: 'shoko-auto-',
+    keep: 3,
+  );
+  if (ok) {
+    await db.setSetting(_autoBackupAtKey, '${now.millisecondsSinceEpoch}');
+    await db.setSetting(lastBackupKey, '${now.millisecondsSinceEpoch}');
+    await db.addLog(
+      'INFO',
+      'Backup',
+      'Backup automático criado em Downloads/Shoko',
+    );
+  } else {
+    await db.addLog('ERRO', 'Backup', 'Backup automático não pôde ser gravado');
+  }
+}
+
 class BackupPage extends StatefulWidget {
   const BackupPage({super.key});
 
@@ -22,6 +99,8 @@ class BackupPage extends StatefulWidget {
 
 class _BackupPageState extends State<BackupPage> {
   bool _progress = true, _settings = true, _content = false, _running = false;
+  bool _auto = false;
+  int _autoDays = 7;
   String? _savedName; // nome do arquivo do backup recém-criado
   DateTime? _last;
   int _novels = 0, _downloadBytes = 0;
@@ -37,7 +116,13 @@ class _BackupPageState extends State<BackupPage> {
     final novels = await db.novels();
     final sizes = await db.downloadSizes();
     if (!mounted) return;
+    final auto = await db.getSetting(autoBackupKey) == '1';
+    final autoDays =
+        int.tryParse(await db.getSetting(autoBackupDaysKey) ?? '') ?? 7;
+    if (!mounted) return;
     setState(() {
+      _auto = auto;
+      _autoDays = autoDays;
       _last = last == null ? null : DateTime.fromMillisecondsSinceEpoch(last);
       _novels = novels.length;
       _downloadBytes = sizes.values.fold(0, (a, b) => a + b);
@@ -322,6 +407,73 @@ class _BackupPageState extends State<BackupPage> {
                     ),
                 ],
               ),
+            ),
+            const GroupTitle('AUTOMÁTICO'),
+            GroupCard(
+              children: [
+                SettingRow(
+                  Symbols.schedule_rounded,
+                  'Backup automático',
+                  subtitle: 'Guarda os 3 mais recentes',
+                  toggle: _auto,
+                  onToggle: (v) async {
+                    await db.setSetting(autoBackupKey, v ? '1' : '0');
+                    setState(() => _auto = v);
+                    if (v) await maybeAutoBackup(db);
+                  },
+                ),
+                AnimatedOpacity(
+                  duration: const Duration(milliseconds: 200),
+                  opacity: _auto ? 1 : .4,
+                  child: IgnorePointer(
+                    ignoring: !_auto,
+                    child: Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: SegBar(
+                            const ['Diário', 'Semanal', 'Mensal'],
+                            const [1, 7, 30].indexOf(_autoDays).clamp(0, 2),
+                            (i) async {
+                              final d = const [1, 7, 30][i];
+                              await db.setSetting(autoBackupDaysKey, '$d');
+                              setState(() => _autoDays = d);
+                            },
+                            height: 38,
+                            fontSize: 13.5,
+                          ),
+                        ),
+                        Container(
+                          constraints: const BoxConstraints(minHeight: 56),
+                          padding: const EdgeInsets.fromLTRB(16, 8, 14, 8),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Symbols.folder_open_rounded,
+                                color: shokoSoft,
+                              ),
+                              const SizedBox(width: 14),
+                              const Expanded(
+                                child: Text(
+                                  'Pasta',
+                                  style: TextStyle(fontSize: 15),
+                                ),
+                              ),
+                              Text(
+                                'Downloads/Shoko',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: palette.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
             const GroupTitle('O QUE ENTRA NO BACKUP'),
             GroupCard(
