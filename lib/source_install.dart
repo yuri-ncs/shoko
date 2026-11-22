@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
 import 'db.dart';
@@ -124,4 +125,59 @@ Future<List<RepoSource>> sourceUpdates(Db db, {http.Client? client}) async {
     }
   }
   return updates;
+}
+
+/// Uma fonte num arquivo só: o `.js` traz no começo um cabeçalho com o que o
+/// `.json` de um repositório diria.
+///
+///     // ==ShokoSource==
+///     // @id      fulano/site-x
+///     // @name    Site X
+///     // @lang    pt-BR
+///     // @version 1
+///     // @origin  https://site-x.example
+///     // ==/ShokoSource==
+///
+/// Passa pelas mesmas conferências de [parseRepo]; o sha256 é o do arquivo.
+Repo parseSourceFile(String script, String fileName) {
+  final block = RegExp(
+    r'==ShokoSource==(.*?)==/ShokoSource==',
+    dotAll: true,
+  ).firstMatch(script);
+  if (block == null) {
+    throw RepoException(
+      '$fileName não tem o cabeçalho ==ShokoSource== (id, nome, idioma, versão e sites)',
+    );
+  }
+  final fields = <String, List<String>>{};
+  for (final m in RegExp(
+    r'^\s*//\s*@(\w+)\s+(.+?)\s*$',
+    multiLine: true,
+  ).allMatches(block.group(1)!)) {
+    fields.putIfAbsent(m.group(1)!, () => []).add(m.group(2)!);
+  }
+  String one(String name) =>
+      fields[name]?.first ??
+      (throw RepoException('$fileName: falta @$name no cabeçalho'));
+  final version =
+      int.tryParse(one('version')) ??
+      (throw RepoException(
+        '$fileName: @version precisa ser um número inteiro',
+      ));
+  return parseRepoFile(
+    jsonEncode({
+      'name': fileName,
+      'sources': [
+        {
+          'id': one('id'),
+          'name': one('name'),
+          'lang': one('lang'),
+          'version': version,
+          'origins': fields['origin'] ?? const <String>[],
+          'script': fileName,
+          'sha256': sha256.convert(utf8.encode(script)).toString(),
+        },
+      ],
+    }),
+  );
 }

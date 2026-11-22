@@ -9,7 +9,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -425,20 +424,17 @@ void main() {
             borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
             child: AddSourceSheet(
               initialFiles: {
-                'vale.js': js,
-                'shoko.json': jsonEncode({
-                  'sources': [
-                    {
-                      'id': 'teste/arquivo',
-                      'name': 'Vale das Novels',
-                      'lang': 'pt-BR',
-                      'version': 1,
-                      'origins': ['https://vale.example'],
-                      'script': 'vale.js',
-                      'sha256': sha256.convert(utf8.encode(js)).toString(),
-                    },
-                  ],
-                }),
+                'vale.js':
+                    '''
+// ==ShokoSource==
+// @id teste/arquivo
+// @name Vale das Novels
+// @lang pt-BR
+// @version 1
+// @origin https://vale.example
+// ==/ShokoSource==
+$js
+''',
               },
             ),
           ),

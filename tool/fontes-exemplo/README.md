@@ -10,11 +10,12 @@ serve para testar a instalação por repositório no aparelho.
 
 ## Como testar no aparelho
 
-**Por arquivos (o jeito mais simples):** copie `shoko.json` e
-`freewebnovel.js` para o telefone. No app: **Perfil → Configurações → Fontes →
-Adicionar fonte → Ou escolher arquivos do aparelho**, e selecione os dois de
-uma vez. O `sha256` é conferido do mesmo jeito; fonte instalada assim não
-tem atualização automática (instale de novo para trocar a versão).
+**Por arquivo (o jeito mais simples):** copie `freewebnovel.js` para o
+telefone. No app: **Perfil → Configurações → Fontes → Adicionar fonte → Ou
+escolher um arquivo do aparelho**, e selecione o `.js`. Ele se descreve no
+cabeçalho `==ShokoSource==`, então não precisa do `.json`. Fonte instalada
+assim não tem atualização automática (instale o arquivo novo para trocar a
+versão).
 
 **Por endereço:** o app só aceita repositório e script por **HTTPS**. Duas
 formas simples:

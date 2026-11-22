@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shoko/source_install.dart';
 import 'package:shoko/source_repo.dart';
 
 final _from = Uri.parse('https://repo.example/shoko.json');
@@ -305,4 +306,81 @@ void main() {
       throwsA(isA<RepoException>()),
     );
   });
+
+  test(
+    'fonte num arquivo só: o cabeçalho do .js faz as vezes do repositório',
+    () {
+      const script = '''
+// ==ShokoSource==
+// @id      fulano/site-x
+// @name    Site X
+// @lang    pt-BR
+// @version 3
+// @origin  https://site-x.example
+// @origin  https://cdn.site-x.example/
+// ==/ShokoSource==
+registerSource({});
+''';
+      final repo = parseSourceFile(script, 'site-x.js');
+      final s = repo.sources.single;
+      expect(
+        [s.id, s.name, s.lang, s.version],
+        ['fulano/site-x', 'Site X', 'pt-BR', 3],
+      );
+      expect(s.origins, [
+        'https://site-x.example',
+        'https://cdn.site-x.example',
+      ]);
+      expect(s.scriptUrl.pathSegments.last, 'site-x.js');
+      // O sha256 é o do próprio arquivo: é com ele que a fonte fica guardada.
+      expect(scriptMatches(script, s.sha256), isTrue);
+
+      // Sem cabeçalho, campo faltando, origem sem HTTPS e id reservado: recusa.
+      for (final bad in [
+        'registerSource({});',
+        script.replaceFirst(RegExp(r'// @id.*\n'), ''),
+        script.replaceFirst('// @version 3', '// @version três'),
+        script.replaceFirst('https://site-x.example', 'http://site-x.example'),
+        script.replaceFirst('fulano/site-x', 'freewebnovel'),
+      ]) {
+        expect(
+          () => parseSourceFile(bad, 'site-x.js'),
+          throwsA(isA<RepoException>()),
+          reason: bad.split('\n').take(4).join(' | '),
+        );
+      }
+    },
+  );
+
+  test(
+    'o .js de exemplo também vale sozinho, com os mesmos dados do .json',
+    () {
+      const dir = 'tool/fontes-exemplo';
+      final alone = parseSourceFile(
+        File('$dir/freewebnovel.js').readAsStringSync(),
+        'freewebnovel.js',
+      ).sources.single;
+      final listed = parseRepoFile(
+        File('$dir/shoko.json').readAsStringSync(),
+      ).sources.single;
+      expect(
+        [
+          alone.id,
+          alone.name,
+          alone.lang,
+          alone.version,
+          alone.origins,
+          alone.sha256,
+        ],
+        [
+          listed.id,
+          listed.name,
+          listed.lang,
+          listed.version,
+          listed.origins,
+          listed.sha256,
+        ],
+      );
+    },
+  );
 }

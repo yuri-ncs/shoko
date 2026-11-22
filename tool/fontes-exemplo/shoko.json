@@ -5,10 +5,10 @@
       "id": "exemplo/freewebnovel",
       "name": "freewebnovel (script de exemplo)",
       "lang": "en",
-      "version": 1,
+      "version": 2,
       "origins": ["https://freewebnovel.com"],
       "script": "freewebnovel.js",
-      "sha256": "e418effe8ac95b5e35529901a762df914e0f9c2ad2be0a6eed5f74336cbf443a"
+      "sha256": "0ccf5323cd6219803be86ca512f92b41420e2ac3a8c9d6e7a92f0e53b5a80183"
     }
   ]
 }

@@ -70,6 +70,31 @@ dado do app.
 O app aceita o repositório por endereço HTTPS ou por arquivos escolhidos no
 aparelho (o `.json` e os `.js` juntos). Nos dois casos confere o `sha256`.
 
+### Fonte num arquivo só
+
+Para passar uma fonte a alguém sem hospedar nada, o `.js` pode se descrever
+sozinho, com um cabeçalho no começo do arquivo:
+
+```js
+// ==ShokoSource==
+// @id      seu-nome/site-x
+// @name    Site X
+// @lang    pt-BR
+// @version 1
+// @origin  https://site-x.example
+// ==/ShokoSource==
+registerSource({ /* … */ })
+```
+
+Os campos são os mesmos do `.json` e passam pelas mesmas conferências; use um
+`@origin` por site. Quem recebe o arquivo escolhe só ele em Fontes → Adicionar
+fonte → "Ou escolher um arquivo do aparelho". Não há `sha256` para informar:
+o app calcula o do próprio arquivo ao guardar.
+
+Se a mesma fonte também é publicada num repositório, mantenha o cabeçalho e
+o `.json` iguais. Fonte instalada de arquivo não procura atualização: para
+trocar de versão, instale o arquivo novo por cima.
+
 ## Regras que o app impõe
 
 Resultado que não cumpre estas regras é recusado inteiro, com a mensagem em

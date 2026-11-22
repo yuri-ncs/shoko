@@ -562,7 +562,8 @@ class _AddSourceState extends State<AddSourceSheet> {
     });
   }
 
-  /// O dono escolhe o `.json` do repositório e os `.js` dele, de uma vez.
+  /// O dono escolhe o `.js` de uma fonte (ele se descreve no cabeçalho), ou o
+  /// `.json` de um repositório junto com os `.js` dele.
   Future<void> _pickFiles() async {
     final picked = await FilePicker.pickFiles();
     if (picked.isEmpty || !mounted) return;
@@ -582,12 +583,26 @@ class _AddSourceState extends State<AddSourceSheet> {
     Repo? repo;
     String? error;
     try {
-      if (lists.length != 1) {
-        throw const RepoException(
-          'escolha um arquivo .json (o repositório) e os .js que ele lista',
-        );
+      if (lists.length > 1) {
+        throw const RepoException('escolha só um arquivo .json por vez');
       }
-      repo = parseRepoFile(files[lists.single]!);
+      if (lists.isEmpty) {
+        // Sem repositório: cada .js traz os próprios dados no cabeçalho.
+        final scripts = files.keys.where(
+          (n) => n.toLowerCase().endsWith('.js'),
+        );
+        if (scripts.isEmpty) {
+          throw const RepoException(
+            'escolha o arquivo .js da fonte (ou o .json de um repositório com os .js dele)',
+          );
+        }
+        repo = Repo('', [
+          for (final name in scripts)
+            ...parseSourceFile(files[name]!, name).sources,
+        ]);
+      } else {
+        repo = parseRepoFile(files[lists.single]!);
+      }
       for (final s in repo.sources) {
         final name = s.scriptUrl.pathSegments.last;
         if (!files.containsKey(name)) {
@@ -746,7 +761,7 @@ class _AddSourceState extends State<AddSourceSheet> {
                   ),
                   onPressed: _busy ? null : _pickFiles,
                   icon: const Icon(Symbols.folder_open_rounded, size: 20),
-                  label: const Text('Ou escolher arquivos do aparelho'),
+                  label: const Text('Ou escolher um arquivo do aparelho'),
                 ),
               ),
               const SizedBox(height: 8),

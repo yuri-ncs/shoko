@@ -1,3 +1,15 @@
+// ==ShokoSource==
+// @id      exemplo/freewebnovel
+// @name    freewebnovel (script de exemplo)
+// @lang    en
+// @version 2
+// @origin  https://freewebnovel.com
+// ==/ShokoSource==
+//
+// O cabeçalho acima deixa este arquivo ser instalado sozinho (Fontes →
+// Adicionar fonte → escolher arquivo). Num repositório, quem manda é o
+// shoko.json; mantenha os dois iguais.
+//
 // Fonte de exemplo do Shoko: o freewebnovel.com escrito como script.
 //
 // O app já traz este site embutido; este arquivo existe para mostrar o
