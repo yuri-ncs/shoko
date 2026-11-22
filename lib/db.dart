@@ -29,6 +29,14 @@ class NovelRow {
   /// Estante (categoria) em que a obra está: Lendo, Planejo, Concluídos ou uma própria.
   final String shelf;
 
+  /// O capítulo do ponteiro foi lido até o fim. Aberto e largado no meio não
+  /// conta como lido: continua nos "não lidos".
+  final bool pointerDone;
+
+  /// O capítulo [ord] já foi lido até o fim?
+  bool isRead(int ord) =>
+      ord < pointerOrd || (ord == pointerOrd && pointerDone);
+
   NovelRow.fromMap(Map<String, Object?> m)
     : id = m['id'] as int,
       slug = m['slug'] as String,
@@ -46,7 +54,8 @@ class NovelRow {
       cover = m['cover'] as Uint8List?,
       notify = m['notify'] != 0,
       currentDownloaded = m['current_downloaded'] == 1,
-      shelf = (m['shelf'] as String?) ?? 'Lendo';
+      shelf = (m['shelf'] as String?) ?? 'Lendo',
+      pointerDone = m['pointer_done'] != 0;
 }
 
 class ChapterRow {
@@ -139,7 +148,7 @@ class Db {
     final db = await f.openDatabase(
       path ?? p.join(await f.getDatabasesPath(), 'shoko.db'),
       options: OpenDatabaseOptions(
-        version: 7,
+        version: 8,
         // A tela e a tarefa diária abrem o mesmo arquivo; com instância única,
         // o close() de uma fecharia a conexão da outra.
         singleInstance: false,
@@ -162,6 +171,12 @@ class Db {
             );
             await db.execute(_historyTable);
           }
+          if (from < 8) {
+            // Quem já usava o app: o capítulo do ponteiro contava como lido.
+            await db.execute(
+              'ALTER TABLE novels ADD COLUMN pointer_done INTEGER NOT NULL DEFAULT 1',
+            );
+          }
           if (from < 7) {
             await db.execute(_logsTable);
             await db.execute(_logsIndex);
@@ -172,7 +187,8 @@ class Db {
 CREATE TABLE novels(id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL,
   cover_url TEXT NOT NULL, latest_url TEXT NOT NULL, pointer_ord INTEGER NOT NULL DEFAULT 0,
   pointer_offset REAL NOT NULL DEFAULT 0, checked_at INTEGER, cover BLOB,
-  notify INTEGER NOT NULL DEFAULT 1, shelf TEXT NOT NULL DEFAULT 'Lendo')''');
+  notify INTEGER NOT NULL DEFAULT 1, shelf TEXT NOT NULL DEFAULT 'Lendo',
+  pointer_done INTEGER NOT NULL DEFAULT 1)''');
           // As duas UNIQUE são os índices que atendem todo WHERE novel_id = ?.
           await db.execute('''
 CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INTEGER NOT NULL,
@@ -194,7 +210,8 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
   Future<void> close() => _db.close();
 
   static const _novelCols = '''
-n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.pointer_ord) AS unread,
+n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.pointer_ord)
+    + (n.pointer_ord > 0 AND n.pointer_done = 0) AS unread,
   (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id) AS total,
   (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.content IS NOT NULL) AS downloaded,
   EXISTS(SELECT 1 FROM chapters c WHERE c.novel_id = n.id AND c.ord = MAX(n.pointer_ord, 1)
@@ -521,7 +538,7 @@ WHERE novel_id = ? AND content IS NOT NULL
   Future<void> markNovelsRead(List<int> novelIds) async {
     if (novelIds.isEmpty) return;
     await _db.rawUpdate('''
-UPDATE novels SET pointer_offset = 0,
+UPDATE novels SET pointer_offset = 0, pointer_done = 1,
   pointer_ord = COALESCE((SELECT MAX(ord) FROM chapters WHERE chapters.novel_id = novels.id), 0)
 WHERE id IN (${_marks(novelIds)})''', novelIds);
   }
@@ -716,16 +733,25 @@ WHERE content IS NOT NULL
   );
 
   /// O ponteiro só avança sozinho: abrir capítulo anterior não muda nada.
+  /// Um capítulo recém-aberto ainda não foi lido: só [finishChapter] o marca.
   Future<void> openChapter(int novelId, int ord) => _db.update(
     'novels',
-    {'pointer_ord': ord, 'pointer_offset': 0.0},
+    {'pointer_ord': ord, 'pointer_offset': 0.0, 'pointer_done': 0},
     where: 'id = ? AND pointer_ord < ?',
+    whereArgs: [novelId, ord],
+  );
+
+  /// Chegou ao fim do capítulo do ponteiro: agora ele conta como lido.
+  Future<void> finishChapter(int novelId, int ord) => _db.update(
+    'novels',
+    {'pointer_done': 1},
+    where: 'id = ? AND pointer_ord = ?',
     whereArgs: [novelId, ord],
   );
 
   Future<void> setPointer(int novelId, int ord) => _db.update(
     'novels',
-    {'pointer_ord': ord, 'pointer_offset': 0.0},
+    {'pointer_ord': ord, 'pointer_offset': 0.0, 'pointer_done': 0},
     where: 'id = ?',
     whereArgs: [novelId],
   );

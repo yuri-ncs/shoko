@@ -42,6 +42,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   _gapAhead; // primeira lacuna depois deste capítulo, se o detector estiver ligado
   bool _autoAdvance = true;
   ScrollController? _scroll;
+  bool _finished = false; // já marcou este capítulo como lido
   final _progress = ValueNotifier<double>(0); // 0..1 do capítulo
   bool _failed = false,
       _hasNext = false,
@@ -98,6 +99,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (s == null || !s.hasClients) return;
     final max = s.position.maxScrollExtent;
     _progress.value = max <= 0 ? 1 : (s.offset / max).clamp(0, 1).toDouble();
+    // Lido = chegou ao fim. Abrir e sair no meio deixa o capítulo como não lido.
+    if (!_finished && max > 0 && s.offset >= max * .97 && !anonymous.value) {
+      _finished = true;
+      db.finishChapter(widget.novelId, widget.ord);
+    }
   }
 
   Future<void> _load({bool retried = false}) async {

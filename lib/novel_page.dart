@@ -513,7 +513,7 @@ class _NovelPageState extends State<NovelPage> {
 
   Widget _chapterRow(NovelRow novel, ChapterRow c) {
     final scheme = Theme.of(context).colorScheme;
-    final read = c.ord <= novel.pointerOrd;
+    final read = novel.isRead(c.ord);
     return InkWell(
       onTap: () => _read(c.ord),
       onLongPress: () => _chapterMenu(c),

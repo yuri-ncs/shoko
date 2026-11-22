@@ -290,6 +290,41 @@ Future<bool> requestNotificationPermission() async =>
 
 // ------------------------------------------------------------ tarefa diária
 
+bool _autoChecking = false;
+const _lastAutoCheckKey = 'last_auto_check';
+
+/// Checagem ao abrir ou voltar ao app: no máximo uma por hora, e só se a
+/// atualização automática não estiver desligada. A tarefa em segundo plano
+/// roda uma vez por dia na hora que o Android escolher; sem isto, um capítulo
+/// lançado de manhã só aparecia à noite.
+Future<void> checkOnOpen(
+  Db db, {
+  Future<void> Function(NovelRow novel, int count)? onNew,
+  VoidCallback? onDone,
+}) async {
+  if (_autoChecking || await db.getSetting(checkEveryKey) == '0') return;
+  final last = int.tryParse(await db.getSetting(_lastAutoCheckKey) ?? '') ?? 0;
+  final now = DateTime.now().millisecondsSinceEpoch;
+  if (now - last < const Duration(hours: 1).inMilliseconds) return;
+  _autoChecking = true;
+  try {
+    await db.setSetting(_lastAutoCheckKey, '$now');
+    final r = await checkAll(db, onNew: onNew);
+    if (r.failed > 0) {
+      await db.addLog(
+        'AVISO',
+        'Checagem ao abrir',
+        '${r.failed} falha(s)${r.blocked ? ' — o site pediu verificação de navegador' : ''}',
+      );
+    }
+  } on Object catch (e) {
+    await db.addLog('ERRO', 'Checagem ao abrir', '$e');
+  } finally {
+    _autoChecking = false;
+    onDone?.call();
+  }
+}
+
 /// Agenda (ou cancela) a checagem em segundo plano conforme os ajustes.
 /// Com [changed], reagenda mesmo que já exista (o dono mexeu no intervalo ou no Wi-Fi).
 Future<void> scheduleDaily(Db db, {bool changed = false}) async {
@@ -323,7 +358,20 @@ void callbackDispatcher() {
     try {
       await initNotifications();
       httpClient = BrowserClient(await customUserAgent(db));
-      await checkAll(db, onNew: (n, c) => notifyIfAllowed(db, n, c));
+      final r = await checkAll(db, onNew: (n, c) => notifyIfAllowed(db, n, c));
+      // Deixa rastro de cada rodada: sem isso não dá para saber se ela aconteceu.
+      final summary =
+          '${r.added.length} obra(s) com capítulo novo, ${r.failed} falha(s)'
+          '${r.blocked ? ' — o site pediu verificação de navegador' : ''}';
+      await db.addLog(
+        r.failed > 0 ? 'AVISO' : 'INFO',
+        'Checagem automática',
+        summary,
+      );
+      debugPrint('shoko: checagem automática: $summary');
+    } on Object catch (e) {
+      await db.addLog('ERRO', 'Checagem automática', 'não rodou: $e');
+      debugPrint('shoko: checagem automática falhou: $e');
     } finally {
       await db.close();
     }

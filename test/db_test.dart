@@ -23,6 +23,20 @@ void main() {
   });
   tearDown(() => db.close());
 
+  test('abrir não marca como lido; chegar ao fim marca', () async {
+    await db.openChapter(id, 5); // abriu o último e saiu no meio
+    var n = (await db.novels()).single;
+    expect(n.unread, 1);
+    expect(n.isRead(4), isTrue);
+    expect(n.isRead(5), isFalse);
+    await db.finishChapter(id, 4); // fim de outro capítulo não conta
+    expect((await db.novels()).single.unread, 1);
+    await db.finishChapter(id, 5);
+    n = (await db.novels()).single;
+    expect(n.unread, 0);
+    expect(n.isRead(5), isTrue);
+  });
+
   test('categorias, registros, redefinir e apagar tudo', () async {
     await db.setShelf([id], 'Isekai');
     expect(await db.shelfCounts(), {'Isekai': 1});
@@ -65,7 +79,8 @@ void main() {
 
   test('ponteiro só avança sozinho', () async {
     await db.openChapter(id, 3);
-    expect((await db.novel(id))!.unread, 2);
+    // Aberto mas não terminado: o 3 ainda conta como não lido.
+    expect((await db.novel(id))!.unread, 3);
     await db.openChapter(id, 1);
     expect((await db.novel(id))!.pointerOrd, 3);
   });
@@ -84,7 +99,7 @@ void main() {
     final n = (await db.novel(id))!;
     expect(n.pointerOrd, 1);
     expect(n.pointerOffset, 0);
-    expect(n.unread, 4);
+    expect(n.unread, 5); // voltou ao 1 sem terminar: os cinco estão por ler
   });
 
   test('appendChapters é idempotente', () async {

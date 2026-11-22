@@ -67,6 +67,7 @@ Future<void> main() async {
     }
   });
   unawaited(scheduleDaily(db));
+  _checkNow();
   if (launchId != null) {
     WidgetsBinding.instance.addPostFrameCallback((_) => openNovel(launchId));
   }
@@ -95,7 +96,10 @@ class _ShokoAppState extends State<ShokoApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) noteAppPaused();
-    if (state == AppLifecycleState.resumed) lockIfNeeded(resumed: true);
+    if (state == AppLifecycleState.resumed) {
+      lockIfNeeded(resumed: true);
+      _checkNow();
+    }
   }
 
   /// Tema "Sistema": acompanha o aparelho quando ele troca entre claro e escuro.
@@ -124,3 +128,8 @@ class _ShokoAppState extends State<ShokoApp> with WidgetsBindingObserver {
     ),
   );
 }
+
+/// Procura capítulos novos ao abrir e ao voltar para o app (ver [checkOnOpen]).
+void _checkNow() => unawaited(
+  checkOnOpen(db, onNew: announceNew, onDone: () => libraryChanged.value++),
+);
