@@ -66,6 +66,7 @@ Future<String> aiTranslate(
   String text, {
   http.Client? client,
   int maxChars = 6000,
+  Duration timeout = const Duration(minutes: 10),
   List<Duration> retryWaits = const [
     Duration(seconds: 3),
     Duration(seconds: 10),
@@ -74,10 +75,14 @@ Future<String> aiTranslate(
   if (cfg.url.trim().isEmpty || cfg.model.trim().isEmpty) {
     throw const TranslateException('endereço ou modelo da IA não configurado');
   }
-  final url = Uri.parse(
-    // Aceita o endereço com barra no fim ou já com /chat/completions colado.
-    '${cfg.url.trim().replaceAll(RegExp(r'(/chat/completions)?/*$'), '')}/chat/completions',
-  );
+  // Aceita o endereço sem "https://", com barra no fim ou já com
+  // /chat/completions colado.
+  var base = cfg.url.trim().replaceAll(RegExp(r'(/chat/completions)?/*$'), '');
+  if (!base.contains('://')) base = 'https://$base';
+  final url = Uri.tryParse('$base/chat/completions');
+  if (url == null || url.host.isEmpty) {
+    throw TranslateException('endereço da IA inválido: ${cfg.url.trim()}');
+  }
   final c = client ?? http.Client();
   try {
     final out = <String>[];
@@ -103,8 +108,10 @@ Future<String> aiTranslate(
                 }),
               )
               // Modelo local pode levar minutos por pedaço.
-              .timeout(const Duration(minutes: 10));
-        } on Exception catch (e) {
+              .timeout(timeout);
+          // Object, não Exception: endereço ou chave malformados chegam como
+          // Error e, sem isto, o pedido ficava pendurado sem resposta.
+        } on Object catch (e) {
           throw TranslateException('servidor de IA não respondeu: $e');
         }
         if (attempt >= retryWaits.length ||

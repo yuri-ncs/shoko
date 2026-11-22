@@ -103,7 +103,7 @@ class _TranslationState extends State<TranslationPage> {
       if (!mounted) return;
       setState(() => _dev = _Dev.ready);
       await _previewOnDevice();
-    } on Exception catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
       setState(() {
         _dev = _Dev.failed;
@@ -141,6 +141,9 @@ class _TranslationState extends State<TranslationPage> {
       final text = await aiTranslate(
         AiConfig(url: _url.text, model: _model.text, key: _key.text.trim()),
         _sample,
+        // O teste é um parágrafo: se não voltar em um minuto, é falha.
+        timeout: const Duration(seconds: 60),
+        retryWaits: const [Duration(seconds: 3)],
       );
       if (!mounted) return;
       setState(() {
@@ -148,7 +151,7 @@ class _TranslationState extends State<TranslationPage> {
         _testTook = watch.elapsed;
         _preview = text;
       });
-    } on Exception catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
       setState(() {
         _test = _Test.failed;

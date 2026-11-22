@@ -72,6 +72,21 @@ void main() {
       }
     });
 
+    test('endereço sem https e erro de baixo nível não deixam o pedido pendurado', () async {
+      late Uri seen;
+      await aiTranslate(
+          const AiConfig(url: 'host.example/v1beta/openai/chat/completions/', model: 'm', key: ''), 'a',
+          client: MockClient((r) async {
+        seen = r.url;
+        return reply('b');
+      }));
+      expect(seen.toString(), 'https://host.example/v1beta/openai/chat/completions');
+      await expectLater(
+          aiTranslate(cfg, 'a',
+              retryWaits: const [], client: MockClient((_) async => throw ArgumentError('sem host'))),
+          throwsA(isA<TranslateException>()));
+    });
+
     test('servidor lotado: tenta de novo e traduz; o erro traz o motivo do servidor', () async {
       var calls = 0;
       final out = await aiTranslate(cfg, 'a',
