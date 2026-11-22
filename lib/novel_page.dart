@@ -4,7 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'checker.dart' show downloadChapters;
+import 'checker.dart' show downloadAllowed, downloadChapters;
 import 'db.dart';
 import 'gaps.dart';
 import 'library_page.dart' show coverImage;
