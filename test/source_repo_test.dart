@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -237,5 +238,51 @@ void main() {
         refuses('grande'),
       );
     });
+  });
+
+  test('o exemplo de tool/ é um repositório válido e o sha256 confere', () {
+    const dir = 'tool/fontes-exemplo';
+    final repo = parseRepo(
+      File('$dir/shoko.json').readAsStringSync(),
+      Uri.parse('https://meu.exemplo/fontes/shoko.json'),
+    );
+    final s = repo.sources.single;
+    expect(s.id, 'exemplo/freewebnovel');
+    expect(s.origins, ['https://freewebnovel.com']);
+    // Caminho relativo: o script mora ao lado do .json, onde quer que seja.
+    expect(
+      s.scriptUrl.toString(),
+      'https://meu.exemplo/fontes/freewebnovel.js',
+    );
+    expect(
+      scriptMatches(File('$dir/freewebnovel.js').readAsStringSync(), s.sha256),
+      isTrue,
+      reason: 'mudou o script? rode sha256sum e atualize o shoko.json',
+    );
+  });
+
+  test('script relativo vale; http absoluto continua recusado', () {
+    String repo(String script) => jsonEncode({
+      'sources': [
+        {
+          'id': 'a/b',
+          'name': 'B',
+          'lang': 'en',
+          'version': 1,
+          'origins': ['https://b.example'],
+          'script': script,
+          'sha256': 'a' * 64,
+        },
+      ],
+    });
+    final from = Uri.parse('https://repo.example/dir/shoko.json');
+    expect(
+      parseRepo(repo('js/b.js'), from).sources.single.scriptUrl.toString(),
+      'https://repo.example/dir/js/b.js',
+    );
+    expect(
+      () => parseRepo(repo('http://repo.example/b.js'), from),
+      throwsA(isA<RepoException>()),
+    );
   });
 }

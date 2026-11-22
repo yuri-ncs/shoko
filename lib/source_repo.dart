@@ -77,7 +77,8 @@ Repo parseRepo(String json, Uri from) {
           throw RepoException('fonte $id: a origem $o precisa ser HTTPS');
         }
       }
-      final script = Uri.tryParse(s['script'] as String);
+      // Pode ser relativo ao endereço do repositório (o script ao lado do .json).
+      final script = from.resolve(s['script'] as String);
       if (!_https(script)) {
         throw RepoException('fonte $id: o script precisa vir por HTTPS');
       }
@@ -93,7 +94,7 @@ Repo parseRepo(String json, Uri from) {
           version: s['version'] as int,
           // Só a origem (esquema e domínio), sem caminho nem barra no fim.
           origins: [for (final o in origins) Uri.parse(o).origin],
-          scriptUrl: script!,
+          scriptUrl: script,
           sha256: sha,
         ),
       );

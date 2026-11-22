@@ -1,0 +1,14 @@
+{
+  "name": "Exemplo do Shoko",
+  "sources": [
+    {
+      "id": "exemplo/freewebnovel",
+      "name": "freewebnovel (script de exemplo)",
+      "lang": "en",
+      "version": 1,
+      "origins": ["https://freewebnovel.com"],
+      "script": "freewebnovel.js",
+      "sha256": "eb75b9414e711da8c28b1870ce1694848c1cb42ca95a33827d3cf509564b4677"
+    }
+  ]
+}

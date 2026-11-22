@@ -11,6 +11,7 @@ import 'db.dart';
 import 'main.dart' show db;
 import 'shell.dart' show libraryChanged;
 import 'settings_widgets.dart';
+import 'sources.dart' show loadSources;
 import 'theme.dart';
 
 /// Tela 15: backup e restauração em arquivo. Tudo fica no aparelho.
@@ -180,6 +181,7 @@ class _BackupPageState extends State<BackupPage> {
         jsonDecode(utf8.decode(bytes)),
         DateTime.now(),
       );
+      await loadSources(db); // o backup pode ter trazido fontes
       libraryChanged.value++;
       await _load();
       _say('Backup restaurado: $added obra(s) adicionada(s)');
