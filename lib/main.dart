@@ -19,6 +19,7 @@ import 'session.dart';
 import 'settings_page.dart';
 import 'reader_page.dart';
 import 'theme.dart';
+import 'tour.dart';
 
 late final Db db;
 final navigatorKey = GlobalKey<NavigatorState>();
@@ -71,6 +72,7 @@ Future<void> main() async {
       );
     }
     await lockIfNeeded();
+    unawaited(runTourIfAsked());
     // Novidades (tela 53): uma vez depois de atualizar; instalação nova só anota a versão.
     final version = (await PackageInfo.fromPlatform()).version;
     final seen = await db.getSetting(seenVersionKey);

@@ -89,6 +89,11 @@ class MainActivity : FlutterFragmentActivity() {
                     } catch (e: Exception) {
                         result.error("save", e.message, null)
                     }
+                } else if (call.method == "tour") {
+                    // Passeio pelas telas, pedido por quem abriu o app (adb), uma vez só.
+                    val asked = intent?.getBooleanExtra("tour", false) == true
+                    intent?.removeExtra("tour")
+                    result.success(asked)
                 } else if (call.method == "total") {
                     result.success(filesDir.totalSpace)
                 } else if (call.method == "free") {
