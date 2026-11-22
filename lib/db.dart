@@ -684,6 +684,13 @@ WHERE content IS NOT NULL
     whereArgs: [chapterId],
   );
 
+  /// Apaga as traduções guardadas (o original fica). Usado quando o tradutor
+  /// muda: senão o leitor continuaria mostrando a tradução do tradutor antigo.
+  /// Sem índice em translated: varre chapters; roda só na troca de tradutor.
+  Future<int> clearTranslations() => _db.update('chapters', {
+    'translated': null,
+  }, where: 'translated IS NOT NULL');
+
   Future<void> saveContent(int chapterId, String text) => _db.update(
     'chapters',
     {'content': text},

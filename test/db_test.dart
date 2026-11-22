@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shoko/db.dart';
 import 'package:shoko/models.dart';
+import 'package:shoko/translator.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 String ch(int n) => 'https://freewebnovel.com/novel/x/chapter-$n';
@@ -35,6 +36,20 @@ void main() {
     n = (await db.novels()).single;
     expect(n.unread, 0);
     expect(n.isRead(5), isTrue);
+  });
+
+  test('trocar de tradutor apaga as traduções guardadas', () async {
+    final c = (await db.chapters(id)).first;
+    await db.saveContent(c.id, 'text');
+    await db.saveTranslation(c.id, 'tradução do aparelho');
+    await db.setSetting(translatorKey, 'device');
+    expect(await syncTranslationCache(db), 0); // primeira vez no aparelho: mantém
+    await db.setSetting(translatorKey, 'ai');
+    await db.setSetting(aiModelKey, 'modelo-a');
+    expect(await syncTranslationCache(db), 1); // mudou para IA: traduz de novo
+    expect((await db.chapter(id, c.ord))!.translated, isNull);
+    expect((await db.chapter(id, c.ord))!.content, 'text');
+    expect(await syncTranslationCache(db), 0); // nada mudou
   });
 
   test('categorias, registros, redefinir e apagar tudo', () async {

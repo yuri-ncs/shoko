@@ -54,11 +54,37 @@ List<String> chunkParagraphs(String text, int maxChars) {
 }
 
 const _systemPrompt =
-    'You are a literary translator. Translate the web novel excerpt the user sends '
-    'from English into Brazilian Portuguese. Keep the paragraph breaks exactly as they are. Keep '
-    'character names, place names and cultivation or game terms consistent and do not translate '
-    'proper names. Preserve the tone of narration and dialogue. Reply with the translation only, '
-    'with no notes, headings or commentary.';
+    'You are a professional literary translator working from English into Brazilian '
+    'Portuguese. Translate the web novel excerpt the user sends so that it reads like a '
+    'novel originally written in Brazilian Portuguese: natural word order and idiom, '
+    'never word-for-word. Rules: keep every paragraph break exactly where it is and '
+    'translate every paragraph, without summarising or skipping; write dialogue the '
+    'Brazilian way, opening each line of speech with an em dash (—) instead of quotation '
+    'marks; keep the narration tense and the register of each character (use "você" by '
+    'default); do not translate personal names, and keep place names, titles, skills, '
+    'ranks and cultivation or game terms consistent throughout; translate idioms and '
+    'interjections by meaning, not literally; keep units, numbers and emphasis. Reply '
+    'with the translation only, with no notes, headings or commentary.';
+
+/// Ajuste com o tradutor (e modelo) que produziu as traduções guardadas.
+const _translatedByKey = 'translated_by';
+
+/// Se o tradutor mudou desde as traduções guardadas, apaga-as: o leitor
+/// reaproveita a tradução guardada e mostraria a do tradutor antigo.
+/// Devolve quantos capítulos perderam a tradução.
+Future<int> syncTranslationCache(Db db) async {
+  final mode = await db.getSetting(translatorKey) ?? 'off';
+  if (mode == 'off') return 0; // desligar não joga fora o que já foi traduzido
+  final now = mode == 'ai'
+      ? 'ai:${await db.getSetting(aiModelKey) ?? ''}'
+      : mode;
+  final before = await db.getSetting(_translatedByKey);
+  if (before == now) return 0;
+  await db.setSetting(_translatedByKey, now);
+  // Sem registro anterior, as traduções guardadas vieram do aparelho.
+  if (before == null && mode == 'device') return 0;
+  return db.clearTranslations();
+}
 
 /// [maxChars] pequeno o bastante para a janela de contexto padrão de modelos locais.
 Future<String> aiTranslate(

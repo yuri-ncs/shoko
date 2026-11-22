@@ -50,6 +50,8 @@ class _TranslationState extends State<TranslationPage> {
 
   @override
   void dispose() {
+    // Saiu da tela com o modelo trocado e sem testar: vale a mesma regra.
+    syncTranslationCache(db);
     _url.dispose();
     _model.dispose();
     _key.dispose();
@@ -83,6 +85,7 @@ class _TranslationState extends State<TranslationPage> {
       _preview = '';
     });
     await db.setSetting(translatorKey, mode);
+    await _syncCache();
     if (mode == 'device' && _dev == _Dev.ready) _previewOnDevice();
   }
 
@@ -122,6 +125,21 @@ class _TranslationState extends State<TranslationPage> {
     }
   }
 
+  /// Tradutor ou modelo novo: as traduções guardadas do antigo são apagadas,
+  /// para os capítulos serem traduzidos de novo.
+  Future<void> _syncCache() async {
+    final cleared = await syncTranslationCache(db);
+    if (cleared > 0 && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '$cleared ${cleared == 1 ? 'capítulo será traduzido' : 'capítulos serão traduzidos'} de novo com o tradutor atual',
+          ),
+        ),
+      );
+    }
+  }
+
   Future<void> _saveAi() async {
     await db.setSetting(aiUrlKey, _url.text.trim());
     await db.setSetting(aiModelKey, _model.text.trim());
@@ -132,6 +150,8 @@ class _TranslationState extends State<TranslationPage> {
     if (!_configured || _test == _Test.testing) return;
     FocusScope.of(context).unfocus();
     await _saveAi();
+    await _syncCache();
+    if (!mounted) return;
     setState(() {
       _test = _Test.testing;
       _preview = '';
