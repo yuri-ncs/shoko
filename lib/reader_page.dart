@@ -89,11 +89,35 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  void _savePosition() {
+  /// Onde você está no capítulo, de 0 a 1. Guardar a fração (e não os pixels)
+  /// faz a posição valer mesmo se o texto mudar de altura: tradução, tamanho
+  /// da letra, margens.
+  double? get _fraction {
     final s = _scroll;
-    if (s != null && s.hasClients && !anonymous.value) {
-      db.saveScroll(widget.novelId, widget.ord, s.offset);
+    if (s == null || !s.hasClients) return null;
+    final max = s.position.maxScrollExtent;
+    return max <= 0 ? null : (s.offset / max).clamp(0.0, 1.0);
+  }
+
+  DateTime _savedAt = DateTime(0);
+
+  void _savePosition() {
+    // Com a tradução ainda chegando o texto está pela metade: a fração mentiria.
+    final f = _partial != null ? null : _fraction;
+    if (f != null && !anonymous.value) {
+      _savedAt = DateTime.now();
+      db.saveScroll(widget.novelId, widget.ord, f);
     }
+  }
+
+  /// Leva a rolagem para a fração [f] depois que o texto novo for desenhado.
+  void _restore(double? f) {
+    if (f == null || f <= 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final s = _scroll;
+      if (s == null || !s.hasClients) return;
+      s.jumpTo(f * s.position.maxScrollExtent);
+    });
   }
 
   void _onScrolled() {
@@ -101,6 +125,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (s == null || !s.hasClients) return;
     final max = s.position.maxScrollExtent;
     _progress.value = max <= 0 ? 1 : (s.offset / max).clamp(0, 1).toDouble();
+    // Guarda a posição durante a leitura (a cada 3 s), não só ao sair: se o
+    // Android encerrar o app, o ponto não se perde.
+    if (DateTime.now().difference(_savedAt).inSeconds >= 3) _savePosition();
     // Lido = chegou ao fim. Abrir e sair no meio deixa o capítulo como não lido.
     if (!_finished && max > 0 && s.offset >= max * .97 && !anonymous.value) {
       _finished = true;
@@ -180,12 +207,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _theme = themeIndex < 0 ? 2 : themeIndex;
         _serif = serif;
         _translated = auto && chapter?.translated != null;
-        _scroll = ScrollController(
-          initialScrollOffset: novel?.pointerOrd == widget.ord
-              ? novel!.pointerOffset
-              : 0,
-        )..addListener(_onScrolled);
+        final saved = novel?.pointerOrd == widget.ord
+            ? novel!.pointerOffset
+            : 0.0;
+        // Valores acima de 1 são posições antigas, guardadas em pixels.
+        _scroll = ScrollController(initialScrollOffset: saved > 1 ? saved : 0)
+          ..addListener(_onScrolled);
+        _resumeAt = saved > 1 ? 0 : saved;
       });
+      _restore(_resumeAt);
       WidgetsBinding.instance.addPostFrameCallback((_) => _onScrolled());
       // Tradução automática ligada e este capítulo ainda sem tradução: faz agora.
       if (auto && chapter?.translated == null) _toggleTranslation();
@@ -222,7 +252,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final chapter = _chapter;
     if (chapter == null || _translating) return;
     if (_translated || chapter.translated != null) {
+      final at = _fraction;
       setState(() => _translated = !_translated);
+      _restore(at); // mesmo ponto do capítulo na outra língua
       return;
     }
     // Já está sendo traduzido (adiantado pelo capítulo anterior): só espera.
@@ -232,12 +264,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       await pending;
       final fresh = await db.chapter(widget.novelId, widget.ord);
       if (mounted) {
+        final at = _fraction;
         setState(() {
           _chapter = fresh;
           _translated = fresh?.translated != null;
           _translating = false;
           _partial = null;
         });
+        _restore(at);
         _warmNext();
       }
       return;
@@ -256,10 +290,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       );
       final fresh = await db.chapter(widget.novelId, widget.ord);
       if (mounted) {
+        // Mostrando o trecho parcial, você está lendo do começo: mantém os
+        // pixels. Sem parcial (retomada no meio), mantém o ponto do capítulo.
+        final at = _partial == null ? _fraction : null;
         setState(() {
           _chapter = fresh;
           _translated = true;
+          _partial = null;
         });
+        _restore(at);
         _warmNext();
       }
     } on Exception catch (e) {
@@ -274,12 +313,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
   }
 
+  double _resumeAt = 0; // fração guardada ao abrir este capítulo
   String? _partial; // começo da tradução, enquanto o resto ainda está vindo
   static bool _warming = false;
 
   void _onPartial() {
     final v = translationPartial.value;
     if (v == null || !_translating || !mounted) return;
+    // Retomando no meio do capítulo, o trecho parcial (só o começo) tiraria
+    // você do lugar: espera a tradução inteira.
+    if (_resumeAt > .05) return;
     if (v.$1 == (_chapter?.content ?? '').hashCode) {
       setState(() => _partial = v.$2);
     }
