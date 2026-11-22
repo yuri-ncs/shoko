@@ -8,6 +8,7 @@ import 'downloads_page.dart';
 import 'home_page.dart';
 import 'library_page.dart';
 import 'profile_page.dart';
+import 'theme.dart';
 
 /// Incrementado sempre que a biblioteca muda (novel adicionada, removida,
 /// backup restaurado), para as abas recarregarem.
@@ -58,11 +59,11 @@ class _ShellState extends State<Shell> {
           IndexedStack(
             index: _tab,
             children: [
-              const HomePage(),
-              const LibraryPage(),
-              const ExplorePage(),
-              const DownloadsPage(),
-              const ProfilePage(),
+              HomePage(),
+              LibraryPage(),
+              ExplorePage(),
+              DownloadsPage(),
+              ProfilePage(),
             ],
           ),
           // Esmaece o conteúdo atrás do seletor.
@@ -78,7 +79,7 @@ class _ShellState extends State<Shell> {
                     begin: Alignment.bottomCenter,
                     end: Alignment.topCenter,
                     colors: [bg, bg, bg.withValues(alpha: 0)],
-                    stops: const [0, .3, 1],
+                    stops: [0, .3, 1],
                   ),
                 ),
               ),
@@ -88,7 +89,9 @@ class _ShellState extends State<Shell> {
             left: 0,
             right: 0,
             bottom: 30,
-            child: Center(child: _Selector(index: _tab, onTap: (i) => shellTab.value = i)),
+            child: Center(
+              child: _Selector(index: _tab, onTap: (i) => shellTab.value = i),
+            ),
           ),
         ],
       ),
@@ -105,20 +108,27 @@ class _Selector extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return DecoratedBox(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         borderRadius: BorderRadius.all(Radius.circular(32)),
-        boxShadow: [BoxShadow(color: Color(0x99000000), blurRadius: 34, offset: Offset(0, 14), spreadRadius: -8)],
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x99000000),
+            blurRadius: 34,
+            offset: Offset(0, 14),
+            spreadRadius: -8,
+          ),
+        ],
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(32),
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
           child: Container(
-            padding: const EdgeInsets.all(6),
+            padding: EdgeInsets.all(6),
             decoration: BoxDecoration(
-              color: const Color(0xC72C2722),
+              color: palette.pill,
               borderRadius: BorderRadius.circular(32),
-              border: Border.all(color: const Color(0x17F2EDE4)),
+              border: Border.all(color: palette.ink(.09)),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -134,31 +144,46 @@ class _Selector extends StatelessWidget {
                         behavior: HitTestBehavior.opaque,
                         onTap: () => onTap(i),
                         child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 300),
+                          duration: Duration(milliseconds: 300),
                           curve: Curves.easeOutCubic,
                           height: 50,
-                          constraints: const BoxConstraints(minWidth: 50),
-                          padding: i == index ? const EdgeInsets.only(left: 14, right: 18) : EdgeInsets.zero,
+                          constraints: BoxConstraints(minWidth: 50),
+                          padding: i == index
+                              ? EdgeInsets.only(left: 14, right: 18)
+                              : EdgeInsets.zero,
                           decoration: BoxDecoration(
-                            color: i == index ? scheme.primary : Colors.transparent,
+                            color: i == index
+                                ? scheme.primary
+                                : Colors.transparent,
                             borderRadius: BorderRadius.circular(25),
                           ),
                           child: AnimatedSize(
-                            duration: const Duration(milliseconds: 300),
+                            duration: Duration(milliseconds: 300),
                             curve: Curves.easeOutCubic,
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(icon,
-                                    fill: i == index ? 1 : 0,
-                                    color: i == index ? scheme.onPrimary : const Color(0xFFCFC8BC)),
+                                Icon(
+                                  icon,
+                                  fill: i == index ? 1 : 0,
+                                  color: i == index
+                                      ? scheme.onPrimary
+                                      : (palette.light
+                                            ? palette.muted
+                                            : shokoSoft),
+                                ),
                                 if (i == index) ...[
-                                  const SizedBox(width: 6),
+                                  SizedBox(width: 6),
                                   ExcludeSemantics(
-                                    child: Text(label,
-                                        style: TextStyle(
-                                            fontSize: 14, fontWeight: FontWeight.w600, color: scheme.onPrimary)),
+                                    child: Text(
+                                      label,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                        color: scheme.onPrimary,
+                                      ),
+                                    ),
                                   ),
                                 ],
                               ],

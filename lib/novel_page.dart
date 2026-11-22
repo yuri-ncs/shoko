@@ -25,8 +25,8 @@ class NovelPage extends StatefulWidget {
 
 class _NovelPageState extends State<NovelPage> {
   NovelRow? _novel;
-  List<ChapterRow> _chapters = const []; // mais novo primeiro, como vem do banco
-  Map<int, Gap> _gaps = const {}; // ord do capítulo depois da falha -> falha
+  List<ChapterRow> _chapters = []; // mais novo primeiro, como vem do banco
+  Map<int, Gap> _gaps = {}; // ord do capítulo depois da falha -> falha
   bool _downloading = false, _desc = true;
 
   @override
@@ -45,14 +45,23 @@ class _NovelPageState extends State<NovelPage> {
       _chapters = chapters;
       // A detecção lê na ordem de leitura.
       _gaps = detect
-          ? {for (final g in findGaps(chapters.reversed.map((c) => (c.ord, c.title)))) g.beforeOrd: g}
-          : const {};
+          ? {
+              for (final g in findGaps(
+                chapters.reversed.map((c) => (c.ord, c.title)),
+              ))
+                g.beforeOrd: g,
+            }
+          : {};
     });
   }
 
   Future<void> _read(int ord) async {
     await Navigator.push(
-        context, MaterialPageRoute<void>(builder: (_) => ReaderPage(novelId: widget.novelId, ord: ord)));
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => ReaderPage(novelId: widget.novelId, ord: ord),
+      ),
+    );
     await _load();
   }
 
@@ -61,13 +70,24 @@ class _NovelPageState extends State<NovelPage> {
     final novel = _novel;
     if (novel == null || _downloading) return;
     setState(() => _downloading = true);
-    final n = await downloadChapters(db, novel.id,
-        afterOrd: novel.pointerOrd, translate: await autoTranslator(db));
+    final n = await downloadChapters(
+      db,
+      novel.id,
+      afterOrd: novel.pointerOrd,
+      translate: await autoTranslator(db),
+    );
     await _load();
     if (!mounted) return;
     setState(() => _downloading = false);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(n == 0 ? 'Nenhum capítulo baixado' : '$n capítulo(s) prontos para ler sem internet')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          n == 0
+              ? 'Nenhum capítulo baixado'
+              : '$n capítulo(s) prontos para ler sem internet',
+        ),
+      ),
+    );
   }
 
   Future<void> _remove() async {
@@ -77,10 +97,18 @@ class _NovelPageState extends State<NovelPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Remover ${novel.title}?'),
-        content: const Text('O progresso e os capítulos baixados desta obra serão apagados.'),
+        content: Text(
+          'O progresso e os capítulos baixados desta obra serão apagados.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Remover')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text('Remover'),
+          ),
         ],
       ),
     );
@@ -95,8 +123,8 @@ class _NovelPageState extends State<NovelPage> {
       context: context,
       builder: (ctx) => SafeArea(
         child: ListTile(
-          leading: const Icon(Symbols.bookmark_rounded),
-          title: const Text('Marcar como ponto de leitura'),
+          leading: Icon(Symbols.bookmark_rounded),
+          title: Text('Marcar como ponto de leitura'),
           onTap: () => Navigator.pop(ctx, true),
         ),
       ),
@@ -107,37 +135,52 @@ class _NovelPageState extends State<NovelPage> {
     }
   }
 
-  static String _range(Gap g) => g.count == 1 ? 'Cap. ${g.from}' : 'Caps. ${g.from}–${g.to}';
+  static String _range(Gap g) =>
+      g.count == 1 ? 'Cap. ${g.from}' : 'Caps. ${g.from}–${g.to}';
 
   Widget _round(IconData icon, String tooltip, VoidCallback onTap) => Tooltip(
-        message: tooltip,
-        child: Material(
-          color: const Color(0x80141210),
-          shape: const CircleBorder(),
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: SizedBox(width: 42, height: 42, child: Icon(icon)),
-          ),
+    message: tooltip,
+    child: Material(
+      color: Color(0x80141210),
+      shape: CircleBorder(),
+      child: InkWell(
+        customBorder: CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          width: 42,
+          height: 42,
+          child: Icon(icon, color: Color(0xFFF2EDE4)),
         ),
-      );
+      ),
+    ),
+  );
 
   Widget _stat(String value, String label) => Expanded(
-        child: Column(
-          children: [
-            Text(value, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 2),
-            Text(label,
-                style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-          ],
+    child: Column(
+      children: [
+        Text(
+          value,
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         ),
-      );
+        SizedBox(height: 2),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.5,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _header(NovelRow novel) {
     final scheme = Theme.of(context).colorScheme;
-    final current = _chapters.where((c) => c.ord == novel.pointerOrd).firstOrNull;
+    final current = _chapters
+        .where((c) => c.ord == novel.pointerOrd)
+        .firstOrNull;
     final missing = _gaps.values.fold<int>(0, (a, g) => a + g.count);
-    const divider = BorderSide(color: shokoLine);
+    final divider = BorderSide(color: shokoLine);
     return Stack(
       children: [
         // Fundo: a própria capa desfocada, escurecendo até a cor da tela.
@@ -158,8 +201,8 @@ class _NovelPageState extends State<NovelPage> {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [const Color(0x4D141210), scheme.surface],
-                    stops: const [0, .94],
+                    colors: [Color(0x4D141210), scheme.surface],
+                    stops: [0, .94],
                   ),
                 ),
               ),
@@ -172,17 +215,25 @@ class _NovelPageState extends State<NovelPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+                padding: EdgeInsets.fromLTRB(14, 6, 14, 0),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    _round(Symbols.arrow_back_rounded, 'Voltar', () => Navigator.pop(context)),
-                    _round(Symbols.delete_rounded, 'Remover da biblioteca', _remove),
+                    _round(
+                      Symbols.arrow_back_rounded,
+                      'Voltar',
+                      () => Navigator.pop(context),
+                    ),
+                    _round(
+                      Symbols.delete_rounded,
+                      'Remover da biblioteca',
+                      _remove,
+                    ),
                   ],
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(22, 26, 22, 0),
+                padding: EdgeInsets.fromLTRB(22, 26, 22, 0),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
@@ -192,23 +243,40 @@ class _NovelPageState extends State<NovelPage> {
                       clipBehavior: Clip.antiAlias,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0x1AF2EDE4)),
-                        boxShadow: const [
-                          BoxShadow(color: Color(0xBF000000), blurRadius: 40, offset: Offset(0, 18), spreadRadius: -12)
+                        border: Border.all(color: palette.ink(.1)),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Color(0xBF000000),
+                            blurRadius: 40,
+                            offset: Offset(0, 18),
+                            spreadRadius: -12,
+                          ),
                         ],
                       ),
                       child: coverImage(novel.coverUrl, novel.cover),
                     ),
-                    const SizedBox(width: 16),
+                    SizedBox(width: 16),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('NOVEL',
-                              style: TextStyle(
-                                  fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 1.05, color: shokoSoft)),
-                          const SizedBox(height: 7),
-                          Text(novel.title, style: GoogleFonts.instrumentSerif(fontSize: 33, height: .98)),
+                          Text(
+                            'NOVEL',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.05,
+                              color: shokoSoft,
+                            ),
+                          ),
+                          SizedBox(height: 7),
+                          Text(
+                            novel.title,
+                            style: GoogleFonts.instrumentSerif(
+                              fontSize: 33,
+                              height: .98,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -216,9 +284,11 @@ class _NovelPageState extends State<NovelPage> {
                 ),
               ),
               Container(
-                margin: const EdgeInsets.fromLTRB(22, 20, 22, 0),
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                decoration: const BoxDecoration(border: Border(top: divider, bottom: divider)),
+                margin: EdgeInsets.fromLTRB(22, 20, 22, 0),
+                padding: EdgeInsets.symmetric(vertical: 12),
+                decoration: BoxDecoration(
+                  border: Border(top: divider, bottom: divider),
+                ),
                 child: Row(
                   children: [
                     _stat('${novel.total}', 'capítulos'),
@@ -230,36 +300,50 @@ class _NovelPageState extends State<NovelPage> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(22, 18, 22, 0),
+                padding: EdgeInsets.fromLTRB(22, 18, 22, 0),
                 child: Row(
                   children: [
                     Expanded(
                       child: FilledButton.icon(
                         style: FilledButton.styleFrom(
-                            minimumSize: const Size(0, 54),
-                            textStyle: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600)),
-                        icon: const Icon(Symbols.play_arrow_rounded, fill: 1),
-                        label: Text(current == null ? 'Começar' : 'Continuar · cap. ${current.ord}',
-                            overflow: TextOverflow.ellipsis),
-                        onPressed: _chapters.isEmpty ? null : () => _read(current?.ord ?? 1),
+                          minimumSize: Size(0, 54),
+                          textStyle: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        icon: Icon(Symbols.play_arrow_rounded, fill: 1),
+                        label: Text(
+                          current == null
+                              ? 'Começar'
+                              : 'Continuar · cap. ${current.ord}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        onPressed: _chapters.isEmpty
+                            ? null
+                            : () => _read(current?.ord ?? 1),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    SizedBox(width: 10),
                     Tooltip(
                       message: 'Baixar os próximos 20 capítulos',
                       child: Material(
                         color: scheme.surfaceContainer,
-                        shape: const CircleBorder(),
+                        shape: CircleBorder(),
                         child: InkWell(
-                          customBorder: const CircleBorder(),
+                          customBorder: CircleBorder(),
                           onTap: _download,
                           child: SizedBox(
                             width: 54,
                             height: 54,
                             child: _downloading
-                                ? const Padding(
-                                    padding: EdgeInsets.all(17), child: CircularProgressIndicator(strokeWidth: 2))
-                                : const Icon(Symbols.download_rounded),
+                                ? Padding(
+                                    padding: EdgeInsets.all(17),
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : Icon(Symbols.download_rounded),
                           ),
                         ),
                       ),
@@ -268,20 +352,36 @@ class _NovelPageState extends State<NovelPage> {
                 ),
               ),
               Container(
-                margin: const EdgeInsets.fromLTRB(22, 18, 22, 0),
-                padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
-                decoration:
-                    BoxDecoration(color: scheme.surfaceContainer, borderRadius: BorderRadius.circular(16)),
+                margin: EdgeInsets.fromLTRB(22, 18, 22, 0),
+                padding: EdgeInsets.fromLTRB(14, 10, 12, 10),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainer,
+                  borderRadius: BorderRadius.circular(16),
+                ),
                 child: Row(
                   children: [
-                    Icon(Symbols.public_rounded, color: scheme.onSurfaceVariant),
-                    const SizedBox(width: 12),
+                    Icon(
+                      Symbols.public_rounded,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    SizedBox(width: 12),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Fonte', style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
-                        const Text('freewebnovel.com',
-                            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
+                        Text(
+                          'Fonte',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        Text(
+                          'freewebnovel.com',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ],
                     ),
                   ],
@@ -289,24 +389,35 @@ class _NovelPageState extends State<NovelPage> {
               ),
               if (missing > 0)
                 Container(
-                  margin: const EdgeInsets.fromLTRB(16, 18, 16, 0),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  margin: EdgeInsets.fromLTRB(16, 18, 16, 0),
+                  padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   decoration: BoxDecoration(
-                      color: scheme.primary.withValues(alpha: .12), borderRadius: BorderRadius.circular(16)),
+                    color: scheme.primary.withValues(alpha: .12),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                   child: Row(
                     children: [
-                      Icon(Symbols.report_rounded, color: scheme.primary),
-                      const SizedBox(width: 12),
+                      Icon(Symbols.report_rounded, color: accentText),
+                      SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('$missing ${missing == 1 ? 'capítulo faltando' : 'capítulos faltando'}',
-                                style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
                             Text(
-                                '${_gaps.values.take(3).map(_range).join(', ')}'
-                                '${_gaps.length > 3 ? '…' : ''} · detectado ao atualizar',
-                                style: const TextStyle(fontSize: 12.5, color: shokoSoft)),
+                              '$missing ${missing == 1 ? 'capítulo faltando' : 'capítulos faltando'}',
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              '${_gaps.values.take(3).map(_range).join(', ')}'
+                              '${_gaps.length > 3 ? '…' : ''} · detectado ao atualizar',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: shokoSoft,
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -314,17 +425,29 @@ class _NovelPageState extends State<NovelPage> {
                   ),
                 ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(22, 24, 12, 6),
+                padding: EdgeInsets.fromLTRB(22, 24, 12, 6),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('${novel.total} ${novel.total == 1 ? 'capítulo' : 'capítulos'}', style: sectionTitle()),
+                    Text(
+                      '${novel.total} ${novel.total == 1 ? 'capítulo' : 'capítulos'}',
+                      style: sectionTitle(),
+                    ),
                     TextButton.icon(
                       style: TextButton.styleFrom(
-                          foregroundColor: shokoSoft,
-                          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                        foregroundColor: shokoSoft,
+                        textStyle: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                       iconAlignment: IconAlignment.end,
-                      icon: Icon(_desc ? Symbols.arrow_downward_rounded : Symbols.arrow_upward_rounded, size: 16),
+                      icon: Icon(
+                        _desc
+                            ? Symbols.arrow_downward_rounded
+                            : Symbols.arrow_upward_rounded,
+                        size: 16,
+                      ),
                       label: Text(_desc ? 'Mais recentes' : 'Mais antigos'),
                       onPressed: () => setState(() => _desc = !_desc),
                     ),
@@ -341,24 +464,35 @@ class _NovelPageState extends State<NovelPage> {
   Widget _gapRow(Gap g) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: CustomPaint(
         painter: DashedBorder(scheme.primary.withValues(alpha: .5)),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+          padding: EdgeInsets.fromLTRB(14, 10, 10, 10),
           child: Row(
             children: [
-              Icon(Symbols.report_rounded, size: 20, color: scheme.primary),
-              const SizedBox(width: 10),
+              Icon(Symbols.report_rounded, size: 20, color: accentText),
+              SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('${_range(g)} faltando',
-                        style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: scheme.primary)),
-                    const SizedBox(height: 2),
-                    Text('Nenhuma fonte tem ainda',
-                        style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant)),
+                    Text(
+                      '${_range(g)} faltando',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: accentText,
+                      ),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Nenhuma fonte tem ainda',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -376,25 +510,35 @@ class _NovelPageState extends State<NovelPage> {
       onTap: () => _read(c.ord),
       onLongPress: () => _chapterMenu(c),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(22, 12, 16, 12),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0x0FF2EDE4)))),
+        padding: EdgeInsets.fromLTRB(22, 12, 16, 12),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: palette.ink(.06))),
+        ),
         child: Row(
           children: [
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Cap. ${c.ord}',
-                      style: TextStyle(
-                          fontSize: 15,
-                          // Não lido = cor cheia e negrito; lido = apagado.
-                          fontWeight: read ? FontWeight.w500 : FontWeight.w600,
-                          color: read ? shokoDim : scheme.onSurface)),
-                  const SizedBox(height: 3),
-                  Text(c.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant)),
+                  Text(
+                    'Cap. ${c.ord}',
+                    style: TextStyle(
+                      fontSize: 15,
+                      // Não lido = cor cheia e negrito; lido = apagado.
+                      fontWeight: read ? FontWeight.w500 : FontWeight.w600,
+                      color: read ? shokoDim : scheme.onSurface,
+                    ),
+                  ),
+                  SizedBox(height: 3),
+                  Text(
+                    c.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -402,11 +546,22 @@ class _NovelPageState extends State<NovelPage> {
               width: 44,
               height: 44,
               child: read
-                  ? const Icon(Symbols.check_rounded, color: shokoFaint, semanticLabel: 'Lido')
+                  ? Icon(
+                      Symbols.check_rounded,
+                      color: shokoFaint,
+                      semanticLabel: 'Lido',
+                    )
                   : c.downloaded
-                      ? Icon(Symbols.download_done_rounded, color: scheme.primary, semanticLabel: 'Baixado')
-                      : Icon(Symbols.download_rounded,
-                          color: scheme.onSurfaceVariant, semanticLabel: 'Não baixado'),
+                  ? Icon(
+                      Symbols.download_done_rounded,
+                      color: accentText,
+                      semanticLabel: 'Baixado',
+                    )
+                  : Icon(
+                      Symbols.download_rounded,
+                      color: scheme.onSurfaceVariant,
+                      semanticLabel: 'Não baixado',
+                    ),
             ),
           ],
         ),
@@ -417,7 +572,7 @@ class _NovelPageState extends State<NovelPage> {
   @override
   Widget build(BuildContext context) {
     final novel = _novel;
-    if (novel == null) return const Scaffold(body: SizedBox.shrink());
+    if (novel == null) return Scaffold(body: SizedBox.shrink());
     // Linhas na ordem escolhida; a lacuna fica entre os dois capítulos que a cercam.
     final rows = <Widget>[];
     for (final c in _desc ? _chapters : _chapters.reversed) {
@@ -428,7 +583,7 @@ class _NovelPageState extends State<NovelPage> {
     }
     return Scaffold(
       body: ListView.builder(
-        padding: const EdgeInsets.only(bottom: 40),
+        padding: EdgeInsets.only(bottom: 40),
         itemCount: rows.length + 1,
         itemBuilder: (_, i) => i == 0 ? _header(novel) : rows[i - 1],
       ),

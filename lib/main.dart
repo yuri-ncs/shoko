@@ -17,13 +17,20 @@ final navigatorKey = GlobalKey<NavigatorState>();
 /// Abre a tela da novel; se ela não existe mais (notificação antiga), não faz nada.
 Future<void> openNovel(int novelId) async {
   if (await db.novel(novelId) == null) return;
-  navigatorKey.currentState?.push(MaterialPageRoute<void>(builder: (_) => NovelPage(novelId: novelId)));
+  navigatorKey.currentState?.push(
+    MaterialPageRoute<void>(builder: (_) => NovelPage(novelId: novelId)),
+  );
 }
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   db = await Db.open();
   httpClient = BrowserClient(await customUserAgent(db));
+  applyAppearance(
+    theme: await db.getSetting(appThemeKey) ?? 'dark',
+    accentLabel: await db.getSetting(appAccentKey) ?? 'Coral',
+    platform: WidgetsBinding.instance.platformDispatcher.platformBrightness,
+  );
   await initNotifications(openNovel);
   final launchId = await launchNovelId();
   runApp(const ShokoApp());
@@ -33,14 +40,46 @@ Future<void> main() async {
   }
 }
 
-class ShokoApp extends StatelessWidget {
+class ShokoApp extends StatefulWidget {
   const ShokoApp({super.key});
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        title: 'Shoko',
-        navigatorKey: navigatorKey,
-        theme: shokoDark,
-        home: const Shell(),
+  State<ShokoApp> createState() => _ShokoAppState();
+}
+
+class _ShokoAppState extends State<ShokoApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Tema "Sistema": acompanha o aparelho quando ele troca entre claro e escuro.
+  @override
+  void didChangePlatformBrightness() {
+    if (appThemeId == 'system') {
+      applyAppearance(
+        theme: 'system',
+        accentLabel: accentName,
+        platform: WidgetsBinding.instance.platformDispatcher.platformBrightness,
       );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<int>(
+    valueListenable: appearance,
+    builder: (_, _, _) => MaterialApp(
+      title: 'Shoko',
+      navigatorKey: navigatorKey,
+      theme: buildShokoTheme(),
+      home: const Shell(),
+    ),
+  );
 }

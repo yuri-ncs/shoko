@@ -17,7 +17,12 @@ const _dailyTask = 'daily-check';
 
 /// Devolve quantos capítulos novos entraram. Em qualquer falha, propaga a
 /// exceção sem ter tocado no banco.
-Future<int> checkNovel(Db db, NovelRow novel, {http.Client? client, DateTime? now}) async {
+Future<int> checkNovel(
+  Db db,
+  NovelRow novel, {
+  http.Client? client,
+  DateTime? now,
+}) async {
   final info = await fetchNovel(novel.slug, client: client);
   if (info.latestChapterUrl == novel.latestUrl) {
     await db.markChecked(novel.id, now ?? DateTime.now());
@@ -32,7 +37,11 @@ Future<int> checkNovel(Db db, NovelRow novel, {http.Client? client, DateTime? no
   final caughtUp = fresh.isNotEmpty && fresh.last.url == info.latestChapterUrl;
   // appendChapters ignora o que já existe: duas checagens simultâneas não duplicam.
   return db.appendChapters(
-      novel.id, fresh, caughtUp ? info.latestChapterUrl : novel.latestUrl, now ?? DateTime.now());
+    novel.id,
+    fresh,
+    caughtUp ? info.latestChapterUrl : novel.latestUrl,
+    now ?? DateTime.now(),
+  );
 }
 
 /// Baixa o texto dos próximos capítulos sem texto depois de [afterOrd].
@@ -99,8 +108,14 @@ Future<CheckResult> checkAll(
         added[novel] = n;
         await onNew?.call(novel, n);
         // Depois do aviso: deixa os próximos capítulos prontos para ler sem rede.
-        await downloadChapters(db, novel.id,
-            afterOrd: novel.pointerOrd, client: client, gap: gap, translate: await autoTranslator(db));
+        await downloadChapters(
+          db,
+          novel.id,
+          afterOrd: novel.pointerOrd,
+          client: client,
+          gap: gap,
+          translate: await autoTranslator(db),
+        );
       }
     } on FetchException catch (e) {
       failed++;
@@ -123,8 +138,11 @@ final _plugin = FlutterLocalNotificationsPlugin();
 
 int? _novelId(NotificationResponse? r) => int.tryParse(r?.payload ?? '');
 
-Future<void> initNotifications([void Function(int novelId)? onTap]) => _plugin.initialize(
-      settings: const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')),
+Future<void> initNotifications([void Function(int novelId)? onTap]) =>
+    _plugin.initialize(
+      settings: const InitializationSettings(
+        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+      ),
       onDidReceiveNotificationResponse: (r) {
         final id = _novelId(r);
         if (id != null) onTap?.call(id);
@@ -132,29 +150,35 @@ Future<void> initNotifications([void Function(int novelId)? onTap]) => _plugin.i
     );
 
 Future<void> notifyNew(NovelRow novel, int count) => _plugin.show(
-      id: novel.id,
-      title: notificationText(novel.title, count),
-      notificationDetails: const NotificationDetails(
-        android: AndroidNotificationDetails('new_chapters', 'Capítulos novos'),
-      ),
-      payload: '${novel.id}',
-    );
+  id: novel.id,
+  title: notificationText(novel.title, count),
+  notificationDetails: const NotificationDetails(
+    android: AndroidNotificationDetails('new_chapters', 'Capítulos novos'),
+  ),
+  payload: '${novel.id}',
+);
 
 /// Id da novel, se o app foi aberto pelo toque numa notificação.
 Future<int?> launchNovelId() async {
   final d = await _plugin.getNotificationAppLaunchDetails();
-  return d?.didNotificationLaunchApp == true ? _novelId(d!.notificationResponse) : null;
+  return d?.didNotificationLaunchApp == true
+      ? _novelId(d!.notificationResponse)
+      : null;
 }
 
 Future<bool> notificationsEnabled() async =>
     await _plugin
-        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >()
         ?.areNotificationsEnabled() ??
     false;
 
 Future<bool> requestNotificationPermission() async =>
     await _plugin
-        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >()
         ?.requestNotificationsPermission() ??
     false;
 

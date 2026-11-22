@@ -21,7 +21,9 @@ final _anyNumber = RegExp(r'\d+');
 
 int? chapterNumber(String title) {
   final m = _labelled.firstMatch(title);
-  return int.tryParse(m?.group(1) ?? _anyNumber.firstMatch(title)?.group(0) ?? '');
+  return int.tryParse(
+    m?.group(1) ?? _anyNumber.firstMatch(title)?.group(0) ?? '',
+  );
 }
 
 /// [chapters] em ordem de leitura, como (ord, título). Só um salto para

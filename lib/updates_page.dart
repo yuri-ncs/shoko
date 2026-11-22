@@ -37,14 +37,18 @@ class _UpdatesPageState extends State<UpdatesPage> {
       _done = 0;
       _result = null;
     });
-    final result = await checkAll(db, onNew: notifyNew, onProgress: (done, total) {
-      if (mounted) {
-        setState(() {
-          _done = done;
-          _total = total;
-        });
-      }
-    });
+    final result = await checkAll(
+      db,
+      onNew: notifyNew,
+      onProgress: (done, total) {
+        if (mounted) {
+          setState(() {
+            _done = done;
+            _total = total;
+          });
+        }
+      },
+    );
     libraryChanged.value++;
     if (mounted) {
       setState(() {
@@ -59,78 +63,104 @@ class _UpdatesPageState extends State<UpdatesPage> {
     final scheme = Theme.of(context).colorScheme;
     final muted = scheme.onSurfaceVariant;
     final result = _result;
-    final added = result?.added ?? const <NovelRow, int>{};
+    final added = result?.added ?? <NovelRow, int>{};
     final chapters = added.values.fold<int>(0, (a, b) => a + b);
     return Scaffold(
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.only(bottom: 40),
+          padding: EdgeInsets.only(bottom: 40),
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(6, 6, 8, 0),
+              padding: EdgeInsets.fromLTRB(6, 6, 8, 0),
               child: Row(
                 children: [
                   IconButton(
-                      icon: const Icon(Symbols.arrow_back_rounded),
-                      tooltip: 'Voltar',
-                      onPressed: () => Navigator.pop(context)),
-                  Expanded(child: Text('Atualizações', style: GoogleFonts.instrumentSerif(fontSize: 32, height: 1.1))),
+                    icon: Icon(Symbols.arrow_back_rounded),
+                    tooltip: 'Voltar',
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                  Expanded(
+                    child: Text(
+                      'Atualizações',
+                      style: GoogleFonts.instrumentSerif(
+                        fontSize: 32,
+                        height: 1.1,
+                      ),
+                    ),
+                  ),
                   IconButton(
-                      icon: const Icon(Symbols.refresh_rounded),
-                      tooltip: 'Atualizar agora',
-                      onPressed: _running ? null : _run),
+                    icon: Icon(Symbols.refresh_rounded),
+                    tooltip: 'Atualizar agora',
+                    onPressed: _running ? null : _run,
+                  ),
                 ],
               ),
             ),
             Container(
-              margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(color: scheme.surfaceContainer, borderRadius: BorderRadius.circular(20)),
+              margin: EdgeInsets.fromLTRB(16, 14, 16, 0),
+              padding: EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainer,
+                borderRadius: BorderRadius.circular(20),
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                      _running
-                          ? 'Verificando $_done de $_total obras…'
-                          : _total == 0
-                              ? 'Nenhuma obra para verificar'
-                              : 'Verificação concluída',
-                      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 12),
+                    _running
+                        ? 'Verificando $_done de $_total obras…'
+                        : _total == 0
+                        ? 'Nenhuma obra para verificar'
+                        : 'Verificação concluída',
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  SizedBox(height: 12),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(3),
                     child: LinearProgressIndicator(
-                      value: _total == 0 ? (_running ? null : 1) : _done / _total,
+                      value: _total == 0
+                          ? (_running ? null : 1)
+                          : _done / _total,
                       minHeight: 6,
-                      backgroundColor: const Color(0x1FF2EDE4),
+                      backgroundColor: palette.ink(.12),
                       color: scheme.primary,
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  SizedBox(height: 12),
                   Row(
                     children: [
                       Icon(
-                          _running
-                              ? Symbols.sync_rounded
-                              : (result?.failed ?? 0) > 0
-                                  ? Symbols.error_rounded
-                                  : Symbols.check_circle_rounded,
-                          fill: 1,
-                          size: 18,
-                          color: _running
-                              ? muted
-                              : (result?.failed ?? 0) > 0
-                                  ? scheme.primary
-                                  : shokoSuccess),
-                      const SizedBox(width: 10),
-                      const Expanded(child: Text('freewebnovel', style: TextStyle(fontSize: 13.5))),
+                        _running
+                            ? Symbols.sync_rounded
+                            : (result?.failed ?? 0) > 0
+                            ? Symbols.error_rounded
+                            : Symbols.check_circle_rounded,
+                        fill: 1,
+                        size: 18,
+                        color: _running
+                            ? muted
+                            : (result?.failed ?? 0) > 0
+                            ? scheme.primary
+                            : shokoSuccess,
+                      ),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'freewebnovel',
+                          style: TextStyle(fontSize: 13.5),
+                        ),
+                      ),
                       Text(
-                          _running
-                              ? 'verificando'
-                              : (result?.failed ?? 0) > 0
-                                  ? '${result!.failed} com falha'
-                                  : 'tudo certo',
-                          style: TextStyle(fontSize: 12.5, color: muted)),
+                        _running
+                            ? 'verificando'
+                            : (result?.failed ?? 0) > 0
+                            ? '${result!.failed} com falha'
+                            : 'tudo certo',
+                        style: TextStyle(fontSize: 12.5, color: muted),
+                      ),
                     ],
                   ),
                 ],
@@ -138,33 +168,49 @@ class _UpdatesPageState extends State<UpdatesPage> {
             ),
             if (result != null && result.failed > 0)
               Container(
-                margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                margin: EdgeInsets.fromLTRB(16, 12, 16, 0),
+                padding: EdgeInsets.fromLTRB(14, 12, 12, 12),
                 decoration: BoxDecoration(
-                    color: scheme.primary.withValues(alpha: .12), borderRadius: BorderRadius.circular(16)),
+                  color: scheme.primary.withValues(alpha: .12),
+                  borderRadius: BorderRadius.circular(16),
+                ),
                 child: Row(
                   children: [
-                    Icon(Symbols.error_rounded, color: scheme.primary),
-                    const SizedBox(width: 12),
+                    Icon(Symbols.error_rounded, color: accentText),
+                    SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(result.blocked ? 'freewebnovel pediu verificação' : 'freewebnovel não respondeu',
-                              style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
                           Text(
-                              '${result.failed} ${result.failed == 1 ? 'obra ficou' : 'obras ficaram'} sem atualizar',
-                              style: const TextStyle(fontSize: 12.5, color: shokoSoft)),
+                            result.blocked
+                                ? 'freewebnovel pediu verificação'
+                                : 'freewebnovel não respondeu',
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            '${result.failed} ${result.failed == 1 ? 'obra ficou' : 'obras ficaram'} sem atualizar',
+                            style: TextStyle(fontSize: 12.5, color: shokoSoft),
+                          ),
                         ],
                       ),
                     ),
                     FilledButton(
                       style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, 36),
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                        minimumSize: Size(0, 36),
+                        padding: EdgeInsets.symmetric(horizontal: 14),
+                        textStyle: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                       onPressed: () async {
-                        if (!result.blocked || await verifySite(context)) await _run();
+                        if (!result.blocked || await verifySite(context)) {
+                          await _run();
+                        }
                       },
                       child: Text(result.blocked ? 'Verificar' : 'Tentar'),
                     ),
@@ -173,62 +219,90 @@ class _UpdatesPageState extends State<UpdatesPage> {
               ),
             if (result != null) ...[
               Padding(
-                padding: const EdgeInsets.fromLTRB(22, 24, 22, 8),
+                padding: EdgeInsets.fromLTRB(22, 24, 22, 8),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.baseline,
                   textBaseline: TextBaseline.alphabetic,
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Kicker('NOVIDADES'),
+                    Kicker('NOVIDADES'),
                     Text(
-                        added.isEmpty
-                            ? 'nada novo'
-                            : '$chapters ${chapters == 1 ? 'capítulo' : 'capítulos'} em '
+                      added.isEmpty
+                          ? 'nada novo'
+                          : '$chapters ${chapters == 1 ? 'capítulo' : 'capítulos'} em '
                                 '${added.length} ${added.length == 1 ? 'obra' : 'obras'}',
-                        style: const TextStyle(fontSize: 12, color: shokoDim)),
+                      style: TextStyle(fontSize: 12, color: shokoDim),
+                    ),
                   ],
                 ),
               ),
               for (final e in added.entries)
                 InkWell(
                   onTap: () => Navigator.push(
-                      context, MaterialPageRoute<void>(builder: (_) => NovelPage(novelId: e.key.id))),
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => NovelPage(novelId: e.key.id),
+                    ),
+                  ),
                   child: Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 22),
-                    padding: const EdgeInsets.symmetric(vertical: 9),
-                    decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0x12F2EDE4)))),
+                    margin: EdgeInsets.symmetric(horizontal: 22),
+                    padding: EdgeInsets.symmetric(vertical: 9),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(color: palette.ink(.07)),
+                      ),
+                    ),
                     child: Row(
                       children: [
                         ClipRRect(
                           borderRadius: BorderRadius.circular(4),
-                          child: SizedBox(width: 40, height: 56, child: coverImage(e.key.coverUrl, e.key.cover)),
+                          child: SizedBox(
+                            width: 40,
+                            height: 56,
+                            child: coverImage(e.key.coverUrl, e.key.cover),
+                          ),
                         ),
-                        const SizedBox(width: 14),
+                        SizedBox(width: 14),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(e.key.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                              const SizedBox(height: 2),
-                              Text('${e.value} ${e.value == 1 ? 'capítulo novo' : 'capítulos novos'}',
-                                  style: TextStyle(fontSize: 12.5, color: scheme.primary)),
+                              Text(
+                                e.key.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                '${e.value} ${e.value == 1 ? 'capítulo novo' : 'capítulos novos'}',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: accentText,
+                                ),
+                              ),
                             ],
                           ),
                         ),
-                        const Icon(Symbols.chevron_right_rounded, size: 20, color: shokoFaint),
+                        Icon(
+                          Symbols.chevron_right_rounded,
+                          size: 20,
+                          color: shokoFaint,
+                        ),
                       ],
                     ),
                   ),
                 ),
             ],
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(22, 20, 22, 0),
               child: Text(
-                  'Na Biblioteca, arraste para baixo para atualizar. A checagem automática roda uma vez por dia.',
-                  style: TextStyle(fontSize: 12.5, height: 1.5, color: shokoDim)),
+                'Na Biblioteca, arraste para baixo para atualizar. A checagem automática roda uma vez por dia.',
+                style: TextStyle(fontSize: 12.5, height: 1.5, color: shokoDim),
+              ),
             ),
           ],
         ),

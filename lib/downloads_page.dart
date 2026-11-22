@@ -32,8 +32,8 @@ class DownloadsPage extends StatefulWidget {
 }
 
 class _DownloadsPageState extends State<DownloadsPage> {
-  List<NovelRow> _novels = const [];
-  Map<int, int> _sizes = const {};
+  List<NovelRow> _novels = [];
+  Map<int, int> _sizes = {};
   bool _autoDelete = false;
 
   @override
@@ -70,86 +70,125 @@ class _DownloadsPageState extends State<DownloadsPage> {
     return SafeArea(
       bottom: false,
       child: ListView(
-        padding: const EdgeInsets.only(bottom: 130),
+        padding: EdgeInsets.only(bottom: 130),
         children: [
-          const ScreenTitle('Downloads'),
+          ScreenTitle('Downloads'),
           Container(
-            margin: const EdgeInsets.fromLTRB(18, 14, 18, 0),
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(color: scheme.surfaceContainer, borderRadius: BorderRadius.circular(20)),
+            margin: EdgeInsets.fromLTRB(18, 14, 18, 0),
+            padding: EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainer,
+              borderRadius: BorderRadius.circular(20),
+            ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic,
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(formatBytes(total), style: GoogleFonts.instrumentSerif(fontSize: 32, height: 1)),
-                Text('$chapters ${chapters == 1 ? 'capítulo guardado' : 'capítulos guardados'}',
-                    style: TextStyle(fontSize: 12.5, color: muted)),
+                Text(
+                  formatBytes(total),
+                  style: GoogleFonts.instrumentSerif(fontSize: 32, height: 1),
+                ),
+                Text(
+                  '$chapters ${chapters == 1 ? 'capítulo guardado' : 'capítulos guardados'}',
+                  style: TextStyle(fontSize: 12.5, color: muted),
+                ),
               ],
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(22, 26, 22, 8),
+            padding: EdgeInsets.fromLTRB(22, 26, 22, 8),
             child: Text('Baixados', style: sectionTitle()),
           ),
           if (_novels.isEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 4),
-              child: Text('Nada baixado ainda. Use o botão de download na página de uma obra.',
-                  style: TextStyle(fontSize: 13.5, height: 1.5, color: muted)),
+              padding: EdgeInsets.symmetric(horizontal: 22, vertical: 4),
+              child: Text(
+                'Nada baixado ainda. Use o botão de download na página de uma obra.',
+                style: TextStyle(fontSize: 13.5, height: 1.5, color: muted),
+              ),
             ),
           for (final n in _novels)
             InkWell(
               onTap: () async {
-                await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => NovelPage(novelId: n.id)));
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => NovelPage(novelId: n.id),
+                  ),
+                );
                 await _load();
               },
               child: Container(
-                margin: const EdgeInsets.only(left: 22, right: 14),
-                padding: const EdgeInsets.symmetric(vertical: 9),
-                decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0x0FF2EDE4)))),
+                margin: EdgeInsets.only(left: 22, right: 14),
+                padding: EdgeInsets.symmetric(vertical: 9),
+                decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: palette.ink(.06))),
+                ),
                 child: Row(
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(5),
-                      child: SizedBox(width: 44, height: 62, child: coverImage(n.coverUrl, n.cover)),
+                      child: SizedBox(
+                        width: 44,
+                        height: 62,
+                        child: coverImage(n.coverUrl, n.cover),
+                      ),
                     ),
-                    const SizedBox(width: 14),
+                    SizedBox(width: 14),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(n.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
-                          const SizedBox(height: 3),
-                          Text('Novel · ${n.downloaded} ${n.downloaded == 1 ? 'capítulo' : 'capítulos'}',
-                              style: TextStyle(fontSize: 12.5, color: muted)),
+                          Text(
+                            n.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          SizedBox(height: 3),
+                          Text(
+                            'Novel · ${n.downloaded} ${n.downloaded == 1 ? 'capítulo' : 'capítulos'}',
+                            style: TextStyle(fontSize: 12.5, color: muted),
+                          ),
                         ],
                       ),
                     ),
-                    Text(formatBytes(_sizes[n.id] ?? 0),
-                        style: TextStyle(
-                            fontSize: 12.5, color: muted, fontFeatures: const [FontFeature.tabularFigures()])),
-                    const Icon(Symbols.chevron_right_rounded, size: 20, color: shokoFaint),
+                    Text(
+                      formatBytes(_sizes[n.id] ?? 0),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: muted,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    Icon(
+                      Symbols.chevron_right_rounded,
+                      size: 20,
+                      color: shokoFaint,
+                    ),
                   ],
                 ),
               ),
             ),
-          const SizedBox(height: 22),
-          GroupCard(children: [
-            SettingRow(
-              Symbols.auto_delete_rounded,
-              'Apagar capítulos lidos',
-              subtitle: 'Libera espaço automaticamente',
-              toggle: _autoDelete,
-              onToggle: (v) async {
-                await db.setSetting(autoDeleteReadKey, v ? '1' : '0');
-                setState(() => _autoDelete = v);
-              },
-            ),
-          ]),
+          SizedBox(height: 22),
+          GroupCard(
+            children: [
+              SettingRow(
+                Symbols.auto_delete_rounded,
+                'Apagar capítulos lidos',
+                subtitle: 'Libera espaço automaticamente',
+                toggle: _autoDelete,
+                onToggle: (v) async {
+                  await db.setSetting(autoDeleteReadKey, v ? '1' : '0');
+                  setState(() => _autoDelete = v);
+                },
+              ),
+            ],
+          ),
         ],
       ),
     );

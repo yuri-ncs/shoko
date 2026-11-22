@@ -20,20 +20,20 @@ class NovelRow {
   final Uint8List? cover;
 
   NovelRow.fromMap(Map<String, Object?> m)
-      : id = m['id'] as int,
-        slug = m['slug'] as String,
-        title = m['title'] as String,
-        coverUrl = m['cover_url'] as String,
-        latestUrl = m['latest_url'] as String,
-        pointerOrd = m['pointer_ord'] as int,
-        pointerOffset = (m['pointer_offset'] as num).toDouble(),
-        checkedAt = m['checked_at'] == null
-            ? null
-            : DateTime.fromMillisecondsSinceEpoch(m['checked_at'] as int),
-        unread = m['unread'] as int,
-        total = m['total'] as int,
-        downloaded = m['downloaded'] as int,
-        cover = m['cover'] as Uint8List?;
+    : id = m['id'] as int,
+      slug = m['slug'] as String,
+      title = m['title'] as String,
+      coverUrl = m['cover_url'] as String,
+      latestUrl = m['latest_url'] as String,
+      pointerOrd = m['pointer_ord'] as int,
+      pointerOffset = (m['pointer_offset'] as num).toDouble(),
+      checkedAt = m['checked_at'] == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(m['checked_at'] as int),
+      unread = m['unread'] as int,
+      total = m['total'] as int,
+      downloaded = m['downloaded'] as int,
+      cover = m['cover'] as Uint8List?;
 }
 
 class ChapterRow {
@@ -48,14 +48,14 @@ class ChapterRow {
   final bool downloaded;
 
   ChapterRow.fromMap(Map<String, Object?> m)
-      : id = m['id'] as int,
-        novelId = m['novel_id'] as int,
-        ord = m['ord'] as int,
-        title = m['title'] as String,
-        url = m['url'] as String,
-        content = m['content'] as String?,
-        translated = m['translated'] as String?,
-        downloaded = m['downloaded'] == 1 || m['content'] != null;
+    : id = m['id'] as int,
+      novelId = m['novel_id'] as int,
+      ord = m['ord'] as int,
+      title = m['title'] as String,
+      url = m['url'] as String,
+      content = m['content'] as String?,
+      translated = m['translated'] as String?,
+      downloaded = m['downloaded'] == 1 || m['content'] != null;
 }
 
 class Db {
@@ -72,8 +72,12 @@ class Db {
         // o close() de uma fecharia a conexão da outra.
         singleInstance: false,
         onUpgrade: (db, from, _) async {
-          if (from < 2) await db.execute('ALTER TABLE novels ADD COLUMN cover BLOB');
-          if (from < 3) await db.execute('ALTER TABLE chapters ADD COLUMN translated TEXT');
+          if (from < 2) {
+            await db.execute('ALTER TABLE novels ADD COLUMN cover BLOB');
+          }
+          if (from < 3) {
+            await db.execute('ALTER TABLE chapters ADD COLUMN translated TEXT');
+          }
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -85,7 +89,9 @@ CREATE TABLE novels(id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, title TEX
 CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INTEGER NOT NULL,
   title TEXT NOT NULL, url TEXT NOT NULL, content TEXT, translated TEXT,
   UNIQUE(novel_id, ord), UNIQUE(novel_id, url))''');
-          await db.execute('CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+          await db.execute(
+            'CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+          );
         },
       ),
     );
@@ -100,28 +106,50 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
   (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.content IS NOT NULL) AS downloaded''';
 
   /// Insere a novel e seus capítulos. Slug já existente: devolve o id sem alterar nada.
-  Future<int> addNovel(NovelInfo info, List<ChapterRef> chapters, DateTime now) =>
-      _db.transaction((tx) async {
-        final existing = await tx.query('novels', columns: ['id'], where: 'slug = ?', whereArgs: [info.slug]);
-        if (existing.isNotEmpty) return existing.first['id'] as int;
-        final id = await tx.insert('novels', {
-          'slug': info.slug,
-          'title': info.title,
-          'cover_url': info.coverUrl,
-          'latest_url': info.latestChapterUrl,
-          'checked_at': now.millisecondsSinceEpoch,
-        });
-        await _insertChapters(tx, id, chapters, 0);
-        return id;
-      });
+  Future<int> addNovel(
+    NovelInfo info,
+    List<ChapterRef> chapters,
+    DateTime now,
+  ) => _db.transaction((tx) async {
+    final existing = await tx.query(
+      'novels',
+      columns: ['id'],
+      where: 'slug = ?',
+      whereArgs: [info.slug],
+    );
+    if (existing.isNotEmpty) return existing.first['id'] as int;
+    final id = await tx.insert('novels', {
+      'slug': info.slug,
+      'title': info.title,
+      'cover_url': info.coverUrl,
+      'latest_url': info.latestChapterUrl,
+      'checked_at': now.millisecondsSinceEpoch,
+    });
+    await _insertChapters(tx, id, chapters, 0);
+    return id;
+  });
 
-  Future<int> _insertChapters(Transaction tx, int novelId, List<ChapterRef> refs, int lastOrd) async {
+  Future<int> _insertChapters(
+    Transaction tx,
+    int novelId,
+    List<ChapterRef> refs,
+    int lastOrd,
+  ) async {
     var ord = lastOrd, inserted = 0;
     for (final r in refs) {
-      final known = await tx.query('chapters',
-          columns: ['id'], where: 'novel_id = ? AND url = ?', whereArgs: [novelId, r.url]);
+      final known = await tx.query(
+        'chapters',
+        columns: ['id'],
+        where: 'novel_id = ? AND url = ?',
+        whereArgs: [novelId, r.url],
+      );
       if (known.isNotEmpty) continue;
-      await tx.insert('chapters', {'novel_id': novelId, 'ord': ++ord, 'title': r.title, 'url': r.url});
+      await tx.insert('chapters', {
+        'novel_id': novelId,
+        'ord': ++ord,
+        'title': r.title,
+        'url': r.url,
+      });
       inserted++;
     }
     return inserted;
@@ -129,43 +157,67 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
 
   Future<List<NovelRow>> novels() async {
     // Biblioteca inteira de um usuário só; LIMIT como teto de segurança.
-    final rows = await _db.rawQuery('SELECT $_novelCols FROM novels n ORDER BY n.title LIMIT 500');
+    final rows = await _db.rawQuery(
+      'SELECT $_novelCols FROM novels n ORDER BY n.title LIMIT 500',
+    );
     return rows.map(NovelRow.fromMap).toList();
   }
 
   Future<NovelRow?> novel(int id) async {
-    final rows = await _db.rawQuery('SELECT $_novelCols FROM novels n WHERE n.id = ?', [id]);
+    final rows = await _db.rawQuery(
+      'SELECT $_novelCols FROM novels n WHERE n.id = ?',
+      [id],
+    );
     return rows.isEmpty ? null : NovelRow.fromMap(rows.first);
   }
 
   Future<void> deleteNovel(int id) => _db.transaction((tx) async {
-        await tx.delete('chapters', where: 'novel_id = ?', whereArgs: [id]);
-        await tx.delete('novels', where: 'id = ?', whereArgs: [id]);
-      });
+    await tx.delete('chapters', where: 'novel_id = ?', whereArgs: [id]);
+    await tx.delete('novels', where: 'id = ?', whereArgs: [id]);
+  });
 
   /// Mais novo primeiro, sem o texto (pode ser grande).
   Future<List<ChapterRow>> chapters(int novelId) async {
-    final rows = await _db.query('chapters',
-        columns: ['id', 'novel_id', 'ord', 'title', 'url', 'content IS NOT NULL AS downloaded'],
-        where: 'novel_id = ?',
-        whereArgs: [novelId],
-        orderBy: 'ord DESC');
+    final rows = await _db.query(
+      'chapters',
+      columns: [
+        'id',
+        'novel_id',
+        'ord',
+        'title',
+        'url',
+        'content IS NOT NULL AS downloaded',
+      ],
+      where: 'novel_id = ?',
+      whereArgs: [novelId],
+      orderBy: 'ord DESC',
+    );
     return rows.map(ChapterRow.fromMap).toList();
   }
 
   Future<ChapterRow?> chapter(int novelId, int ord) async {
-    final rows = await _db.query('chapters', where: 'novel_id = ? AND ord = ?', whereArgs: [novelId, ord]);
+    final rows = await _db.query(
+      'chapters',
+      where: 'novel_id = ? AND ord = ?',
+      whereArgs: [novelId, ord],
+    );
     return rows.isEmpty ? null : ChapterRow.fromMap(rows.first);
   }
 
   /// Próximos capítulos ainda sem texto guardado, depois de [afterOrd].
-  Future<List<ChapterRow>> chaptersToDownload(int novelId, int afterOrd, int limit) async {
-    final rows = await _db.query('chapters',
-        columns: ['id', 'novel_id', 'ord', 'title', 'url'],
-        where: 'novel_id = ? AND ord > ? AND content IS NULL',
-        whereArgs: [novelId, afterOrd],
-        orderBy: 'ord',
-        limit: limit);
+  Future<List<ChapterRow>> chaptersToDownload(
+    int novelId,
+    int afterOrd,
+    int limit,
+  ) async {
+    final rows = await _db.query(
+      'chapters',
+      columns: ['id', 'novel_id', 'ord', 'title', 'url'],
+      where: 'novel_id = ? AND ord > ? AND content IS NULL',
+      whereArgs: [novelId, afterOrd],
+      orderBy: 'ord',
+      limit: limit,
+    );
     return rows.map(ChapterRow.fromMap).toList();
   }
 
@@ -180,10 +232,13 @@ FROM chapters WHERE content IS NOT NULL GROUP BY novel_id''');
   }
 
   /// Apaga o texto dos capítulos anteriores ao ponto de leitura. Devolve quantos.
-  Future<int> clearReadContent(int novelId) => _db.rawUpdate('''
+  Future<int> clearReadContent(int novelId) => _db.rawUpdate(
+    '''
 UPDATE chapters SET content = NULL, translated = NULL
 WHERE novel_id = ? AND content IS NOT NULL
-  AND ord < (SELECT pointer_ord FROM novels WHERE id = ?)''', [novelId, novelId]);
+  AND ord < (SELECT pointer_ord FROM novels WHERE id = ?)''',
+    [novelId, novelId],
+  );
 
   // ---------------------------------------------------------------- backup
 
@@ -191,10 +246,20 @@ WHERE novel_id = ? AND content IS NOT NULL
   /// de fora: são grandes e o app baixa de novo.
   Future<Map<String, Object?>> exportData() async {
     // Histórico inteiro de propósito: é um backup. LIMIT como teto de segurança.
-    final novels = await _db.query('novels',
-        columns: ['id', 'slug', 'title', 'cover_url', 'latest_url', 'pointer_ord', 'pointer_offset'],
-        orderBy: 'id',
-        limit: 500);
+    final novels = await _db.query(
+      'novels',
+      columns: [
+        'id',
+        'slug',
+        'title',
+        'cover_url',
+        'latest_url',
+        'pointer_ord',
+        'pointer_offset',
+      ],
+      orderBy: 'id',
+      limit: 500,
+    );
     final settings = await _db.query('settings', limit: 200);
     return {
       'app': 'shoko',
@@ -203,8 +268,13 @@ WHERE novel_id = ? AND content IS NOT NULL
         for (final n in novels)
           {
             ...n,
-            'chapters': await _db.query('chapters',
-                columns: ['title', 'url'], where: 'novel_id = ?', whereArgs: [n['id']], orderBy: 'ord'),
+            'chapters': await _db.query(
+              'chapters',
+              columns: ['title', 'url'],
+              where: 'novel_id = ?',
+              whereArgs: [n['id']],
+              orderBy: 'ord',
+            ),
           }..remove('id'),
       ],
       'settings': {for (final s in settings) s['key'] as String: s['value']},
@@ -215,16 +285,25 @@ WHERE novel_id = ? AND content IS NOT NULL
   /// nas que já existem, o ponto de leitura só avança. Devolve quantas entraram.
   /// Lança [FormatException] sem alterar nada se [data] não for um backup válido.
   Future<int> importData(Object? data, DateTime now) async {
-    final List<({NovelInfo info, int ord, double offset, List<ChapterRef> chapters})> novels;
+    final List<
+      ({NovelInfo info, int ord, double offset, List<ChapterRef> chapters})
+    >
+    novels;
     final Map<String, String> settings;
     try {
       final root = data as Map;
-      if (root['app'] != 'shoko') throw const FormatException('não é um backup do Shoko');
+      if (root['app'] != 'shoko') {
+        throw const FormatException('não é um backup do Shoko');
+      }
       novels = [
         for (final n in (root['novels'] as List).cast<Map>())
           (
-            info: NovelInfo(n['slug'] as String, n['title'] as String, n['cover_url'] as String,
-                n['latest_url'] as String),
+            info: NovelInfo(
+              n['slug'] as String,
+              n['title'] as String,
+              n['cover_url'] as String,
+              n['latest_url'] as String,
+            ),
             ord: n['pointer_ord'] as int,
             offset: (n['pointer_offset'] as num).toDouble(),
             chapters: [
@@ -234,7 +313,8 @@ WHERE novel_id = ? AND content IS NOT NULL
           ),
       ];
       settings = {
-        for (final e in ((root['settings'] ?? const {}) as Map).entries) e.key as String: e.value as String,
+        for (final e in ((root['settings'] ?? const {}) as Map).entries)
+          e.key as String: e.value as String,
       };
     } on TypeError {
       throw const FormatException('backup com formato inesperado');
@@ -242,7 +322,12 @@ WHERE novel_id = ? AND content IS NOT NULL
     return _db.transaction((tx) async {
       var added = 0;
       for (final n in novels) {
-        final existing = await tx.query('novels', columns: ['id'], where: 'slug = ?', whereArgs: [n.info.slug]);
+        final existing = await tx.query(
+          'novels',
+          columns: ['id'],
+          where: 'slug = ?',
+          whereArgs: [n.info.slug],
+        );
         if (existing.isEmpty) {
           final id = await tx.insert('novels', {
             'slug': n.info.slug,
@@ -256,66 +341,131 @@ WHERE novel_id = ? AND content IS NOT NULL
           await _insertChapters(tx, id, n.chapters, 0);
           added++;
         } else {
-          await tx.update('novels', {'pointer_ord': n.ord, 'pointer_offset': n.offset},
-              where: 'id = ? AND pointer_ord < ?', whereArgs: [existing.first['id'], n.ord]);
+          await tx.update(
+            'novels',
+            {'pointer_ord': n.ord, 'pointer_offset': n.offset},
+            where: 'id = ? AND pointer_ord < ?',
+            whereArgs: [existing.first['id'], n.ord],
+          );
         }
       }
       for (final e in settings.entries) {
-        await tx.insert('settings', {'key': e.key, 'value': e.value},
-            conflictAlgorithm: ConflictAlgorithm.replace);
+        await tx.insert('settings', {
+          'key': e.key,
+          'value': e.value,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       return added;
     });
   }
 
   Future<String?> lastChapterUrl(int novelId) async {
-    final rows = await _db.query('chapters',
-        columns: ['url'], where: 'novel_id = ?', whereArgs: [novelId], orderBy: 'ord DESC', limit: 1);
+    final rows = await _db.query(
+      'chapters',
+      columns: ['url'],
+      where: 'novel_id = ?',
+      whereArgs: [novelId],
+      orderBy: 'ord DESC',
+      limit: 1,
+    );
     return rows.isEmpty ? null : rows.first['url'] as String;
   }
 
-  Future<void> saveCover(int novelId, Uint8List bytes) =>
-      _db.update('novels', {'cover': bytes}, where: 'id = ?', whereArgs: [novelId]);
+  Future<void> saveCover(int novelId, Uint8List bytes) => _db.update(
+    'novels',
+    {'cover': bytes},
+    where: 'id = ?',
+    whereArgs: [novelId],
+  );
 
-  Future<void> saveTranslation(int chapterId, String text) =>
-      _db.update('chapters', {'translated': text}, where: 'id = ?', whereArgs: [chapterId]);
+  Future<void> saveTranslation(int chapterId, String text) => _db.update(
+    'chapters',
+    {'translated': text},
+    where: 'id = ?',
+    whereArgs: [chapterId],
+  );
 
-  Future<void> saveContent(int chapterId, String text) =>
-      _db.update('chapters', {'content': text}, where: 'id = ?', whereArgs: [chapterId]);
+  Future<void> saveContent(int chapterId, String text) => _db.update(
+    'chapters',
+    {'content': text},
+    where: 'id = ?',
+    whereArgs: [chapterId],
+  );
 
   /// Acrescenta capítulos ainda desconhecidos e devolve quantos entraram.
-  Future<int> appendChapters(int novelId, List<ChapterRef> refs, String latestUrl, DateTime now) =>
-      _db.transaction((tx) async {
-        // Novel removida durante a checagem: não deixar capítulos órfãos.
-        final alive = await tx.query('novels', columns: ['id'], where: 'id = ?', whereArgs: [novelId]);
-        if (alive.isEmpty) return 0;
-        final max = await tx.rawQuery('SELECT MAX(ord) AS m FROM chapters WHERE novel_id = ?', [novelId]);
-        final inserted = await _insertChapters(tx, novelId, refs, (max.first['m'] as int?) ?? 0);
-        await tx.update('novels', {'latest_url': latestUrl, 'checked_at': now.millisecondsSinceEpoch},
-            where: 'id = ?', whereArgs: [novelId]);
-        return inserted;
-      });
+  Future<int> appendChapters(
+    int novelId,
+    List<ChapterRef> refs,
+    String latestUrl,
+    DateTime now,
+  ) => _db.transaction((tx) async {
+    // Novel removida durante a checagem: não deixar capítulos órfãos.
+    final alive = await tx.query(
+      'novels',
+      columns: ['id'],
+      where: 'id = ?',
+      whereArgs: [novelId],
+    );
+    if (alive.isEmpty) return 0;
+    final max = await tx.rawQuery(
+      'SELECT MAX(ord) AS m FROM chapters WHERE novel_id = ?',
+      [novelId],
+    );
+    final inserted = await _insertChapters(
+      tx,
+      novelId,
+      refs,
+      (max.first['m'] as int?) ?? 0,
+    );
+    await tx.update(
+      'novels',
+      {'latest_url': latestUrl, 'checked_at': now.millisecondsSinceEpoch},
+      where: 'id = ?',
+      whereArgs: [novelId],
+    );
+    return inserted;
+  });
 
-  Future<void> markChecked(int novelId, DateTime now) =>
-      _db.update('novels', {'checked_at': now.millisecondsSinceEpoch}, where: 'id = ?', whereArgs: [novelId]);
+  Future<void> markChecked(int novelId, DateTime now) => _db.update(
+    'novels',
+    {'checked_at': now.millisecondsSinceEpoch},
+    where: 'id = ?',
+    whereArgs: [novelId],
+  );
 
   /// O ponteiro só avança sozinho: abrir capítulo anterior não muda nada.
   Future<void> openChapter(int novelId, int ord) => _db.update(
-      'novels', {'pointer_ord': ord, 'pointer_offset': 0.0},
-      where: 'id = ? AND pointer_ord < ?', whereArgs: [novelId, ord]);
+    'novels',
+    {'pointer_ord': ord, 'pointer_offset': 0.0},
+    where: 'id = ? AND pointer_ord < ?',
+    whereArgs: [novelId, ord],
+  );
 
-  Future<void> setPointer(int novelId, int ord) =>
-      _db.update('novels', {'pointer_ord': ord, 'pointer_offset': 0.0}, where: 'id = ?', whereArgs: [novelId]);
+  Future<void> setPointer(int novelId, int ord) => _db.update(
+    'novels',
+    {'pointer_ord': ord, 'pointer_offset': 0.0},
+    where: 'id = ?',
+    whereArgs: [novelId],
+  );
 
   Future<void> saveScroll(int novelId, int ord, double offset) => _db.update(
-      'novels', {'pointer_offset': offset},
-      where: 'id = ? AND pointer_ord = ?', whereArgs: [novelId, ord]);
+    'novels',
+    {'pointer_offset': offset},
+    where: 'id = ? AND pointer_ord = ?',
+    whereArgs: [novelId, ord],
+  );
 
   Future<String?> getSetting(String key) async {
-    final rows = await _db.query('settings', where: 'key = ?', whereArgs: [key]);
+    final rows = await _db.query(
+      'settings',
+      where: 'key = ?',
+      whereArgs: [key],
+    );
     return rows.isEmpty ? null : rows.first['value'] as String;
   }
 
-  Future<void> setSetting(String key, String value) =>
-      _db.insert('settings', {'key': key, 'value': value}, conflictAlgorithm: ConflictAlgorithm.replace);
+  Future<void> setSetting(String key, String value) => _db.insert('settings', {
+    'key': key,
+    'value': value,
+  }, conflictAlgorithm: ConflictAlgorithm.replace);
 }

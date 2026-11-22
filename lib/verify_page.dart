@@ -7,7 +7,11 @@ import 'session.dart';
 
 /// Abre a verificação e devolve true se o dono a concluiu.
 Future<bool> verifySite(BuildContext context) async =>
-    await Navigator.push(context, MaterialPageRoute<bool>(builder: (_) => const VerifyPage())) == true;
+    await Navigator.push(
+      context,
+      MaterialPageRoute<bool>(builder: (_) => VerifyPage()),
+    ) ==
+    true;
 
 /// O site abre num WebView visível para o dono resolver o desafio. Os cookies
 /// ficam no WebView do aparelho, o mesmo que o BrowserClient usa.
@@ -41,17 +45,24 @@ class _VerifyPageState extends State<VerifyPage> {
     final web = _web;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Verificação do site'),
-        actions: [TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Concluir'))],
+        title: Text('Verificação do site'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text('Concluir'),
+          ),
+        ],
       ),
       body: web == null
-          ? const Center(child: CircularProgressIndicator())
+          ? Center(child: CircularProgressIndicator())
           : Column(
               children: [
-                const Padding(
+                Padding(
                   padding: EdgeInsets.all(12),
-                  child: Text('O site pediu uma verificação de navegador. Aguarde a página carregar, '
-                      'resolva o desafio se aparecer, e toque em Concluir.'),
+                  child: Text(
+                    'O site pediu uma verificação de navegador. Aguarde a página carregar, '
+                    'resolva o desafio se aparecer, e toque em Concluir.',
+                  ),
                 ),
                 Expanded(child: WebViewWidget(controller: web)),
               ],

@@ -20,7 +20,7 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  List<NovelRow> _novels = const [];
+  List<NovelRow> _novels = [];
 
   @override
   void initState() {
@@ -41,26 +41,30 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _push(Widget page) async {
-    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => page),
+    );
     libraryChanged.value++;
   }
 
   Widget _sectionHeader(String title) => Padding(
-        padding: const EdgeInsets.fromLTRB(22, 0, 10, 0),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(child: Text(title, style: sectionTitle())),
-            TextButton(
-              style: TextButton.styleFrom(
-                  foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
-                  textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
-              onPressed: () => shellTab.value = 1,
-              child: const Text('Ver tudo'),
-            ),
-          ],
+    padding: EdgeInsets.fromLTRB(22, 0, 10, 0),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(child: Text(title, style: sectionTitle())),
+        TextButton(
+          style: TextButton.styleFrom(
+            foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+            textStyle: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+          ),
+          onPressed: () => shellTab.value = 1,
+          child: Text('Ver tudo'),
         ),
-      );
+      ],
+    ),
+  );
 
   Widget _continueCard(NovelRow n) {
     final scheme = Theme.of(context).colorScheme;
@@ -71,53 +75,79 @@ class _HomePageState extends State<HomePage> {
         onTap: () => _push(ReaderPage(novelId: n.id, ord: n.pointerOrd)),
         child: Container(
           width: 290,
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: scheme.surfaceContainer, borderRadius: BorderRadius.circular(18)),
+          padding: EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainer,
+            borderRadius: BorderRadius.circular(18),
+          ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(6),
-                child: SizedBox(width: 64, height: 92, child: coverImage(n.coverUrl, n.cover)),
+                child: SizedBox(
+                  width: 64,
+                  height: 92,
+                  child: coverImage(n.coverUrl, n.cover),
+                ),
               ),
-              const SizedBox(width: 14),
+              SizedBox(width: 14),
               Expanded(
                 child: SizedBox(
                   height: 92,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('NOVEL · CAP. ${n.pointerOrd}',
-                          style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.05,
-                              color: scheme.onSurfaceVariant)),
-                      const SizedBox(height: 4),
-                      Text(n.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, height: 1.2)),
-                      const Spacer(),
+                      Text(
+                        'NOVEL · CAP. ${n.pointerOrd}',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.05,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        n.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          height: 1.2,
+                        ),
+                      ),
+                      Spacer(),
                       Row(
                         children: [
                           Expanded(
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(2),
                               child: LinearProgressIndicator(
-                                value: n.total == 0 ? 0 : n.pointerOrd / n.total,
+                                value: n.total == 0
+                                    ? 0
+                                    : n.pointerOrd / n.total,
                                 minHeight: 4,
-                                backgroundColor: const Color(0x1FF2EDE4),
+                                backgroundColor: palette.ink(.12),
                                 color: scheme.primary,
                               ),
                             ),
                           ),
-                          const SizedBox(width: 10),
+                          SizedBox(width: 10),
                           Container(
                             width: 36,
                             height: 36,
-                            decoration: BoxDecoration(color: scheme.primary, shape: BoxShape.circle),
-                            child: Icon(Symbols.play_arrow_rounded, fill: 1, size: 22, color: scheme.onPrimary),
+                            decoration: BoxDecoration(
+                              color: scheme.primary,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Symbols.play_arrow_rounded,
+                              fill: 1,
+                              size: 22,
+                              color: scheme.onPrimary,
+                            ),
                           ),
                         ],
                       ),
@@ -137,29 +167,39 @@ class _HomePageState extends State<HomePage> {
     return InkWell(
       onTap: () => _push(NovelPage(novelId: n.id)),
       child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 22),
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0x12F2EDE4)))),
+        margin: EdgeInsets.symmetric(horizontal: 22),
+        padding: EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: palette.ink(.07))),
+        ),
         child: Row(
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(5),
-              child: SizedBox(width: 46, height: 66, child: coverImage(n.coverUrl, n.cover)),
+              child: SizedBox(
+                width: 46,
+                height: 66,
+                child: coverImage(n.coverUrl, n.cover),
+              ),
             ),
-            const SizedBox(width: 14),
+            SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(n.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 3),
-                  Text('${n.unread} ${n.unread == 1 ? 'capítulo novo' : 'capítulos novos'} · até o cap. ${n.total}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 13, color: muted)),
+                  Text(
+                    n.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                  ),
+                  SizedBox(height: 3),
+                  Text(
+                    '${n.unread} ${n.unread == 1 ? 'capítulo novo' : 'capítulos novos'} · até o cap. ${n.total}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, color: muted),
+                  ),
                 ],
               ),
             ),
@@ -177,10 +217,10 @@ class _HomePageState extends State<HomePage> {
     return SafeArea(
       bottom: false,
       child: ListView(
-        padding: const EdgeInsets.only(bottom: 130),
+        padding: EdgeInsets.only(bottom: 130),
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(22, 6, 12, 4),
+            padding: EdgeInsets.fromLTRB(22, 6, 12, 4),
             child: Row(
               children: [
                 Expanded(
@@ -189,46 +229,68 @@ class _HomePageState extends State<HomePage> {
                     label: 'Shoko',
                     child: ExcludeSemantics(
                       child: Text.rich(
-                        TextSpan(text: 'shoko', children: [
-                          TextSpan(text: '.', style: TextStyle(color: scheme.primary)),
-                        ]),
-                        style: GoogleFonts.instrumentSerif(fontSize: 38, height: 1),
+                        TextSpan(
+                          text: 'shoko',
+                          children: [
+                            TextSpan(
+                              text: '.',
+                              style: TextStyle(color: accentText),
+                            ),
+                          ],
+                        ),
+                        style: GoogleFonts.instrumentSerif(
+                          fontSize: 38,
+                          height: 1,
+                        ),
                       ),
                     ),
                   ),
                 ),
                 IconButton(
-                    icon: const Icon(Symbols.search_rounded), tooltip: 'Buscar', onPressed: () => shellTab.value = 2),
+                  icon: Icon(Symbols.search_rounded),
+                  tooltip: 'Buscar',
+                  onPressed: () => shellTab.value = 2,
+                ),
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          SizedBox(height: 14),
           _sectionHeader('Continuar lendo'),
-          const SizedBox(height: 4),
+          SizedBox(height: 4),
           if (reading.isEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
-              child: Text('O que você começar a ler aparece aqui.',
-                  style: TextStyle(fontSize: 13.5, color: scheme.onSurfaceVariant)),
+              padding: EdgeInsets.symmetric(horizontal: 22, vertical: 8),
+              child: Text(
+                'O que você começar a ler aparece aqui.',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
             )
           else
             SizedBox(
               height: 116,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 22),
+                padding: EdgeInsets.symmetric(horizontal: 22),
                 itemCount: reading.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 12),
+                separatorBuilder: (_, _) => SizedBox(width: 12),
                 itemBuilder: (_, i) => _continueCard(reading[i]),
               ),
             ),
-          const SizedBox(height: 26),
+          SizedBox(height: 26),
           _sectionHeader('Novos capítulos'),
           if (fresh.isEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
-              child: Text('Você está em dia com tudo o que acompanha.',
-                  style: TextStyle(fontSize: 13.5, color: scheme.onSurfaceVariant)),
+              padding: EdgeInsets.symmetric(horizontal: 22, vertical: 8),
+              child: Text(
+                'Você está em dia com tudo o que acompanha.',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
             ),
           for (final n in fresh) _newRow(n),
         ],

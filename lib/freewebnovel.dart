@@ -68,7 +68,10 @@ IndexPage parseIndexJson(String body) {
     throw const ParseException('índice de capítulos com formato inesperado');
   }
   final chapters = [
-    for (final a in html.parseFragment(data['html'] as String).querySelectorAll('a[href]'))
+    for (final a
+        in html
+            .parseFragment(data['html'] as String)
+            .querySelectorAll('a[href]'))
       ChapterRef(a.text.trim(), _abs(a.attributes['href']!)),
   ];
   if (chapters.isEmpty) throw const ParseException('índice de capítulos vazio');
@@ -83,7 +86,8 @@ ChapterContent parseChapter(String body) {
       if (p.text.trim().isNotEmpty) p.text.trim(),
   ];
   if (paragraphs.isEmpty) throw const ParseException('capítulo sem texto');
-  final title = doc.querySelector('span.chapter')?.text.trim() ??
+  final title =
+      doc.querySelector('span.chapter')?.text.trim() ??
       article?.querySelector('h4')?.text.trim() ??
       '';
   return ChapterContent(title, paragraphs.join('\n\n'));
@@ -93,22 +97,35 @@ ChapterContent parseChapter(String body) {
 
 /// GET (ou POST de busca, com [formKeyword]). Lança [FetchException] em
 /// qualquer falha de rede, status != 200 ou página de desafio do Cloudflare.
-Future<String> fetchHtml(Uri url, {String? formKeyword, bool ajax = false, http.Client? client}) async {
+Future<String> fetchHtml(
+  Uri url, {
+  String? formKeyword,
+  bool ajax = false,
+  http.Client? client,
+}) async {
   final c = client ?? httpClient;
-  final headers = {'User-Agent': userAgent, if (ajax) 'X-Requested-With': 'XMLHttpRequest'};
+  final headers = {
+    'User-Agent': userAgent,
+    if (ajax) 'X-Requested-With': 'XMLHttpRequest',
+  };
   try {
-    final r = await (formKeyword == null
-            ? c.get(url, headers: headers)
-            : c.post(url, headers: headers, body: {'keyword': formKeyword}))
-        .timeout(const Duration(seconds: 20));
+    final r =
+        await (formKeyword == null
+                ? c.get(url, headers: headers)
+                : c.post(url, headers: headers, body: {'keyword': formKeyword}))
+            .timeout(const Duration(seconds: 20));
     if (r.statusCode == 403 || r.statusCode == 503) {
       throw FetchException('HTTP ${r.statusCode}', blocked: true);
     }
     if (r.statusCode != 200) throw FetchException('HTTP ${r.statusCode}');
     final body = utf8.decode(r.bodyBytes, allowMalformed: true);
     // Não usar só "Just a moment": a frase pode aparecer no texto de um capítulo.
-    if (body.contains('<title>Just a moment') || body.contains('cf-challenge')) {
-      throw const FetchException('site pediu verificação (Cloudflare)', blocked: true);
+    if (body.contains('<title>Just a moment') ||
+        body.contains('cf-challenge')) {
+      throw const FetchException(
+        'site pediu verificação (Cloudflare)',
+        blocked: true,
+      );
     }
     return body;
   } on TimeoutException {
@@ -120,40 +137,71 @@ Future<String> fetchHtml(Uri url, {String? formKeyword, bool ajax = false, http.
   }
 }
 
-Future<List<SearchResult>> search(String keyword, {http.Client? client}) async =>
-    parseSearch(await fetchHtml(Uri.parse('$baseUrl/search'), formKeyword: keyword, client: client));
+Future<List<SearchResult>> search(
+  String keyword, {
+  http.Client? client,
+}) async => parseSearch(
+  await fetchHtml(
+    Uri.parse('$baseUrl/search'),
+    formKeyword: keyword,
+    client: client,
+  ),
+);
 
 Future<NovelInfo> fetchNovel(String slug, {http.Client? client}) async =>
-    parseNovel(await fetchHtml(Uri.parse('$baseUrl/novel/$slug'), client: client), slug);
+    parseNovel(
+      await fetchHtml(Uri.parse('$baseUrl/novel/$slug'), client: client),
+      slug,
+    );
 
 Future<ChapterContent> fetchChapter(String url, {http.Client? client}) async =>
     parseChapter(await fetchHtml(Uri.parse(url), client: client));
 
-Future<IndexPage> _fetchIndexPage(String slug, int page, http.Client? client) async {
+Future<IndexPage> _fetchIndexPage(
+  String slug,
+  int page,
+  http.Client? client,
+) async {
   final url = Uri.parse('$baseUrl/novel/$slug').replace(
-    queryParameters: {'ajax': 'chapters', 'page': '$page', 'pageSize': '$_indexPageSize'},
+    queryParameters: {
+      'ajax': 'chapters',
+      'page': '$page',
+      'pageSize': '$_indexPageSize',
+    },
   );
   return parseIndexJson(await fetchHtml(url, ajax: true, client: client));
 }
 
-Future<List<ChapterRef>> fetchAllChapters(String slug, {http.Client? client}) async {
+Future<List<ChapterRef>> fetchAllChapters(
+  String slug, {
+  http.Client? client,
+}) async {
   final first = await _fetchIndexPage(slug, 1, client);
   return [
     ...first.chapters,
-    for (var p = 2; p <= first.totalPage; p++) ...(await _fetchIndexPage(slug, p, client)).chapters,
+    for (var p = 2; p <= first.totalPage; p++)
+      ...(await _fetchIndexPage(slug, p, client)).chapters,
   ];
 }
 
 /// Capítulos posteriores a [lastKnownUrl], em ordem. Lê o índice do fim para
 /// o começo e para na página que contém o último conhecido.
-Future<List<ChapterRef>> fetchNewChapters(String slug, String lastKnownUrl, {http.Client? client}) async {
+Future<List<ChapterRef>> fetchNewChapters(
+  String slug,
+  String lastKnownUrl, {
+  http.Client? client,
+}) async {
   final first = await _fetchIndexPage(slug, 1, client);
   final after = <ChapterRef>[];
   for (var p = first.totalPage; p >= 1; p--) {
-    final chapters = p == 1 ? first.chapters : (await _fetchIndexPage(slug, p, client)).chapters;
+    final chapters = p == 1
+        ? first.chapters
+        : (await _fetchIndexPage(slug, p, client)).chapters;
     final i = chapters.indexWhere((c) => c.url == lastKnownUrl);
     if (i >= 0) return [...chapters.sublist(i + 1), ...after];
     after.insertAll(0, chapters);
   }
-  throw const ParseException('último capítulo conhecido não está mais no índice');
+  throw const ParseException(
+    'último capítulo conhecido não está mais no índice',
+  );
 }

@@ -15,7 +15,10 @@ import 'theme.dart';
 import 'translator.dart';
 import 'verify_page.dart';
 
-const _fontKey = 'font_size', _lineKey = 'line_height', _themeKey = 'reader_theme', _serifKey = 'reader_serif';
+const _fontKey = 'font_size',
+    _lineKey = 'line_height',
+    _themeKey = 'reader_theme',
+    _serifKey = 'reader_serif';
 
 /// Quanto arrastar além do fim do capítulo para abrir o próximo.
 const _pullToAdvance = 140.0;
@@ -33,12 +36,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   ChapterRow? _chapter, _next;
   String _novelTitle = '', _coverUrl = '', _error = '';
   Uint8List? _cover;
-  Gap? _gapAhead; // primeira lacuna depois deste capítulo, se o detector estiver ligado
+  Gap?
+  _gapAhead; // primeira lacuna depois deste capítulo, se o detector estiver ligado
   bool _autoAdvance = true;
   ScrollController? _scroll;
   final _progress = ValueNotifier<double>(0); // 0..1 do capítulo
-  bool _failed = false, _hasNext = false, _leaving = false, _serif = true, _sheetOpen = false;
-  bool _translated = false, _translating = false; // mostrando a tradução / traduzindo agora
+  bool _failed = false,
+      _hasNext = false,
+      _leaving = false,
+      _serif = true,
+      _sheetOpen = false;
+  bool _translated = false,
+      _translating = false; // mostrando a tradução / traduzindo agora
   double _font = 18, _pull = 0;
   int _line = 1, _theme = 2; // índices em readerLineHeights e readerPalettes
 
@@ -73,7 +82,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _savePosition() {
     final s = _scroll;
-    if (s != null && s.hasClients) db.saveScroll(widget.novelId, widget.ord, s.offset);
+    if (s != null && s.hasClients) {
+      db.saveScroll(widget.novelId, widget.ord, s.offset);
+    }
   }
 
   void _onScrolled() {
@@ -87,7 +98,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     setState(() => _failed = false);
     try {
       var chapter = await db.chapter(widget.novelId, widget.ord);
-      if (chapter == null) throw const ParseException('capítulo removido');
+      if (chapter == null) throw ParseException('capítulo removido');
       if (chapter.content == null) {
         final content = await fetchChapter(chapter.url);
         await db.saveContent(chapter.id, content.text);
@@ -101,18 +112,24 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       Gap? gapAhead;
       if (await db.getSetting(detectGapsKey) == '1') {
         final all = await db.chapters(widget.novelId);
-        gapAhead = findGaps(all.reversed.map((c) => (c.ord, c.title)))
-            .where((g) => g.beforeOrd > widget.ord)
-            .firstOrNull;
+        gapAhead = findGaps(
+          all.reversed.map((c) => (c.ord, c.title)),
+        ).where((g) => g.beforeOrd > widget.ord).firstOrNull;
       }
       final font = double.tryParse(await db.getSetting(_fontKey) ?? '') ?? 18;
-      final line = double.tryParse(await db.getSetting(_lineKey) ?? '') ?? readerLineHeights[1];
+      final line =
+          double.tryParse(await db.getSetting(_lineKey) ?? '') ??
+          readerLineHeights[1];
       final theme = await db.getSetting(_themeKey);
       final serif = await db.getSetting(_serifKey) != '0';
       // Ajustes do Perfil: manter a tela ligada e apagar o que já foi lido.
       if (await db.getSetting(keepScreenOnKey) != '0') WakelockPlus.enable();
-      if (await db.getSetting(autoDeleteReadKey) == '1') await db.clearReadContent(widget.novelId);
-      final auto = await db.getSetting(autoTranslateKey) == '1' && await db.getSetting(translatorKey) != 'off';
+      if (await db.getSetting(autoDeleteReadKey) == '1') {
+        await db.clearReadContent(widget.novelId);
+      }
+      final auto =
+          await db.getSetting(autoTranslateKey) == '1' &&
+          await db.getSetting(translatorKey) != 'off';
       if (!mounted) return;
       final themeIndex = readerPalettes.indexWhere((p) => p.label == theme);
       setState(() {
@@ -126,21 +143,31 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _gapAhead = gapAhead;
         _font = font.clamp(14, 26).toDouble();
         // O valor guardado mais próximo de um dos três espaçamentos.
-        _line = [0, 1, 2].reduce((a, b) =>
-            (readerLineHeights[a] - line).abs() <= (readerLineHeights[b] - line).abs() ? a : b);
+        _line = [0, 1, 2].reduce(
+          (a, b) =>
+              (readerLineHeights[a] - line).abs() <=
+                  (readerLineHeights[b] - line).abs()
+              ? a
+              : b,
+        );
         _theme = themeIndex < 0 ? 2 : themeIndex;
         _serif = serif;
         _translated = auto && chapter?.translated != null;
         _scroll = ScrollController(
-            initialScrollOffset: novel?.pointerOrd == widget.ord ? novel!.pointerOffset : 0)
-          ..addListener(_onScrolled);
+          initialScrollOffset: novel?.pointerOrd == widget.ord
+              ? novel!.pointerOffset
+              : 0,
+        )..addListener(_onScrolled);
       });
       WidgetsBinding.instance.addPostFrameCallback((_) => _onScrolled());
       // Tradução automática ligada e este capítulo ainda sem tradução: faz agora.
       if (auto && chapter?.translated == null) _toggleTranslation();
     } on Exception catch (e) {
       if (!mounted) return;
-      if (e is FetchException && e.blocked && !retried && await verifySite(context)) {
+      if (e is FetchException &&
+          e.blocked &&
+          !retried &&
+          await verifySite(context)) {
         return _load(retried: true);
       }
       if (mounted) {
@@ -157,7 +184,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _say(String text) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    }
   }
 
   /// Alterna entre original e tradução; traduz e guarda na primeira vez.
@@ -176,7 +205,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
     setState(() => _translating = true);
     try {
-      await db.saveTranslation(chapter.id, await translate(chapter.content ?? ''));
+      await db.saveTranslation(
+        chapter.id,
+        await translate(chapter.content ?? ''),
+      );
       final fresh = await db.chapter(widget.novelId, widget.ord);
       if (mounted) {
         setState(() {
@@ -195,12 +227,19 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (_leaving) return;
     _leaving = true;
     Navigator.pushReplacement(
-        context, MaterialPageRoute<void>(builder: (_) => ReaderPage(novelId: widget.novelId, ord: ord)));
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => ReaderPage(novelId: widget.novelId, ord: ord),
+      ),
+    );
   }
 
   /// Continuar arrastando depois do fim do capítulo abre o próximo.
   bool _onScroll(ScrollNotification n) {
-    if (n is OverscrollNotification && n.overscroll > 0 && _hasNext && _autoAdvance) {
+    if (n is OverscrollNotification &&
+        n.overscroll > 0 &&
+        _hasNext &&
+        _autoAdvance) {
       _pull += n.overscroll;
       if (_pull >= _pullToAdvance) _go(widget.ord + 1);
     } else if (n is ScrollEndNotification || n is ScrollUpdateNotification) {
@@ -214,7 +253,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     setState(() => _sheetOpen = true);
     await showModalBottomSheet<void>(
       context: context,
-      barrierColor: Colors.transparent, // o texto continua visível para ver o efeito
+      barrierColor:
+          Colors.transparent, // o texto continua visível para ver o efeito
       backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, sheetSetState) {
@@ -226,22 +266,30 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           }
 
           BoxDecoration pill(bool on, {double radius = 20}) => BoxDecoration(
-                color: on ? p.chip : Colors.transparent,
-                borderRadius: BorderRadius.circular(radius),
-                border: Border.all(color: on ? const Color(0xFFF0764F) : p.line),
-              );
+            color: on ? p.chip : Colors.transparent,
+            borderRadius: BorderRadius.circular(radius),
+            border: Border.all(color: on ? accent : p.line),
+          );
           Widget row(String label, Widget control) => Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(label, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500, color: p.fg)),
-                  control,
-                ],
-              );
-          Widget sizeStep(String semantics, double glyph, double delta) => Semantics(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w500,
+                  color: p.fg,
+                ),
+              ),
+              control,
+            ],
+          );
+          Widget sizeStep(String semantics, double glyph, double delta) =>
+              Semantics(
                 button: true,
                 label: semantics,
                 child: InkWell(
-                  customBorder: const StadiumBorder(),
+                  customBorder: StadiumBorder(),
                   onTap: () {
                     final v = (_font + delta).clamp(14, 26).toDouble();
                     change(_fontKey, '$v', () => _font = v);
@@ -251,8 +299,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     height: 42,
                     child: Center(
                       child: ExcludeSemantics(
-                        child: Text('A',
-                            style: TextStyle(fontSize: glyph, fontWeight: FontWeight.w600, color: p.fg)),
+                        child: Text(
+                          'A',
+                          style: TextStyle(
+                            fontSize: glyph,
+                            fontWeight: FontWeight.w600,
+                            color: p.fg,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -260,50 +314,78 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               );
 
           return Container(
-            padding: EdgeInsets.fromLTRB(22, 10, 22, 24 + MediaQuery.paddingOf(ctx).bottom),
+            padding: EdgeInsets.fromLTRB(
+              22,
+              10,
+              22,
+              24 + MediaQuery.paddingOf(ctx).bottom,
+            ),
             decoration: BoxDecoration(
               color: p.sheet,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-              boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 50, offset: Offset(0, -18))],
+              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+              boxShadow: [
+                BoxShadow(
+                  color: Color(0x40000000),
+                  blurRadius: 50,
+                  offset: Offset(0, -18),
+                ),
+              ],
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(color: p.line, borderRadius: BorderRadius.circular(2))),
-                const SizedBox(height: 18),
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: p.line,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                SizedBox(height: 18),
                 Row(
                   children: [
                     for (final (i, t) in readerPalettes.indexed) ...[
-                      if (i > 0) const SizedBox(width: 10),
+                      if (i > 0) SizedBox(width: 10),
                       Expanded(
                         child: Semantics(
                           button: true,
                           selected: i == _theme,
                           label: 'Tema ${t.label}',
                           child: GestureDetector(
-                            onTap: () => change(_themeKey, t.label, () => _theme = i),
+                            onTap: () =>
+                                change(_themeKey, t.label, () => _theme = i),
                             child: Container(
                               height: 66,
                               decoration: BoxDecoration(
                                 color: t.bg,
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
-                                    color: i == _theme ? const Color(0xFFF0764F) : p.line,
-                                    width: i == _theme ? 2 : 1),
+                                  color: i == _theme ? accent : p.line,
+                                  width: i == _theme ? 2 : 1,
+                                ),
                               ),
                               child: ExcludeSemantics(
                                 child: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    Text('Aa',
-                                        style: GoogleFonts.instrumentSerif(fontSize: 24, height: 1, color: t.fg)),
-                                    const SizedBox(height: 1),
-                                    Text(t.label,
-                                        style:
-                                            TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: t.fg)),
+                                    Text(
+                                      'Aa',
+                                      style: GoogleFonts.instrumentSerif(
+                                        fontSize: 24,
+                                        height: 1,
+                                        color: t.fg,
+                                      ),
+                                    ),
+                                    SizedBox(height: 1),
+                                    Text(
+                                      t.label,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: t.fg,
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -314,105 +396,144 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     ],
                   ],
                 ),
-                const SizedBox(height: 18),
+                SizedBox(height: 18),
                 row(
                   'Tamanho',
                   DecoratedBox(
-                    decoration:
-                        BoxDecoration(borderRadius: BorderRadius.circular(22), border: Border.all(color: p.line)),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: p.line),
+                    ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         sizeStep('Diminuir letra', 14, -2),
                         SizedBox(
                           width: 30,
-                          child: Text(_font.toStringAsFixed(0),
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                  color: p.fg,
-                                  fontFeatures: const [FontFeature.tabularFigures()])),
+                          child: Text(
+                            _font.toStringAsFixed(0),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: p.fg,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
                         ),
                         sizeStep('Aumentar letra', 21, 2),
                       ],
                     ),
                   ),
                 ),
-                const SizedBox(height: 18),
+                SizedBox(height: 18),
                 row(
                   'Fonte',
                   Row(
                     children: [
-                      for (final (serif, label) in const [(true, 'Serifada'), (false, 'Sem serifa')]) ...[
-                        if (!serif) const SizedBox(width: 8),
+                      for (final (serif, label) in [
+                        (true, 'Serifada'),
+                        (false, 'Sem serifa'),
+                      ]) ...[
+                        if (!serif) SizedBox(width: 8),
                         GestureDetector(
-                          onTap: () => change(_serifKey, serif ? '1' : '0', () => _serif = serif),
+                          onTap: () => change(
+                            _serifKey,
+                            serif ? '1' : '0',
+                            () => _serif = serif,
+                          ),
                           child: Container(
                             height: 40,
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            padding: EdgeInsets.symmetric(horizontal: 14),
                             alignment: Alignment.center,
                             decoration: pill(_serif == serif),
-                            child: Text(label,
-                                style: readerTextStyle(serif: serif).copyWith(fontSize: 15, color: p.fg)),
+                            child: Text(
+                              label,
+                              style: readerTextStyle(
+                                serif: serif,
+                              ).copyWith(fontSize: 15, color: p.fg),
+                            ),
                           ),
                         ),
                       ],
                     ],
                   ),
                 ),
-                const SizedBox(height: 18),
+                SizedBox(height: 18),
                 row(
                   'Espaçamento',
                   Row(
                     children: [
-                      for (final (i, (icon, label)) in const [
+                      for (final (i, (icon, label)) in [
                         (Symbols.density_small_rounded, 'Espaçamento apertado'),
                         (Symbols.density_medium_rounded, 'Espaçamento médio'),
                         (Symbols.density_large_rounded, 'Espaçamento folgado'),
                       ].indexed) ...[
-                        if (i > 0) const SizedBox(width: 8),
+                        if (i > 0) SizedBox(width: 8),
                         GestureDetector(
-                          onTap: () => change(_lineKey, '${readerLineHeights[i]}', () => _line = i),
+                          onTap: () => change(
+                            _lineKey,
+                            '${readerLineHeights[i]}',
+                            () => _line = i,
+                          ),
                           child: Container(
                             width: 48,
                             height: 40,
                             decoration: pill(_line == i),
-                            child: Icon(icon, size: 20, color: p.fg, semanticLabel: label),
+                            child: Icon(
+                              icon,
+                              size: 20,
+                              color: p.fg,
+                              semanticLabel: label,
+                            ),
                           ),
                         ),
                       ],
                     ],
                   ),
                 ),
-                const SizedBox(height: 18),
+                SizedBox(height: 18),
                 Container(
-                  padding: const EdgeInsets.only(top: 14),
-                  decoration: BoxDecoration(border: Border(top: BorderSide(color: p.line))),
+                  padding: EdgeInsets.only(top: 14),
+                  decoration: BoxDecoration(
+                    border: Border(top: BorderSide(color: p.line)),
+                  ),
                   child: Row(
                     children: [
                       Icon(Symbols.translate_rounded, color: p.acc),
-                      const SizedBox(width: 12),
+                      SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Traduzir para português',
-                                style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500, color: p.fg)),
-                            Text('Original em inglês · tradução automática',
-                                style: TextStyle(fontSize: 12.5, color: p.mute)),
+                            Text(
+                              'Traduzir para português',
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w500,
+                                color: p.fg,
+                              ),
+                            ),
+                            Text(
+                              'Original em inglês · tradução automática',
+                              style: TextStyle(fontSize: 12.5, color: p.mute),
+                            ),
                           ],
                         ),
                       ),
                       _translating
-                          ? const SizedBox(
-                              width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
+                          ? SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
                           : Switch(
                               value: _translated,
                               onChanged: (_) async {
                                 await _toggleTranslation();
                                 if (ctx.mounted) sheetSetState(() {});
-                              }),
+                              },
+                            ),
                     ],
                   ),
                 ),
@@ -426,175 +547,286 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   Widget _topBar(ReaderPalette p, ChapterRow? chapter) => Padding(
-        padding: const EdgeInsets.fromLTRB(6, 0, 10, 6),
-        child: Row(
-          children: [
-            IconButton(
-                icon: Icon(Symbols.arrow_back_rounded, color: p.fg),
-                tooltip: 'Voltar',
-                onPressed: () => Navigator.pop(context)),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(_novelTitle,
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: p.mute)),
-                  Text('Cap. ${widget.ord}${chapter == null ? '' : ' · ${chapter.title}'}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: p.fg)),
-                ],
-              ),
-            ),
-            Semantics(
-              button: true,
-              label: 'Ajustes de leitura',
-              child: InkWell(
-                customBorder: const StadiumBorder(),
-                onTap: chapter == null ? null : _appearance,
-                child: Container(
-                  height: 40,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                      color: _sheetOpen ? p.chip : Colors.transparent, borderRadius: BorderRadius.circular(20)),
-                  child: ExcludeSemantics(
-                      child: Text('Aa', style: GoogleFonts.instrumentSerif(fontSize: 22, color: p.fg))),
-                ),
-              ),
-            ),
-          ],
+    padding: EdgeInsets.fromLTRB(6, 0, 10, 6),
+    child: Row(
+      children: [
+        IconButton(
+          icon: Icon(Symbols.arrow_back_rounded, color: p.fg),
+          tooltip: 'Voltar',
+          onPressed: () => Navigator.pop(context),
         ),
-      );
-
-  Widget _translationStrip(ReaderPalette p) => Padding(
-        padding: const EdgeInsets.fromLTRB(18, 2, 18, 0),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: _toggleTranslation,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: p.line)),
-            child: Row(
-              children: [
-                Icon(Symbols.translate_rounded, size: 17, color: p.acc),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                      _translating
-                          ? 'Traduzindo…'
-                          : _translated
-                              ? 'Traduzido do inglês'
-                              : 'Original em inglês',
-                      style: TextStyle(fontSize: 12.5, color: p.mute)),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _novelTitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: p.mute),
+              ),
+              Text(
+                'Cap. ${widget.ord}${chapter == null ? '' : ' · ${chapter.title}'}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                  color: p.fg,
                 ),
-                if (!_translating)
-                  Text(_translated ? 'Ver original' : 'Traduzir',
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: p.acc)),
-              ],
+              ),
+            ],
+          ),
+        ),
+        Semantics(
+          button: true,
+          label: 'Ajustes de leitura',
+          child: InkWell(
+            customBorder: StadiumBorder(),
+            onTap: chapter == null ? null : _appearance,
+            child: Container(
+              height: 40,
+              padding: EdgeInsets.symmetric(horizontal: 12),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: _sheetOpen ? p.chip : Colors.transparent,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: ExcludeSemantics(
+                child: Text(
+                  'Aa',
+                  style: GoogleFonts.instrumentSerif(fontSize: 22, color: p.fg),
+                ),
+              ),
             ),
           ),
         ),
-      );
+      ],
+    ),
+  );
+
+  Widget _translationStrip(ReaderPalette p) => Padding(
+    padding: EdgeInsets.fromLTRB(18, 2, 18, 0),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: _toggleTranslation,
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: p.line),
+        ),
+        child: Row(
+          children: [
+            Icon(Symbols.translate_rounded, size: 17, color: p.acc),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                _translating
+                    ? 'Traduzindo…'
+                    : _translated
+                    ? 'Traduzido do inglês'
+                    : 'Original em inglês',
+                style: TextStyle(fontSize: 12.5, color: p.mute),
+              ),
+            ),
+            if (!_translating)
+              Text(
+                _translated ? 'Ver original' : 'Traduzir',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: p.acc,
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
 
   /// Tela 23: diz o que falhou e oferece tentar de novo.
   Widget _errorCard(ReaderPalette p) => Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 26),
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
-            decoration: BoxDecoration(
-                color: p.sheet, borderRadius: BorderRadius.circular(24), border: Border.all(color: p.line)),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 56,
-                    height: 56,
-                    decoration: const BoxDecoration(color: Color(0x24F0764F), shape: BoxShape.circle),
-                    child: Icon(Symbols.cloud_alert_rounded, size: 28, color: p.acc),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text('Não deu para carregar o cap. ${widget.ord}',
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.instrumentSerif(fontSize: 27, height: 1.1, color: p.fg)),
-                const SizedBox(height: 12),
-                Text('freewebnovel não respondeu\n$_error',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, height: 1.5, fontFamily: 'monospace', color: p.mute)),
-                const SizedBox(height: 18),
-                FilledButton.icon(
-                  icon: const Icon(Symbols.refresh_rounded, size: 20),
-                  label: const Text('Tentar de novo'),
-                  onPressed: () => _load(),
-                ),
-              ],
-            ),
-          ),
+    child: SingleChildScrollView(
+      padding: EdgeInsets.symmetric(horizontal: 26),
+      child: Container(
+        padding: EdgeInsets.fromLTRB(20, 24, 20, 20),
+        decoration: BoxDecoration(
+          color: p.sheet,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: p.line),
         ),
-      );
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: .14),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Symbols.cloud_alert_rounded,
+                  size: 28,
+                  color: p.acc,
+                ),
+              ),
+            ),
+            SizedBox(height: 12),
+            Text(
+              'Não deu para carregar o cap. ${widget.ord}',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.instrumentSerif(
+                fontSize: 27,
+                height: 1.1,
+                color: p.fg,
+              ),
+            ),
+            SizedBox(height: 12),
+            Text(
+              'freewebnovel não respondeu\n$_error',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.5,
+                fontFamily: 'monospace',
+                color: p.mute,
+              ),
+            ),
+            SizedBox(height: 18),
+            FilledButton.icon(
+              icon: Icon(Symbols.refresh_rounded, size: 20),
+              label: Text('Tentar de novo'),
+              onPressed: () => _load(),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 
   /// Tela 28: fim do capítulo, com o próximo, aviso de lacuna e avanço automático.
   Widget _chapterEnd(ReaderPalette p, ChapterRow chapter) {
     final next = _next;
     final gap = _gapAhead;
     Widget badge(Widget child) => Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-          decoration: BoxDecoration(color: p.chip, borderRadius: BorderRadius.circular(6)),
-          child: child,
-        );
+      padding: EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: p.chip,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: child,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 40),
-        Text('FIM DO',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.76, color: p.mute)),
-        const SizedBox(height: 6),
-        Text('Capítulo ${widget.ord}',
-            textAlign: TextAlign.center,
-            style: GoogleFonts.instrumentSerif(fontSize: 52, height: 1, color: p.fg)),
-        const SizedBox(height: 6),
-        Text(chapter.title, textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: p.mute)),
-        const SizedBox(height: 16),
-        Center(child: Container(width: 40, height: 2, color: const Color(0xFFF0764F))),
+        SizedBox(height: 40),
+        Text(
+          'FIM DO',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.76,
+            color: p.mute,
+          ),
+        ),
+        SizedBox(height: 6),
+        Text(
+          'Capítulo ${widget.ord}',
+          textAlign: TextAlign.center,
+          style: GoogleFonts.instrumentSerif(
+            fontSize: 52,
+            height: 1,
+            color: p.fg,
+          ),
+        ),
+        SizedBox(height: 6),
+        Text(
+          chapter.title,
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 14, color: p.mute),
+        ),
+        SizedBox(height: 16),
+        Center(child: Container(width: 40, height: 2, color: accent)),
         if (next != null) ...[
-          const SizedBox(height: 30),
-          Text('PRÓXIMO',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.54, color: p.mute)),
-          const SizedBox(height: 10),
+          SizedBox(height: 30),
+          Text(
+            'PRÓXIMO',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.54,
+              color: p.mute,
+            ),
+          ),
+          SizedBox(height: 10),
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: EdgeInsets.all(12),
             decoration: BoxDecoration(
-                color: p.sheet, borderRadius: BorderRadius.circular(20), border: Border.all(color: p.line)),
+              color: p.sheet,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: p.line),
+            ),
             child: Row(
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(6),
-                  child: SizedBox(width: 56, height: 80, child: coverImage(_coverUrl, _cover)),
+                  child: SizedBox(
+                    width: 56,
+                    height: 80,
+                    child: coverImage(_coverUrl, _cover),
+                  ),
                 ),
-                const SizedBox(width: 14),
+                SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Cap. ${next.ord} · ${next.title}',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: p.fg)),
-                      const SizedBox(height: 6),
-                      badge(next.downloaded
-                          ? Row(mainAxisSize: MainAxisSize.min, children: [
-                              Icon(Symbols.download_done_rounded, size: 14, color: p.acc),
-                              const SizedBox(width: 3),
-                              Text('Baixado',
-                                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: p.acc)),
-                            ])
-                          : Text('Precisa de internet',
-                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: p.mute))),
+                      Text(
+                        'Cap. ${next.ord} · ${next.title}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                          color: p.fg,
+                        ),
+                      ),
+                      SizedBox(height: 6),
+                      badge(
+                        next.downloaded
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Symbols.download_done_rounded,
+                                    size: 14,
+                                    color: p.acc,
+                                  ),
+                                  SizedBox(width: 3),
+                                  Text(
+                                    'Baixado',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: p.acc,
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : Text(
+                                'Precisa de internet',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: p.mute,
+                                ),
+                              ),
+                      ),
                     ],
                   ),
                 ),
@@ -603,59 +835,69 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           ),
         ],
         if (gap != null) ...[
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
           CustomPaint(
-            painter: const DashedBorder(Color(0x80F0764F), radius: 14),
+            painter: DashedBorder(accent.withValues(alpha: .5), radius: 14),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               child: Row(
                 children: [
                   Icon(Symbols.report_rounded, size: 19, color: p.acc),
-                  const SizedBox(width: 10),
+                  SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                        gap.count == 1
-                            ? 'Mais à frente, o cap. ${gap.from} está faltando nesta fonte.'
-                            : 'Mais à frente, os caps. ${gap.from}–${gap.to} estão faltando nesta fonte.',
-                        style: TextStyle(fontSize: 12.5, color: p.fg)),
+                      gap.count == 1
+                          ? 'Mais à frente, o cap. ${gap.from} está faltando nesta fonte.'
+                          : 'Mais à frente, os caps. ${gap.from}–${gap.to} estão faltando nesta fonte.',
+                      style: TextStyle(fontSize: 12.5, color: p.fg),
+                    ),
                   ),
                 ],
               ),
             ),
           ),
         ],
-        const SizedBox(height: 22),
+        SizedBox(height: 22),
         if (next != null) ...[
           FilledButton.icon(
-            icon: const Icon(Symbols.play_arrow_rounded, size: 20),
+            icon: Icon(Symbols.play_arrow_rounded, size: 20),
             label: Text('Ler cap. ${next.ord}'),
             onPressed: () => _go(next.ord),
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: 8),
         ],
         OutlinedButton(
           style: OutlinedButton.styleFrom(
-              minimumSize: const Size(0, 52),
-              shape: const StadiumBorder(),
-              foregroundColor: p.fg,
-              side: BorderSide(color: p.line),
-              textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+            minimumSize: Size(0, 52),
+            shape: StadiumBorder(),
+            foregroundColor: p.fg,
+            side: BorderSide(color: p.line),
+            textStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          ),
           onPressed: () => Navigator.pop(context),
-          child: const Text('Voltar à obra'),
+          child: Text('Voltar à obra'),
         ),
         if (widget.ord > 1)
           TextButton(
-            style: TextButton.styleFrom(minimumSize: const Size(0, 44), foregroundColor: p.mute),
+            style: TextButton.styleFrom(
+              minimumSize: Size(0, 44),
+              foregroundColor: p.mute,
+            ),
             onPressed: () => _go(widget.ord - 1),
-            child: const Text('Capítulo anterior'),
+            child: Text('Capítulo anterior'),
           ),
         if (next != null) ...[
-          const SizedBox(height: 6),
+          SizedBox(height: 6),
           Row(
             children: [
               Icon(Symbols.fast_forward_rounded, size: 21, color: p.mute),
-              const SizedBox(width: 12),
-              Expanded(child: Text('Avançar sozinho no fim', style: TextStyle(fontSize: 14.5, color: p.fg))),
+              SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Avançar sozinho no fim',
+                  style: TextStyle(fontSize: 14.5, color: p.fg),
+                ),
+              ),
               Switch(
                 value: _autoAdvance,
                 onChanged: (v) {
@@ -666,10 +908,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             ],
           ),
           if (_autoAdvance) ...[
-            const SizedBox(height: 18),
+            SizedBox(height: 18),
             Icon(Symbols.keyboard_arrow_up_rounded, size: 20, color: p.mute),
-            Text('Puxe para cima para continuar',
-                textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: p.mute)),
+            Text(
+              'Puxe para cima para continuar',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: p.mute),
+            ),
           ],
         ],
       ],
@@ -677,10 +922,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   Widget _body(ReaderPalette p, ChapterRow chapter) {
-    final text = (_translated ? chapter.translated : null) ?? chapter.content ?? '';
+    final text =
+        (_translated ? chapter.translated : null) ?? chapter.content ?? '';
     final words = text.split(RegExp(r'\s+')).length;
-    final style = readerTextStyle(serif: _serif)
-        .copyWith(fontSize: _font, height: readerLineHeights[_line], color: p.fg);
+    final style = readerTextStyle(
+      serif: _serif,
+    ).copyWith(fontSize: _font, height: readerLineHeights[_line], color: p.fg);
     return Stack(
       children: [
         NotificationListener<ScrollNotification>(
@@ -688,16 +935,30 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           child: SingleChildScrollView(
             controller: _scroll,
             // Rolável mesmo com capítulo curto, para o gesto de avançar existir.
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(28, 26, 28, 120),
+            physics: AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(28, 26, 28, 120),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('CAPÍTULO ${widget.ord}',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.54, color: p.mute)),
-                const SizedBox(height: 8),
-                Text(chapter.title, style: GoogleFonts.instrumentSerif(fontSize: 38, height: 1, color: p.fg)),
-                const SizedBox(height: 22),
+                Text(
+                  'CAPÍTULO ${widget.ord}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.54,
+                    color: p.mute,
+                  ),
+                ),
+                SizedBox(height: 8),
+                Text(
+                  chapter.title,
+                  style: GoogleFonts.instrumentSerif(
+                    fontSize: 38,
+                    height: 1,
+                    color: p.fg,
+                  ),
+                ),
+                SizedBox(height: 22),
                 SelectionArea(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -722,40 +983,51 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           bottom: 0,
           child: IgnorePointer(
             child: Container(
-              padding: EdgeInsets.fromLTRB(28, 24, 28, 14 + MediaQuery.paddingOf(context).bottom),
+              padding: EdgeInsets.fromLTRB(
+                28,
+                24,
+                28,
+                14 + MediaQuery.paddingOf(context).bottom,
+              ),
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.bottomCenter,
                   end: Alignment.topCenter,
                   colors: [p.bg, p.bg, p.bg.withValues(alpha: 0)],
-                  stops: const [0, .62, 1],
+                  stops: [0, .62, 1],
                 ),
               ),
               child: ValueListenableBuilder<double>(
                 valueListenable: _progress,
                 builder: (_, value, _) {
-                  final minutes = (words * (1 - value) / 200).ceil(); // ~200 palavras por minuto
+                  final minutes = (words * (1 - value) / 200)
+                      .ceil(); // ~200 palavras por minuto
                   return Column(
                     children: [
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('${(value * 100).round()}%', style: TextStyle(fontSize: 12, color: p.mute)),
                           Text(
-                              minutes <= 0
-                                  ? 'Fim do capítulo'
-                                  : '$minutes min ${minutes == 1 ? 'restante' : 'restantes'} no capítulo',
-                              style: TextStyle(fontSize: 12, color: p.mute)),
+                            '${(value * 100).round()}%',
+                            style: TextStyle(fontSize: 12, color: p.mute),
+                          ),
+                          Text(
+                            minutes <= 0
+                                ? 'Fim do capítulo'
+                                : '$minutes min ${minutes == 1 ? 'restante' : 'restantes'} no capítulo',
+                            style: TextStyle(fontSize: 12, color: p.mute),
+                          ),
                         ],
                       ),
-                      const SizedBox(height: 8),
+                      SizedBox(height: 8),
                       ClipRRect(
                         borderRadius: BorderRadius.circular(1),
                         child: LinearProgressIndicator(
-                            value: value,
-                            minHeight: 2,
-                            backgroundColor: p.line,
-                            color: const Color(0xFFF0764F)),
+                          value: value,
+                          minHeight: 2,
+                          backgroundColor: p.line,
+                          color: accent,
+                        ),
                       ),
                     ],
                   );
@@ -775,7 +1047,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     return AnimatedTheme(
       // Avisos e botões do leitor acompanham o tema de leitura.
       data: Theme.of(context).copyWith(
-          colorScheme: Theme.of(context).colorScheme.copyWith(primary: const Color(0xFFF0764F))),
+        colorScheme: Theme.of(context).colorScheme.copyWith(primary: accent),
+      ),
       child: Scaffold(
         backgroundColor: p.bg,
         body: SafeArea(
@@ -789,11 +1062,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 child: _failed
                     ? _errorCard(p)
                     : chapter == null
-                        ? Padding(
-                            padding: const EdgeInsets.fromLTRB(28, 40, 28, 0),
-                            child: Skeleton(color: p.chip),
-                          )
-                        : _body(p, chapter),
+                    ? Padding(
+                        padding: EdgeInsets.fromLTRB(28, 40, 28, 0),
+                        child: Skeleton(color: p.chip),
+                      )
+                    : _body(p, chapter),
               ),
             ],
           ),

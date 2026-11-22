@@ -13,12 +13,16 @@ import 'db.dart';
 
 /// Chaves em `settings`. A chave da API fica fora do banco (e do backup).
 const translatorKey = 'translator'; // 'off' | 'device' | 'ai'
-const aiUrlKey = 'ai_url', aiModelKey = 'ai_model', autoTranslateKey = 'translate_auto';
+const aiUrlKey = 'ai_url',
+    aiModelKey = 'ai_model',
+    autoTranslateKey = 'translate_auto';
 const _aiSecretKey = 'ai_key';
 const _secrets = FlutterSecureStorage();
 
-Future<String> readAiKey() async => await _secrets.read(key: _aiSecretKey) ?? '';
-Future<void> writeAiKey(String key) => _secrets.write(key: _aiSecretKey, value: key);
+Future<String> readAiKey() async =>
+    await _secrets.read(key: _aiSecretKey) ?? '';
+Future<void> writeAiKey(String key) =>
+    _secrets.write(key: _aiSecretKey, value: key);
 
 class TranslateException implements Exception {
   final String message;
@@ -37,7 +41,8 @@ class AiConfig {
 List<String> chunkParagraphs(String text, int maxChars) {
   final chunks = <String>[];
   var current = '';
-  for (final p in text.split('\n\n').map((p) => p.trim()).where((p) => p.isNotEmpty)) {
+  for (final p
+      in text.split('\n\n').map((p) => p.trim()).where((p) => p.isNotEmpty)) {
     if (current.isNotEmpty && current.length + 2 + p.length > maxChars) {
       chunks.add(current);
       current = '';
@@ -48,18 +53,26 @@ List<String> chunkParagraphs(String text, int maxChars) {
   return chunks;
 }
 
-const _systemPrompt = 'You are a literary translator. Translate the web novel excerpt the user sends '
+const _systemPrompt =
+    'You are a literary translator. Translate the web novel excerpt the user sends '
     'from English into Brazilian Portuguese. Keep the paragraph breaks exactly as they are. Keep '
     'character names, place names and cultivation or game terms consistent and do not translate '
     'proper names. Preserve the tone of narration and dialogue. Reply with the translation only, '
     'with no notes, headings or commentary.';
 
 /// [maxChars] pequeno o bastante para a janela de contexto padrão de modelos locais.
-Future<String> aiTranslate(AiConfig cfg, String text, {http.Client? client, int maxChars = 6000}) async {
+Future<String> aiTranslate(
+  AiConfig cfg,
+  String text, {
+  http.Client? client,
+  int maxChars = 6000,
+}) async {
   if (cfg.url.trim().isEmpty || cfg.model.trim().isEmpty) {
     throw const TranslateException('endereço ou modelo da IA não configurado');
   }
-  final url = Uri.parse('${cfg.url.trim().replaceAll(RegExp(r'/+$'), '')}/chat/completions');
+  final url = Uri.parse(
+    '${cfg.url.trim().replaceAll(RegExp(r'/+$'), '')}/chat/completions',
+  );
   final c = client ?? http.Client();
   try {
     final out = <String>[];
@@ -67,34 +80,44 @@ Future<String> aiTranslate(AiConfig cfg, String text, {http.Client? client, int 
       final http.Response r;
       try {
         r = await c
-            .post(url,
-                headers: {
-                  'Content-Type': 'application/json',
-                  if (cfg.key.isNotEmpty) 'Authorization': 'Bearer ${cfg.key}',
-                },
-                body: jsonEncode({
-                  'model': cfg.model.trim(),
-                  'stream': false,
-                  'messages': [
-                    {'role': 'system', 'content': _systemPrompt},
-                    {'role': 'user', 'content': chunk},
-                  ],
-                }))
+            .post(
+              url,
+              headers: {
+                'Content-Type': 'application/json',
+                if (cfg.key.isNotEmpty) 'Authorization': 'Bearer ${cfg.key}',
+              },
+              body: jsonEncode({
+                'model': cfg.model.trim(),
+                'stream': false,
+                'messages': [
+                  {'role': 'system', 'content': _systemPrompt},
+                  {'role': 'user', 'content': chunk},
+                ],
+              }),
+            )
             // Modelo local pode levar minutos por pedaço.
             .timeout(const Duration(minutes: 10));
       } on Exception catch (e) {
         throw TranslateException('servidor de IA não respondeu: $e');
       }
-      if (r.statusCode != 200) throw TranslateException('servidor de IA respondeu HTTP ${r.statusCode}');
+      if (r.statusCode != 200) {
+        throw TranslateException(
+          'servidor de IA respondeu HTTP ${r.statusCode}',
+        );
+      }
       String? translated;
       try {
         final data = jsonDecode(utf8.decode(r.bodyBytes)) as Map;
-        translated = ((data['choices'] as List).first as Map)['message']['content'] as String?;
+        translated =
+            ((data['choices'] as List).first as Map)['message']['content']
+                as String?;
       } on Object {
         translated = null;
       }
       if (translated == null || translated.trim().isEmpty) {
-        throw const TranslateException('resposta da IA fora do formato esperado');
+        throw const TranslateException(
+          'resposta da IA fora do formato esperado',
+        );
       }
       out.add(translated.trim());
     }
@@ -118,7 +141,9 @@ Future<void> ensureDeviceModel() async {
 Future<String> deviceTranslate(String text) async {
   await ensureDeviceModel();
   final translator = OnDeviceTranslator(
-      sourceLanguage: TranslateLanguage.english, targetLanguage: TranslateLanguage.portuguese);
+    sourceLanguage: TranslateLanguage.english,
+    targetLanguage: TranslateLanguage.portuguese,
+  );
   try {
     final out = <String>[];
     // Um parágrafo por vez: é como o ML Kit rende melhor e preserva as quebras.

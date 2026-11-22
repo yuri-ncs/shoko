@@ -6,10 +6,20 @@ import 'db.dart';
 
 /// Fabricantes cujo Android costuma encerrar tarefas em segundo plano.
 const aggressiveOems = {
-  'samsung', 'xiaomi', 'redmi', 'poco', 'huawei', 'honor', 'oppo', 'realme', 'vivo', 'oneplus',
+  'samsung',
+  'xiaomi',
+  'redmi',
+  'poco',
+  'huawei',
+  'honor',
+  'oppo',
+  'realme',
+  'vivo',
+  'oneplus',
 };
 
-bool isAggressiveOem(String manufacturer) => aggressiveOems.contains(manufacturer.trim().toLowerCase());
+bool isAggressiveOem(String manufacturer) =>
+    aggressiveOems.contains(manufacturer.trim().toLowerCase());
 
 /// Aviso para a biblioteca quando a checagem não tem sucesso há mais de 2 dias.
 String? staleLabel(DateTime? checkedAt, DateTime now) {
@@ -32,25 +42,33 @@ Future<void> maybeShowBatteryPrompt(BuildContext context, Db db) async {
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) => AlertDialog(
-        title: const Text('Aviso de capítulos pode não chegar'),
+        title: Text('Aviso de capítulos pode não chegar'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Aparelhos ${maker[0].toUpperCase()}${maker.substring(1)} costumam encerrar tarefas em '
-                'segundo plano. Para o Shoko avisar de capítulos novos todo dia, libere-o da '
-                'otimização de bateria.'),
+            Text(
+              'Aparelhos ${maker[0].toUpperCase()}${maker.substring(1)} costumam encerrar tarefas em '
+              'segundo plano. Para o Shoko avisar de capítulos novos todo dia, libere-o da '
+              'otimização de bateria.',
+            ),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
-              title: const Text('Não mostrar de novo'),
+              title: Text('Não mostrar de novo'),
               value: dontShow,
               onChanged: (v) => setState(() => dontShow = v ?? false),
             ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Agora não')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Liberar')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text('Agora não'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text('Liberar'),
+          ),
         ],
       ),
     ),

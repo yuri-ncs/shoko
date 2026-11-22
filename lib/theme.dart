@@ -1,68 +1,271 @@
-/// Tema do Shoko, a partir do guia de design ("Shoko Guia", seções 5 e 6).
+/// Tema do Shoko, a partir do guia de design ("Shoko Guia", seções 5 e 6)
+/// e da tela 11 (tema do app e cor de destaque).
 library;
 
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Tokens que o ColorScheme do Material não nomeia.
 const shokoSuccess = Color(0xFF82D2A8);
 
-final shokoDark = ThemeData(
-  useMaterial3: true,
-  colorScheme: const ColorScheme.dark(
-    primary: Color(0xFFF0764F), onPrimary: Color(0xFF1A0F0A),
-    surface: Color(0xFF141210), onSurface: Color(0xFFF2EDE4),
-    surfaceContainer: Color(0xFF1F1C19), surfaceContainerHigh: Color(0xFF2A2622),
-    secondaryContainer: Color(0xFF3A332D), onSurfaceVariant: Color(0xFFA8A196),
-    error: Color(0xFFFF8A7A),
-  ),
-  scaffoldBackgroundColor: const Color(0xFF141210),
-  textTheme: GoogleFonts.schibstedGroteskTextTheme(ThemeData.dark().textTheme),
-  // Títulos de tela em Instrument Serif (guia: "título seção · 25–32").
-  appBarTheme: AppBarTheme(
-    backgroundColor: const Color(0xFF141210),
-    surfaceTintColor: Colors.transparent,
-    titleTextStyle: GoogleFonts.instrumentSerif(fontSize: 25, color: const Color(0xFFF2EDE4)),
-  ),
-  bottomSheetTheme: const BottomSheetThemeData(
-    backgroundColor: Color(0xFF1F1C19),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-  ),
-  dialogTheme: const DialogThemeData(
-    backgroundColor: Color(0xFF1F1C19),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(22))),
-  ),
-  // Chave do design: trilho coral quando ligada, só contorno quando desligada.
-  switchTheme: SwitchThemeData(
-    trackColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? const Color(0xFFF0764F) : Colors.transparent),
-    thumbColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? const Color(0xFF1A0F0A) : const Color(0xFFA8A196)),
-    trackOutlineColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? const Color(0xFFF0764F) : const Color(0x4DF2EDE4)),
-  ),
-  // Guia: snackbar flutuante.
-  snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
-  // Guia: botão principal com 52 de altura, em pílula.
-  filledButtonTheme: FilledButtonThemeData(
-    style: FilledButton.styleFrom(minimumSize: const Size(0, 52), shape: const StadiumBorder()),
-  ),
-  inputDecorationTheme: const InputDecorationTheme(
-    filled: true,
-    fillColor: Color(0xFF2A2622),
-    border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(14)), borderSide: BorderSide.none),
-  ),
+/// Texto e ícones sobre a cor de destaque, em qualquer tema.
+const shokoOnAccent = Color(0xFF1A0F0A);
+
+/// Cores de um tema do app.
+class ShokoPalette {
+  final Color bg,
+      surface,
+      surfaceHigh,
+      selected,
+      fg,
+      muted,
+      soft,
+      dim,
+      faint,
+      pill;
+  final bool light;
+  const ShokoPalette({
+    required this.bg,
+    required this.surface,
+    required this.surfaceHigh,
+    required this.selected,
+    required this.fg,
+    required this.muted,
+    required this.soft,
+    required this.dim,
+    required this.faint,
+    required this.pill,
+    this.light = false,
+  });
+
+  /// Linha ou preenchimento sutil: a cor do texto com pouca opacidade.
+  Color ink(double alpha) => fg.withValues(alpha: alpha);
+}
+
+const _dark = ShokoPalette(
+  bg: Color(0xFF141210),
+  surface: Color(0xFF1F1C19),
+  surfaceHigh: Color(0xFF2A2622),
+  selected: Color(0xFF3A332D),
+  fg: Color(0xFFF2EDE4),
+  muted: Color(0xFFA8A196),
+  soft: Color(0xFFCFC8BC),
+  dim: Color(0xFF8F887C),
+  faint: Color(0xFF6B655C),
+  pill: Color(0xC72C2722),
 );
+// surfaceHigh e selected do AMOLED e do claro não estão no design: derivados das superfícies vizinhas.
+const _amoled = ShokoPalette(
+  bg: Color(0xFF000000),
+  surface: Color(0xFF151413),
+  surfaceHigh: Color(0xFF211F1D),
+  selected: Color(0xFF2E2A26),
+  fg: Color(0xFFF2EDE4),
+  muted: Color(0xFF9A9387),
+  soft: Color(0xFFCFC8BC),
+  dim: Color(0xFF8F887C),
+  faint: Color(0xFF6B655C),
+  pill: Color(0xF21E1C1A),
+);
+const _light = ShokoPalette(
+  bg: Color(0xFFF4F1EB),
+  surface: Color(0xFFFFFFFF),
+  surfaceHigh: Color(0xFFEBE7DF),
+  selected: Color(0xFFE1DCD2),
+  fg: Color(0xFF1F1B17),
+  muted: Color(0xFF6E675D),
+  soft: Color(0xFF4A443D),
+  dim: Color(0xFF6E675D),
+  faint: Color(0xFFA39C91),
+  pill: Color(0xF2FFFFFF),
+  light: true,
+);
+
+/// Temas do app (tela 11): id guardado, nome, descrição curta, ícone e a nota exibida.
+const appThemes = [
+  (
+    'system',
+    'Sistema',
+    'Automático',
+    Symbols.brightness_auto_rounded,
+    'Segue o aparelho',
+  ),
+  (
+    'light',
+    'Claro',
+    'Papel',
+    Symbols.light_mode_rounded,
+    'Melhor de dia e sob luz forte',
+  ),
+  ('dark', 'Escuro', 'Padrão', Symbols.dark_mode_rounded, 'O padrão do Shoko'),
+  (
+    'amoled',
+    'AMOLED',
+    'Preto puro',
+    Symbols.contrast_rounded,
+    'Economiza bateria em telas OLED',
+  ),
+];
+
+const _coral = Color(0xFFF0764F);
+
+/// Cores de destaque. Fora o coral, os códigos são a conversão aproximada do
+/// guia (o design as define em OKLCH).
+const accents = [
+  ('Coral', _coral),
+  ('Âmbar', Color(0xFFE8AA4E)),
+  ('Jade', Color(0xFF54C398)),
+  ('Azul', Color(0xFF5EACEB)),
+  ('Lavanda', Color(0xFFB191EA)),
+];
+
+const appThemeKey = 'app_theme', appAccentKey = 'app_accent';
+
+/// Aparência em vigor. Um app, um tema: fica global para as telas lerem
+/// direto, e [appearance] avisa o MaterialApp para reconstruir.
+ShokoPalette palette = _dark;
+Color accent = _coral;
+String appThemeId = 'dark', accentName = 'Coral';
+final appearance = ValueNotifier<int>(0);
+
+ShokoPalette paletteFor(String id, Brightness platform) => switch (id) {
+  'light' => _light,
+  'amoled' => _amoled,
+  'system' => platform == Brightness.light ? _light : _dark,
+  _ => _dark,
+};
+
+void applyAppearance({
+  required String theme,
+  required String accentLabel,
+  required Brightness platform,
+}) {
+  appThemeId = appThemes.any((t) => t.$1 == theme) ? theme : 'dark';
+  palette = paletteFor(appThemeId, platform);
+  final found =
+      accents.where((a) => a.$1 == accentLabel).firstOrNull ?? accents.first;
+  accentName = found.$1;
+  accent = found.$2;
+  SystemChrome.setSystemUIOverlayStyle(
+    (palette.light ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light)
+        .copyWith(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: palette.bg,
+        ),
+  );
+  appearance.value++;
+}
+
+Color get shokoSoft => palette.soft; // texto de apoio mais forte que o muted
+Color get shokoDim => palette.dim; // capítulo lido, contadores
+Color get shokoFaint => palette.faint; // só ícone decorativo, nunca texto
+Color get shokoLine => palette.ink(.08); // divisórias
+
+/// O destaque usado como TEXTO ou ícone. No tema claro a cor cheia não tem
+/// contraste (2,5:1): o coral vira #B0451F, como no guia; as outras escurecem
+/// na mesma proporção (não especificado no design).
+Color get accentText => !palette.light
+    ? accent
+    : accent == _coral
+    ? const Color(0xFFB0451F)
+    : Color.lerp(accent, Colors.black, .38)!;
+
+ThemeData buildShokoTheme() {
+  final p = palette;
+  final base = p.light ? ThemeData.light() : ThemeData.dark();
+  final error = p.light ? const Color(0xFFB3261E) : const Color(0xFFFF8A7A);
+  final scheme = p.light
+      ? ColorScheme.light(
+          primary: accent,
+          onPrimary: shokoOnAccent,
+          surface: p.bg,
+          onSurface: p.fg,
+          surfaceContainer: p.surface,
+          surfaceContainerHigh: p.surfaceHigh,
+          secondaryContainer: p.selected,
+          onSurfaceVariant: p.muted,
+          error: error,
+        )
+      : ColorScheme.dark(
+          primary: accent,
+          onPrimary: shokoOnAccent,
+          surface: p.bg,
+          onSurface: p.fg,
+          surfaceContainer: p.surface,
+          surfaceContainerHigh: p.surfaceHigh,
+          secondaryContainer: p.selected,
+          onSurfaceVariant: p.muted,
+          error: error,
+        );
+  return ThemeData(
+    useMaterial3: true,
+    colorScheme: scheme,
+    scaffoldBackgroundColor: p.bg,
+    textTheme: GoogleFonts.schibstedGroteskTextTheme(
+      base.textTheme,
+    ).apply(bodyColor: p.fg, displayColor: p.fg),
+    iconTheme: IconThemeData(color: p.fg),
+    // Títulos de tela em Instrument Serif (guia: "título seção · 25–32").
+    appBarTheme: AppBarTheme(
+      backgroundColor: p.bg,
+      foregroundColor: p.fg,
+      surfaceTintColor: Colors.transparent,
+      titleTextStyle: GoogleFonts.instrumentSerif(fontSize: 25, color: p.fg),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: p.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: p.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(22)),
+      ),
+    ),
+    // Chave do design: trilho na cor de destaque quando ligada, só contorno quando desligada.
+    switchTheme: SwitchThemeData(
+      trackColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? accent : Colors.transparent,
+      ),
+      thumbColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? shokoOnAccent : p.muted,
+      ),
+      trackOutlineColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? accent : p.ink(.3),
+      ),
+    ),
+    // Guia: snackbar flutuante.
+    snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: accent),
+    // Guia: botão principal com 52 de altura, em pílula.
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: accent,
+        foregroundColor: shokoOnAccent,
+        minimumSize: const Size(0, 52),
+        shape: const StadiumBorder(),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(foregroundColor: accentText),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: p.surfaceHigh,
+      border: const OutlineInputBorder(
+        borderRadius: BorderRadius.all(Radius.circular(14)),
+        borderSide: BorderSide.none,
+      ),
+    ),
+  );
+}
 
 /// Fonte de leitura do guia: Literata; sem serifa, a fonte da interface.
 TextStyle readerTextStyle({required bool serif}) =>
     serif ? GoogleFonts.literata() : GoogleFonts.schibstedGrotesk();
-
-/// Cores usadas direto do design, fora do ColorScheme.
-const shokoSoft = Color(0xFFCFC8BC); // texto de apoio mais claro que o muted
-const shokoDim = Color(0xFF8F887C); // capítulo lido, contadores
-const shokoFaint = Color(0xFF6B655C); // só ícone decorativo, nunca texto
-const shokoLine = Color(0x14F2EDE4); // divisórias (onSurface a 8%)
 
 /// Título grande das abas (display · Instrument Serif 38).
 class ScreenTitle extends StatelessWidget {
@@ -72,43 +275,72 @@ class ScreenTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(22, 6, 8, 0),
-        child: Row(
-          children: [
-            Expanded(child: Text(text, style: GoogleFonts.instrumentSerif(fontSize: 38, height: 1))),
-            ...actions,
-          ],
+    padding: const EdgeInsets.fromLTRB(22, 6, 8, 0),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            text,
+            style: GoogleFonts.instrumentSerif(fontSize: 38, height: 1),
+          ),
         ),
-      );
+        ...actions,
+      ],
+    ),
+  );
 }
 
 /// Título de seção (Instrument Serif 25).
-TextStyle sectionTitle() => GoogleFonts.instrumentSerif(fontSize: 25, height: 1);
+TextStyle sectionTitle() =>
+    GoogleFonts.instrumentSerif(fontSize: 25, height: 1);
 
 /// Paleta de um tema do leitor de novel (tela 08).
 class ReaderPalette {
   final String label;
   final Color bg, fg, mute, line, sheet, chip, acc;
-  const ReaderPalette(this.label,
-      {required this.bg,
-      required this.fg,
-      required this.mute,
-      required this.line,
-      required this.sheet,
-      required this.chip,
-      required this.acc});
+  const ReaderPalette(
+    this.label, {
+    required this.bg,
+    required this.fg,
+    required this.mute,
+    required this.line,
+    required this.sheet,
+    required this.chip,
+    required this.acc,
+  });
 }
 
 const readerPalettes = [
-  ReaderPalette('Claro',
-      bg: Color(0xFFF6F3ED), fg: Color(0xFF1F1B17), mute: Color(0xFF6E675D), line: Color(0x241F1B17),
-      sheet: Color(0xFFFFFFFF), chip: Color(0x121F1B17), acc: Color(0xFFB0451F)),
-  ReaderPalette('Sépia',
-      bg: Color(0xFFEFE3CB), fg: Color(0xFF3A2E21), mute: Color(0xFF76664F), line: Color(0x2E3A2E21),
-      sheet: Color(0xFFF7EEDB), chip: Color(0x143A2E21), acc: Color(0xFFA3401B)),
-  ReaderPalette('Escuro',
-      bg: Color(0xFF141210), fg: Color(0xFFE6DFD3), mute: Color(0xFF9A9387), line: Color(0x1FF2EDE4),
-      sheet: Color(0xFF1F1C19), chip: Color(0x12F2EDE4), acc: Color(0xFFF0764F)),
+  ReaderPalette(
+    'Claro',
+    bg: Color(0xFFF6F3ED),
+    fg: Color(0xFF1F1B17),
+    mute: Color(0xFF6E675D),
+    line: Color(0x241F1B17),
+    sheet: Color(0xFFFFFFFF),
+    chip: Color(0x121F1B17),
+    acc: Color(0xFFB0451F),
+  ),
+  ReaderPalette(
+    'Sépia',
+    bg: Color(0xFFEFE3CB),
+    fg: Color(0xFF3A2E21),
+    mute: Color(0xFF76664F),
+    line: Color(0x2E3A2E21),
+    sheet: Color(0xFFF7EEDB),
+    chip: Color(0x143A2E21),
+    acc: Color(0xFFA3401B),
+  ),
+  ReaderPalette(
+    'Escuro',
+    bg: Color(0xFF141210),
+    fg: Color(0xFFE6DFD3),
+    mute: Color(0xFF9A9387),
+    line: Color(0x1FF2EDE4),
+    sheet: Color(0xFF1F1C19),
+    chip: Color(0x12F2EDE4),
+    acc: Color(0xFFF0764F),
+  ),
 ];
 
 /// Espaçamentos de linha do leitor: apertado, médio, folgado.
@@ -117,7 +349,9 @@ const readerLineHeights = [1.5, 1.7, 1.95];
 /// Ajustes guardados em `settings` e lidos por mais de uma tela.
 const keepScreenOnKey = 'keep_screen_on'; // '0' desliga; ligado por padrão
 const autoDeleteReadKey = 'auto_delete_read'; // '1' liga
-const readerThemeKey = 'reader_theme', readerSerifKey = 'reader_serif', readerFontKey = 'font_size';
+const readerThemeKey = 'reader_theme',
+    readerSerifKey = 'reader_serif',
+    readerFontKey = 'font_size';
 
 /// Rótulo pequeno em maiúsculas (kicker · 11/700 +.12em).
 class Kicker extends StatelessWidget {
@@ -125,12 +359,15 @@ class Kicker extends StatelessWidget {
   const Kicker(this.text, {super.key});
 
   @override
-  Widget build(BuildContext context) => Text(text,
-      style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 1.32,
-          color: Theme.of(context).colorScheme.onSurfaceVariant));
+  Widget build(BuildContext context) => Text(
+    text,
+    style: TextStyle(
+      fontSize: 11,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 1.32,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+  );
 }
 
 /// Cartão que agrupa linhas de ajuste (raio 20, sobre `surfaceContainer`).
@@ -140,12 +377,14 @@ class GroupCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.symmetric(horizontal: 16),
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surfaceContainer, borderRadius: BorderRadius.circular(20)),
-        child: Column(children: children),
-      );
+    margin: const EdgeInsets.symmetric(horizontal: 16),
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surfaceContainer,
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Column(children: children),
+  );
 }
 
 /// Linha de ajuste: ícone, rótulo e, à direita, um valor com seta ou uma chave.
@@ -156,8 +395,16 @@ class SettingRow extends StatelessWidget {
   final VoidCallback? onTap;
   final bool? toggle;
   final ValueChanged<bool>? onToggle;
-  const SettingRow(this.icon, this.label,
-      {super.key, this.subtitle, this.value, this.onTap, this.toggle, this.onToggle});
+  const SettingRow(
+    this.icon,
+    this.label, {
+    super.key,
+    this.subtitle,
+    this.value,
+    this.onTap,
+    this.toggle,
+    this.onToggle,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -167,7 +414,9 @@ class SettingRow extends StatelessWidget {
       child: Container(
         constraints: const BoxConstraints(minHeight: 56),
         padding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0x0DF2EDE4)))),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: palette.ink(.05))),
+        ),
         child: Row(
           children: [
             Icon(icon, color: shokoSoft),
@@ -177,7 +426,11 @@ class SettingRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(label, style: const TextStyle(fontSize: 15)),
-                  if (subtitle != null) Text(subtitle!, style: TextStyle(fontSize: 12.5, color: muted)),
+                  if (subtitle != null)
+                    Text(
+                      subtitle!,
+                      style: TextStyle(fontSize: 12.5, color: muted),
+                    ),
                 ],
               ),
             ),
@@ -186,12 +439,14 @@ class SettingRow extends StatelessWidget {
             else ...[
               if (value != null)
                 Flexible(
-                  child: Text(value!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 13.5, color: muted)),
+                  child: Text(
+                    value!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13.5, color: muted),
+                  ),
                 ),
-              const Icon(Icons.chevron_right_rounded, size: 20, color: shokoFaint),
+              Icon(Icons.chevron_right_rounded, size: 20, color: shokoFaint),
             ],
           ],
         ),
@@ -200,7 +455,8 @@ class SettingRow extends StatelessWidget {
   }
 }
 
-const autoAdvanceKey = 'auto_advance'; // '0' desliga o avanço ao arrastar no fim
+const autoAdvanceKey =
+    'auto_advance'; // '0' desliga o avanço ao arrastar no fim
 
 /// Borda tracejada arredondada (lacunas, estados vazios): cor nunca sozinha.
 class DashedBorder extends CustomPainter {
@@ -214,7 +470,10 @@ class DashedBorder extends CustomPainter {
       ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5;
-    final path = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)));
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
+      );
     for (final metric in path.computeMetrics()) {
       for (var d = 0.0; d < metric.length; d += 10) {
         canvas.drawPath(metric.extractPath(d, d + 6), paint);
@@ -223,7 +482,8 @@ class DashedBorder extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(DashedBorder old) => old.color != color || old.radius != radius;
+  bool shouldRepaint(DashedBorder old) =>
+      old.color != color || old.radius != radius;
 }
 
 /// Barras de esqueleto no lugar do texto enquanto carrega (guia: nunca
@@ -237,8 +497,12 @@ class Skeleton extends StatefulWidget {
   State<Skeleton> createState() => _SkeletonState();
 }
 
-class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin {
-  late final _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
+class _SkeletonState extends State<Skeleton>
+    with SingleTickerProviderStateMixin {
+  late final _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  );
 
   @override
   void didChangeDependencies() {
@@ -258,24 +522,37 @@ class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin
 
   @override
   Widget build(BuildContext context) => Semantics(
-        label: 'Carregando',
-        child: FadeTransition(
-          opacity: Tween(begin: .45, end: 1.0).animate(_pulse),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (var i = 0; i < widget.lines; i++)
-                FractionallySizedBox(
-                  // Larguras variadas, como linhas de um parágrafo.
-                  widthFactor: const [1.0, .94, .98, .72, 1.0, .9, .96, .6, .85][i % 9],
-                  child: Container(
-                    height: 14,
-                    margin: const EdgeInsets.only(bottom: 14),
-                    decoration: BoxDecoration(color: widget.color, borderRadius: BorderRadius.circular(7)),
-                  ),
+    label: 'Carregando',
+    child: FadeTransition(
+      opacity: Tween(begin: .45, end: 1.0).animate(_pulse),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < widget.lines; i++)
+            FractionallySizedBox(
+              // Larguras variadas, como linhas de um parágrafo.
+              widthFactor: const [
+                1.0,
+                .94,
+                .98,
+                .72,
+                1.0,
+                .9,
+                .96,
+                .6,
+                .85,
+              ][i % 9],
+              child: Container(
+                height: 14,
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(
+                  color: widget.color,
+                  borderRadius: BorderRadius.circular(7),
                 ),
-            ],
-          ),
-        ),
-      );
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 }
