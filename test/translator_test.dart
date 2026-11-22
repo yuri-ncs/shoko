@@ -83,9 +83,9 @@ void main() {
           aiTranslate(cfg, 'a',
               retryWaits: const [],
               client: MockClient(
-                  (_) async => http.Response('[{"error":{"message":"modelo não existe"}}]', 404))),
+                  (_) async => http.Response('[{"error":{"message":"model not found"}}]', 404))),
           throwsA(isA<TranslateException>()
-              .having((e) => e.message, 'message', contains('modelo não existe'))));
+              .having((e) => e.message, 'message', contains("model not found"))));
     });
 
     test('endereço ou modelo em branco é recusado antes de chamar a rede', () async {
