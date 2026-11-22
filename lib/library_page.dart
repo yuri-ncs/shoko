@@ -16,6 +16,7 @@ import 'gaps.dart' show detectGapsKey;
 import 'main.dart' show db;
 import 'novel_page.dart';
 import 'session.dart';
+import 'translator.dart';
 import 'verify_page.dart';
 
 /// Capas de resultados de busca, só em memória. As da biblioteca ficam no banco.
@@ -143,6 +144,89 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
+  Future<void> _translationSettings() async {
+    var mode = await db.getSetting(translatorKey) ?? 'off';
+    var auto = await db.getSetting(autoTranslateKey) == '1';
+    final url = TextEditingController(text: await db.getSetting(aiUrlKey) ?? 'http://192.168.1.10:11434/v1');
+    final model = TextEditingController(text: await db.getSetting(aiModelKey) ?? '');
+    final key = TextEditingController(text: await readAiKey());
+    if (!mounted) return;
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Tradução (inglês → português)'),
+        content: StatefulBuilder(
+          builder: (ctx, setState) => SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'off', label: Text('Não')),
+                    ButtonSegment(value: 'device', label: Text('Aparelho')),
+                    ButtonSegment(value: 'ai', label: Text('IA')),
+                  ],
+                  selected: {mode},
+                  onSelectionChanged: (s) => setState(() => mode = s.first),
+                ),
+                const SizedBox(height: 8),
+                if (mode == 'device')
+                  const Text('Tradutor offline do Google. Baixa o modelo de português (cerca de 30 MB) uma vez.'),
+                if (mode == 'ai') ...[
+                  TextField(
+                    controller: url,
+                    keyboardType: TextInputType.url,
+                    decoration: const InputDecoration(
+                        labelText: 'Endereço da API', helperText: 'Ollama: http://IP-do-computador:11434/v1'),
+                  ),
+                  TextField(controller: model, decoration: const InputDecoration(labelText: 'Modelo')),
+                  TextField(
+                    controller: key,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                        labelText: 'Chave da API', helperText: 'Deixe vazio para servidor próprio'),
+                  ),
+                ],
+                if (mode != 'off')
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Traduzir automaticamente'),
+                    subtitle: const Text('Ao abrir e ao baixar capítulos'),
+                    value: auto,
+                    onChanged: (v) => setState(() => auto = v),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Salvar')),
+        ],
+      ),
+    );
+    if (save == true) {
+      await db.setSetting(translatorKey, mode);
+      await db.setSetting(autoTranslateKey, auto ? '1' : '0');
+      await db.setSetting(aiUrlKey, url.text.trim());
+      await db.setSetting(aiModelKey, model.text.trim());
+      await writeAiKey(key.text.trim());
+      if (mode == 'device') {
+        _say('Preparando o tradutor do aparelho…');
+        try {
+          await ensureDeviceModel();
+          _say('Tradutor do aparelho pronto');
+        } on Exception catch (e) {
+          _say('Não deu para preparar o tradutor: ${e is TranslateException ? e.message : e}');
+        }
+      }
+    }
+    url.dispose();
+    model.dispose();
+    key.dispose();
+  }
+
   Future<void> _settings() async {
     final oldUa = await customUserAgent(db);
     var detectGaps = await db.getSetting(detectGapsKey) == '1';
@@ -173,6 +257,13 @@ class _LibraryPageState extends State<LibraryPage> {
                 ),
               ),
               const SizedBox(height: 12),
+              TextButton.icon(
+                  icon: const Icon(Icons.translate),
+                  label: const Text('Tradução dos capítulos'),
+                  onPressed: () {
+                    Navigator.pop(ctx, false);
+                    _translationSettings();
+                  }),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [

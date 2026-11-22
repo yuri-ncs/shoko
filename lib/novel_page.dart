@@ -5,6 +5,7 @@ import 'db.dart';
 import 'gaps.dart';
 import 'main.dart' show db;
 import 'reader_page.dart';
+import 'translator.dart' show autoTranslator;
 
 class NovelPage extends StatefulWidget {
   final int novelId;
@@ -48,7 +49,8 @@ class _NovelPageState extends State<NovelPage> {
     final novel = _novel;
     if (novel == null || _downloading) return;
     setState(() => _downloading = true);
-    final n = await downloadChapters(db, novel.id, afterOrd: novel.pointerOrd);
+    final n = await downloadChapters(db, novel.id,
+        afterOrd: novel.pointerOrd, translate: await autoTranslator(db));
     if (!mounted) return;
     setState(() => _downloading = false);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(

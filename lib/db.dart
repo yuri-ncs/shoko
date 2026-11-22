@@ -36,13 +36,17 @@ class ChapterRow {
   final String title, url;
   final String? content;
 
+  /// Tradução do texto, quando já foi feita.
+  final String? translated;
+
   ChapterRow.fromMap(Map<String, Object?> m)
       : id = m['id'] as int,
         novelId = m['novel_id'] as int,
         ord = m['ord'] as int,
         title = m['title'] as String,
         url = m['url'] as String,
-        content = m['content'] as String?;
+        content = m['content'] as String?,
+        translated = m['translated'] as String?;
 }
 
 class Db {
@@ -54,12 +58,13 @@ class Db {
     final db = await f.openDatabase(
       path ?? p.join(await f.getDatabasesPath(), 'shoko.db'),
       options: OpenDatabaseOptions(
-        version: 2,
+        version: 3,
         // A tela e a tarefa diária abrem o mesmo arquivo; com instância única,
         // o close() de uma fecharia a conexão da outra.
         singleInstance: false,
         onUpgrade: (db, from, _) async {
           if (from < 2) await db.execute('ALTER TABLE novels ADD COLUMN cover BLOB');
+          if (from < 3) await db.execute('ALTER TABLE chapters ADD COLUMN translated TEXT');
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -69,7 +74,7 @@ CREATE TABLE novels(id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, title TEX
           // As duas UNIQUE são os índices que atendem todo WHERE novel_id = ?.
           await db.execute('''
 CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INTEGER NOT NULL,
-  title TEXT NOT NULL, url TEXT NOT NULL, content TEXT,
+  title TEXT NOT NULL, url TEXT NOT NULL, content TEXT, translated TEXT,
   UNIQUE(novel_id, ord), UNIQUE(novel_id, url))''');
           await db.execute('CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
         },
@@ -244,6 +249,9 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
 
   Future<void> saveCover(int novelId, Uint8List bytes) =>
       _db.update('novels', {'cover': bytes}, where: 'id = ?', whereArgs: [novelId]);
+
+  Future<void> saveTranslation(int chapterId, String text) =>
+      _db.update('chapters', {'translated': text}, where: 'id = ?', whereArgs: [chapterId]);
 
   Future<void> saveContent(int chapterId, String text) =>
       _db.update('chapters', {'content': text}, where: 'id = ?', whereArgs: [chapterId]);

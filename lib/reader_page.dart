@@ -5,6 +5,7 @@ import 'db.dart';
 import 'freewebnovel.dart';
 import 'main.dart' show db;
 import 'models.dart';
+import 'translator.dart';
 import 'verify_page.dart';
 
 const _fontKey = 'font_size', _lineKey = 'line_height', _themeKey = 'reader_theme', _serifKey = 'reader_serif';
@@ -31,6 +32,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   ChapterRow? _chapter;
   ScrollController? _scroll;
   bool _failed = false, _hasNext = false, _leaving = false, _serif = false;
+  bool _translated = false, _translating = false; // mostrando a tradução / traduzindo agora
   double _font = 18, _line = 1.6, _pull = 0;
   String _theme = 'Escuro';
 
@@ -84,6 +86,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       final line = double.tryParse(await db.getSetting(_lineKey) ?? '') ?? 1.6;
       final theme = await db.getSetting(_themeKey);
       final serif = await db.getSetting(_serifKey) == '1';
+      final auto = await db.getSetting(autoTranslateKey) == '1' && await db.getSetting(translatorKey) != 'off';
       if (!mounted) return;
       setState(() {
         _chapter = chapter;
@@ -92,15 +95,53 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _line = line;
         _theme = _themes.containsKey(theme) ? theme! : 'Escuro';
         _serif = serif;
+        _translated = auto && chapter?.translated != null;
         _scroll = ScrollController(
             initialScrollOffset: novel?.pointerOrd == widget.ord ? novel!.pointerOffset : 0);
       });
+      // Tradução automática ligada e este capítulo ainda sem tradução: faz agora.
+      if (auto && chapter?.translated == null) _toggleTranslation();
     } on Exception catch (e) {
       if (!mounted) return;
       if (e is FetchException && e.blocked && !retried && await verifySite(context)) {
         return _load(retried: true);
       }
       if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  void _say(String text) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  /// Alterna entre original e tradução; traduz e guarda na primeira vez.
+  Future<void> _toggleTranslation() async {
+    final chapter = _chapter;
+    if (chapter == null || _translating) return;
+    if (_translated || chapter.translated != null) {
+      setState(() => _translated = !_translated);
+      return;
+    }
+    final translate = await currentTranslator(db);
+    if (!mounted) return;
+    if (translate == null) {
+      _say('Escolha um tradutor em Configurações › Tradução');
+      return;
+    }
+    setState(() => _translating = true);
+    try {
+      await db.saveTranslation(chapter.id, await translate(chapter.content ?? ''));
+      final fresh = await db.chapter(widget.novelId, widget.ord);
+      if (mounted) {
+        setState(() {
+          _chapter = fresh;
+          _translated = true;
+        });
+      }
+    } on Exception catch (e) {
+      _say('Não deu para traduzir: ${e is TranslateException ? e.message : e}');
+    } finally {
+      if (mounted) setState(() => _translating = false);
     }
   }
 
@@ -191,6 +232,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       appBar: AppBar(
         title: Text(chapter?.title ?? ''),
         actions: [
+          _translating
+              ? const Padding(
+                  padding: EdgeInsets.all(14),
+                  child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)))
+              : IconButton(
+                  onPressed: _toggleTranslation,
+                  isSelected: _translated,
+                  tooltip: _translated ? 'Ver original' : 'Traduzir para português',
+                  icon: const Icon(Icons.translate),
+                  selectedIcon: const Icon(Icons.g_translate)),
           IconButton(onPressed: _appearance, tooltip: 'Aparência da leitura', icon: const Icon(Icons.text_fields)),
         ],
       ),
@@ -215,7 +266,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         SelectableText(
-                          chapter.content ?? '',
+                          (_translated ? chapter.translated : null) ?? chapter.content ?? '',
                           style: TextStyle(
                             fontSize: _font,
                             height: _line,

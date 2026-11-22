@@ -150,4 +150,27 @@ void main() {
     blocked.add('a');
     expect(await downloadChapters(db, n.id, afterOrd: 0, limit: 3, client: client, gap: Duration.zero), 0);
   });
+
+  test('com tradução automática, o capítulo baixado já fica traduzido', () async {
+    site['a'] = 6;
+    final n = await add('a', 6);
+    var calls = 0;
+    Future<String> fake(String text) async {
+      calls++;
+      return 'PT: $text';
+    }
+
+    await downloadChapters(db, n.id, afterOrd: 4, client: client, gap: Duration.zero, translate: fake);
+    expect((await db.chapter(n.id, 5))!.translated, 'PT: texto de chapter-5');
+    expect(calls, 2);
+  });
+
+  test('falha na tradução não impede guardar o original', () async {
+    site['a'] = 6;
+    final n = await add('a', 6);
+    Future<String> broken(String text) async => throw Exception('servidor desligado');
+    expect(await downloadChapters(db, n.id, afterOrd: 5, client: client, gap: Duration.zero, translate: broken), 1);
+    final c = (await db.chapter(n.id, 6))!;
+    expect((c.content, c.translated), ('texto de chapter-6', null));
+  });
 }

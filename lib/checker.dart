@@ -11,6 +11,7 @@ import 'freewebnovel.dart';
 import 'browser_client.dart';
 import 'models.dart';
 import 'session.dart';
+import 'translator.dart';
 
 const _dailyTask = 'daily-check';
 
@@ -36,6 +37,8 @@ Future<int> checkNovel(Db db, NovelRow novel, {http.Client? client, DateTime? no
 
 /// Baixa o texto dos próximos capítulos sem texto depois de [afterOrd].
 /// Para na primeira falha (o leitor baixa ao abrir) e devolve quantos baixou.
+/// Com [translate], cada capítulo baixado já é traduzido; se a tradução
+/// falhar, o original fica guardado e o leitor traduz ao abrir.
 Future<int> downloadChapters(
   Db db,
   int novelId, {
@@ -43,12 +46,21 @@ Future<int> downloadChapters(
   int limit = 20,
   http.Client? client,
   Duration gap = const Duration(seconds: 1),
+  Future<String> Function(String text)? translate,
 }) async {
   var done = 0;
   for (final c in await db.chaptersToDownload(novelId, afterOrd, limit)) {
     if (done > 0) await Future<void>.delayed(gap); // não martelar o site
     try {
-      await db.saveContent(c.id, (await fetchChapter(c.url, client: client)).text);
+      final text = (await fetchChapter(c.url, client: client)).text;
+      await db.saveContent(c.id, text);
+      if (translate != null) {
+        try {
+          await db.saveTranslation(c.id, await translate(text));
+        } on Exception {
+          translate = null; // tradutor fora do ar: não insistir nos próximos
+        }
+      }
     } on Exception {
       break;
     }
@@ -85,7 +97,8 @@ Future<CheckResult> checkAll(
         added[novel] = n;
         await onNew?.call(novel, n);
         // Depois do aviso: deixa os próximos capítulos prontos para ler sem rede.
-        await downloadChapters(db, novel.id, afterOrd: novel.pointerOrd, client: client, gap: gap);
+        await downloadChapters(db, novel.id,
+            afterOrd: novel.pointerOrd, client: client, gap: gap, translate: await autoTranslator(db));
       }
     } on FetchException catch (e) {
       failed++;

@@ -1,0 +1,79 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shoko/translator.dart';
+
+void main() {
+  group('chunkParagraphs', () {
+    test('junta parágrafos até o limite, sem cortar nenhum', () {
+      expect(chunkParagraphs('aaaa\n\nbbbb\n\ncccc', 10), ['aaaa\n\nbbbb', 'cccc']);
+      expect(chunkParagraphs('aaaa\n\nbbbb', 100), ['aaaa\n\nbbbb']);
+    });
+
+    test('parágrafo maior que o limite vai sozinho, inteiro', () {
+      expect(chunkParagraphs('aa\n\n${'x' * 30}\n\nbb', 10), ['aa', 'x' * 30, 'bb']);
+    });
+
+    test('texto vazio não gera pedaços', () => expect(chunkParagraphs('  ', 10), isEmpty));
+  });
+
+  group('aiTranslate', () {
+    const cfg = AiConfig(url: 'http://mac.local:11434/v1/', model: 'gemma', key: 'segredo');
+
+    http.Response reply(String text) => http.Response.bytes(
+        utf8.encode(jsonEncode({
+          'choices': [
+            {
+              'message': {'role': 'assistant', 'content': text}
+            }
+          ]
+        })),
+        200);
+
+    test('manda cada pedaço ao endpoint de chat e junta as respostas', () async {
+      final seen = <http.Request>[];
+      final client = MockClient((r) async {
+        seen.add(r);
+        return reply(' T${seen.length} ');
+      });
+      final out = await aiTranslate(cfg, 'um\n\ndois', client: client, maxChars: 3);
+      expect(out, 'T1\n\nT2');
+      expect(seen.first.url.toString(), 'http://mac.local:11434/v1/chat/completions');
+      expect(seen.first.headers['Authorization'], 'Bearer segredo');
+      final body = jsonDecode(seen.first.body) as Map<String, dynamic>;
+      expect(body['model'], 'gemma');
+      expect(body['stream'], false);
+      expect((body['messages'] as List).last, {'role': 'user', 'content': 'um'});
+      expect((body['messages'] as List).first['role'], 'system');
+    });
+
+    test('sem chave não manda Authorization', () async {
+      late http.Request seen;
+      await aiTranslate(const AiConfig(url: 'http://x/v1', model: 'm', key: ''), 'a',
+          client: MockClient((r) async {
+        seen = r;
+        return reply('b');
+      }));
+      expect(seen.headers.containsKey('Authorization'), isFalse);
+    });
+
+    test('erro HTTP, resposta fora do formato e tradução vazia viram TranslateException', () async {
+      for (final r in [
+        http.Response('nope', 500),
+        http.Response('<html>', 200),
+        http.Response('{"choices":[]}', 200),
+        reply('   '),
+      ]) {
+        await expectLater(aiTranslate(cfg, 'a', client: MockClient((_) async => r)),
+            throwsA(isA<TranslateException>()));
+      }
+    });
+
+    test('endereço ou modelo em branco é recusado antes de chamar a rede', () async {
+      await expectLater(aiTranslate(const AiConfig(url: '', model: 'm', key: ''), 'a'),
+          throwsA(isA<TranslateException>()));
+    });
+  });
+}

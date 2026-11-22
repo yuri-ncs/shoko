@@ -148,6 +148,9 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     expect(n.title, 'Velha');
     expect(n.pointerOrd, 3);
     expect(n.cover, isNull);
+    await migrated.appendChapters(n.id, refs(1, 1), ch(1), t1);
+    await migrated.saveTranslation((await migrated.chapter(n.id, 1))!.id, 'pt');
+    expect((await migrated.chapter(n.id, 1))!.translated, 'pt');
     await migrated.saveCover(n.id, Uint8List.fromList([9]));
     expect((await migrated.novel(n.id))!.cover, [9]);
     await migrated.close();
@@ -201,5 +204,15 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
       }
       expect((await db.novels()).length, 1);
     });
+  });
+
+  test('tradução guardada fica ao lado do original e fora da listagem', () async {
+    final c = (await db.chapter(id, 2))!;
+    expect(c.translated, isNull);
+    await db.saveContent(c.id, 'original');
+    await db.saveTranslation(c.id, 'traduzido');
+    final again = (await db.chapter(id, 2))!;
+    expect((again.content, again.translated), ('original', 'traduzido'));
+    expect((await db.chapters(id)).every((e) => e.translated == null), isTrue);
   });
 }
