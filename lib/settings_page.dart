@@ -26,7 +26,8 @@ import 'shell.dart' show libraryChanged, shellTab;
 import 'shelves.dart';
 import 'storage_page.dart';
 import 'theme.dart';
-import 'translator.dart' show writeAiKey;
+import 'translation_settings.dart';
+import 'translator.dart' show translatorKey, writeAiKey;
 
 /// Uma linha do índice: sem [page], a linha aparece como "EM BREVE".
 typedef _Entry = (
@@ -48,6 +49,7 @@ class SettingsPage extends StatefulWidget {
 class _SettingsState extends State<SettingsPage> {
   String _query = '', _backup = 'Nunca feito', _storage = '', _version = '';
   int _shelves = defaultShelves.length;
+  String _translator = 'Desligado';
 
   @override
   void initState() {
@@ -60,8 +62,12 @@ class _SettingsState extends State<SettingsPage> {
     final size = await db.fileSize();
     final last = int.tryParse(await db.getSetting(lastBackupKey) ?? '');
     final info = await PackageInfo.fromPlatform();
+    final translator = await db.getSetting(translatorKey);
     if (!mounted) return;
     setState(() {
+      _translator =
+          const {'device': 'No aparelho', 'ai': 'Por IA'}[translator] ??
+          'Desligado';
       _shelves = shelves.length;
       _storage = formatBytes(size);
       _version = 'v${info.version}';
@@ -111,6 +117,13 @@ class _SettingsState extends State<SettingsPage> {
       'Leitor de novel',
       'Tema, texto, tradução',
       () => const NovelReaderSettingsPage(),
+    ),
+    (
+      'LEITURA',
+      Symbols.translate_rounded,
+      'Tradução',
+      _translator,
+      () => const TranslationPage(),
     ),
     (
       'BIBLIOTECA',

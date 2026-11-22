@@ -297,19 +297,10 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
               await loadPrefs();
             },
           ),
-          SettingRow(
-            Symbols.translate_rounded,
-            'Traduzir automaticamente',
-            subtitle: translator == 'off' ? 'Escolha um tradutor antes' : null,
-            toggle: isOn(autoTranslateKey) && translator != 'off',
-            onToggle: translator == 'off'
-                ? null
-                : (v) => setPref(autoTranslateKey, v ? '1' : '0'),
-          ),
         ],
       ),
       const SettingNote(
-        'Traduz do inglês para o português, no aparelho ou pela IA que você configurar. O original continua guardado.',
+        'Traduz do inglês para o português. O original fica guardado; no leitor dá para alternar.',
       ),
     ]);
   }

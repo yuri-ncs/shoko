@@ -44,12 +44,15 @@ class SegBar extends StatelessWidget {
   final int selected;
   final ValueChanged<int> onChanged;
   final Color? track;
+  final double height, fontSize;
   const SegBar(
     this.labels,
     this.selected,
     this.onChanged, {
     super.key,
     this.track,
+    this.height = 34,
+    this.fontSize = 12.5,
   });
 
   @override
@@ -71,7 +74,7 @@ class SegBar extends StatelessWidget {
                 onTap: () => onChanged(i),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
-                  height: 34,
+                  height: height,
                   alignment: Alignment.center,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   decoration: BoxDecoration(
@@ -85,7 +88,7 @@ class SegBar extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: fontSize,
                       fontWeight: FontWeight.w600,
                       color: i == selected ? palette.fg : palette.muted,
                     ),

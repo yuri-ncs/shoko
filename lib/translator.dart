@@ -138,6 +138,14 @@ Future<void> ensureDeviceModel() async {
   }
 }
 
+/// O modelo de português já está no aparelho?
+Future<bool> deviceModelReady() =>
+    OnDeviceTranslatorModelManager().isModelDownloaded(_ptModel);
+
+/// Apaga o modelo de português; dá para baixar de novo.
+Future<void> deleteDeviceModel() =>
+    OnDeviceTranslatorModelManager().deleteModel(_ptModel);
+
 Future<String> deviceTranslate(String text) async {
   await ensureDeviceModel();
   final translator = OnDeviceTranslator(
