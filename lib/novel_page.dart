@@ -20,6 +20,7 @@ import 'shell.dart' show libraryChanged;
 import 'shelves.dart';
 import 'theme.dart';
 import 'translator.dart' show autoTranslator;
+import 'verify_page.dart' show openInBrowser;
 
 /// Detalhes da obra (tela 06): capa, continuar, lacunas na própria lista.
 /// Põe a obra [id] na biblioteca, na categoria do ajuste "Ao adicionar uma
@@ -528,6 +529,12 @@ class _NovelPageState extends State<NovelPage> {
                                 SnackBar(content: Text('Link copiado')),
                               );
                             },
+                          ),
+                        if (link.isNotEmpty)
+                          _round(
+                            Symbols.open_in_browser_rounded,
+                            'Abrir no navegador',
+                            () => openInBrowser(context, link),
                           ),
                         // Prévia não tem o que remover: some ao fechar a página.
                         if (novel.inLibrary)

@@ -39,6 +39,7 @@ class ReaderPage extends StatefulWidget {
 class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   ChapterRow? _chapter, _next;
   String _novelTitle = '', _coverUrl = '', _error = '';
+  String _chapterUrl = ''; // para "Abrir no navegador" quando a fonte falha
   Uint8List? _cover;
   Gap?
   _gapAhead; // primeira lacuna depois deste capítulo, se o detector estiver ligado
@@ -169,6 +170,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     try {
       var chapter = await db.chapter(widget.novelId, widget.ord);
       if (chapter == null) throw ParseException('capítulo removido');
+      _chapterUrl = chapter.url;
       if (chapter.content == null) {
         final owner = await db.novel(widget.novelId);
         if (owner == null) throw ParseException('obra removida');
@@ -935,6 +937,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 icon: Icon(Symbols.refresh_rounded, size: 20),
                 label: Text('Tentar de novo'),
                 onPressed: () => _load(),
+              ),
+            // A página original, para ver o que o site está respondendo.
+            if (_chapterUrl.startsWith('https://'))
+              TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: p.mute),
+                icon: Icon(Symbols.open_in_browser_rounded, size: 18),
+                label: Text('Abrir no navegador'),
+                onPressed: () => openInBrowser(context, _chapterUrl),
               ),
           ],
         ),
