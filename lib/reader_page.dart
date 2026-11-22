@@ -63,6 +63,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    translationPartial.addListener(_onPartial);
     WidgetsBinding.instance.addObserver(this);
     _load();
   }
@@ -83,6 +84,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     WakelockPlus.disable();
     _scroll?.dispose();
+    translationPartial.removeListener(_onPartial);
     _progress.dispose();
     super.dispose();
   }
@@ -187,6 +189,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       WidgetsBinding.instance.addPostFrameCallback((_) => _onScrolled());
       // Tradução automática ligada e este capítulo ainda sem tradução: faz agora.
       if (auto && chapter?.translated == null) _toggleTranslation();
+      if (auto && chapter?.translated != null) _warmNext();
     } on Exception catch (e) {
       if (!mounted) return;
       if (e is FetchException &&
@@ -222,6 +225,23 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       setState(() => _translated = !_translated);
       return;
     }
+    // Já está sendo traduzido (adiantado pelo capítulo anterior): só espera.
+    final pending = inFlightTranslations[chapter.id];
+    if (pending != null) {
+      setState(() => _translating = true);
+      await pending;
+      final fresh = await db.chapter(widget.novelId, widget.ord);
+      if (mounted) {
+        setState(() {
+          _chapter = fresh;
+          _translated = fresh?.translated != null;
+          _translating = false;
+          _partial = null;
+        });
+        _warmNext();
+      }
+      return;
+    }
     final translate = await currentTranslator(db);
     if (!mounted) return;
     if (translate == null) {
@@ -240,12 +260,58 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           _chapter = fresh;
           _translated = true;
         });
+        _warmNext();
       }
     } on Exception catch (e) {
       _say('Não deu para traduzir: ${e is TranslateException ? e.message : e}');
     } finally {
-      if (mounted) setState(() => _translating = false);
+      if (mounted) {
+        setState(() {
+          _translating = false;
+          _partial = null;
+        });
+      }
     }
+  }
+
+  String? _partial; // começo da tradução, enquanto o resto ainda está vindo
+  static bool _warming = false;
+
+  void _onPartial() {
+    final v = translationPartial.value;
+    if (v == null || !_translating || !mounted) return;
+    if (v.$1 == (_chapter?.content ?? '').hashCode) {
+      setState(() => _partial = v.$2);
+    }
+  }
+
+  /// Com a tradução automática ligada, adianta a do próximo capítulo enquanto
+  /// você lê este: ao chegar lá, já está pronta.
+  Future<void> _warmNext() async {
+    final next = _next;
+    if (next == null || _warming) return;
+    if (await db.getSetting(autoTranslateKey) != '1') return;
+    final translate = await currentTranslator(db);
+    final row = await db.chapter(widget.novelId, next.ord);
+    if (translate == null || row == null || row.translated != null) return;
+    if (inFlightTranslations.containsKey(row.id)) return;
+    _warming = true;
+    final job = () async {
+      try {
+        var content = row.content;
+        if (content == null) {
+          content = (await fetchChapter(row.url)).text;
+          await db.saveContent(row.id, content);
+        }
+        await db.saveTranslation(row.id, await translate(content));
+      } on Exception catch (e) {
+        await db.addLog('AVISO', 'Tradução', 'próximo capítulo: $e');
+      }
+    }();
+    inFlightTranslations[row.id] = job;
+    await job;
+    inFlightTranslations.remove(row.id);
+    _warming = false;
   }
 
   void _go(int ord) {
@@ -959,7 +1025,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   Widget _body(ReaderPalette p, ChapterRow chapter) {
     final text =
-        (_translated ? chapter.translated : null) ?? chapter.content ?? '';
+        (_translating && _partial != null
+            ? '$_partial\n\n…'
+            : (_translated ? chapter.translated : null)) ??
+        chapter.content ??
+        '';
     final words = text.split(RegExp(r'\s+')).length;
     final style = readerTextStyle(
       serif: _serif,

@@ -146,6 +146,39 @@ class _TranslationState extends State<TranslationPage> {
     await writeAiKey(_key.text.trim());
   }
 
+  /// Lista os modelos do servidor para escolher pelo nome exato.
+  Future<void> _pickModel() async {
+    if (_url.text.trim().isEmpty) return;
+    FocusScope.of(context).unfocus();
+    final List<String> models;
+    try {
+      models = await aiModels(
+        AiConfig(url: _url.text, model: '', key: _key.text.trim()),
+      );
+    } on TranslateException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+      return;
+    }
+    if (!mounted || models.isEmpty) return;
+    final i = await pickOption(
+      context,
+      'Modelos do servidor',
+      models,
+      models.indexOf(_model.text.trim()),
+    );
+    if (i == null || !mounted) return;
+    setState(() {
+      _model.text = models[i];
+      _test = _Test.idle;
+      _preview = '';
+    });
+    await _saveAi();
+  }
+
   Future<void> _runTest() async {
     if (!_configured || _test == _Test.testing) return;
     FocusScope.of(context).unfocus();
@@ -252,6 +285,7 @@ class _TranslationState extends State<TranslationPage> {
     String? optional,
     bool secret = false,
     TextInputType? keyboard,
+    Widget? suffix,
   }) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: 6,
@@ -321,7 +355,7 @@ class _TranslationState extends State<TranslationPage> {
                   tooltip: _showKey ? 'Ocultar chave' : 'Mostrar chave',
                   onPressed: () => setState(() => _showKey = !_showKey),
                 )
-              : null,
+              : suffix,
         ),
       ),
     ],
@@ -491,7 +525,20 @@ class _TranslationState extends State<TranslationPage> {
                 style: TextStyle(fontSize: 12, color: palette.muted),
               ),
               const SizedBox(height: 14),
-              _field('Modelo', _model, 'ex.: qwen2.5:7b'),
+              _field(
+                'Modelo',
+                _model,
+                'ex.: qwen2.5:7b',
+                suffix: IconButton(
+                  icon: Icon(
+                    Symbols.list_rounded,
+                    size: 20,
+                    color: palette.muted,
+                  ),
+                  tooltip: 'Ver modelos do servidor',
+                  onPressed: _pickModel,
+                ),
+              ),
               const SizedBox(height: 14),
               _field(
                 'Chave da API',

@@ -121,6 +121,33 @@ void main() {
       expect(peak, 1);
     });
 
+    test('capítulo longo: começo curto primeiro e o progresso vem em ordem', () async {
+      final text = List.generate(12, (i) => 'p$i ${'x' * 700}').join('\n\n');
+      final sent = <String>[];
+      final seen = <String>[];
+      const cloud = AiConfig(url: 'https://api.example.com/v1', model: 'm', key: '');
+      final out = await aiTranslate(cloud, text, onProgress: seen.add, client: MockClient((r) async {
+        final chunk = ((jsonDecode(r.body) as Map)['messages'] as List).last['content'] as String;
+        sent.add(chunk);
+        return reply(chunk);
+      }));
+      expect(out, text); // nada perdido nem fora de ordem
+      expect(sent.first.length, lessThan(1600)); // o primeiro pedido é pequeno
+      expect(seen.first, sent.first);
+      expect(seen.last, text);
+    });
+
+    test('aiModels lista os nomes do servidor, sem o prefixo models/', () async {
+      late http.Request seen;
+      final models = await aiModels(cfg, client: MockClient((r) async {
+        seen = r;
+        return http.Response('{"data":[{"id":"models/zeta"},{"id":"alfa"}]}', 200);
+      }));
+      expect(models, ['alfa', 'zeta']);
+      expect(seen.url.toString(), 'http://mac.local:11434/v1/models');
+      expect(seen.headers['Authorization'], 'Bearer segredo');
+    });
+
     test('servidor lotado: tenta de novo e traduz; o erro traz o motivo do servidor', () async {
       var calls = 0;
       final out = await aiTranslate(cfg, 'a',

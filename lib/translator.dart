@@ -5,6 +5,7 @@ library;
 
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:google_mlkit_translation/google_mlkit_translation.dart';
 import 'package:http/http.dart' as http;
@@ -86,6 +87,51 @@ Future<int> syncTranslationCache(Db db) async {
   return db.clearTranslations();
 }
 
+/// Tradução chegando aos poucos: (hashCode do texto original, o que já está
+/// traduzido desde o começo). O leitor mostra enquanto o resto não vem.
+// ponytail: casa pelo hashCode do texto; vira um id de pedido se colidir.
+final translationPartial = ValueNotifier<(int, String)?>(null);
+
+/// Traduções em andamento, por id do capítulo: o leitor espera a que já
+/// começou (a do "próximo capítulo") em vez de pedir outra igual.
+final inFlightTranslations = <int, Future<void>>{};
+
+/// Os modelos que o servidor oferece (GET /models), para escolher pelo nome certo.
+Future<List<String>> aiModels(AiConfig cfg, {http.Client? client}) async {
+  var base = cfg.url.trim().replaceAll(RegExp(r'(/chat/completions)?/*$'), '');
+  if (!base.contains('://')) base = 'https://$base';
+  final url = Uri.tryParse('$base/models');
+  if (url == null || url.host.isEmpty) {
+    throw TranslateException('endereço da IA inválido: ${cfg.url.trim()}');
+  }
+  final c = client ?? http.Client();
+  try {
+    final r = await c
+        .get(
+          url,
+          headers: {
+            if (cfg.key.isNotEmpty) 'Authorization': 'Bearer ${cfg.key}',
+          },
+        )
+        .timeout(const Duration(seconds: 30));
+    if (r.statusCode != 200) {
+      throw TranslateException('servidor de IA respondeu HTTP ${r.statusCode}');
+    }
+    final data = (jsonDecode(utf8.decode(r.bodyBytes)) as Map)['data'] as List;
+    return [
+      for (final m in data)
+        // O Google devolve "models/nome"; o pedido de tradução usa só o nome.
+        ((m as Map)['id'] as String).replaceFirst(RegExp(r'^models/'), ''),
+    ]..sort();
+  } on TranslateException {
+    rethrow;
+  } on Object catch (e) {
+    throw TranslateException('não deu para listar os modelos: $e');
+  } finally {
+    if (client == null) c.close();
+  }
+}
+
 /// Endereço da rede de casa ou do próprio aparelho (Ollama e afins).
 bool _isLocal(String host) =>
     host == 'localhost' ||
@@ -101,6 +147,7 @@ Future<String> aiTranslate(
   http.Client? client,
   int maxChars = 6000,
   Duration timeout = const Duration(minutes: 10),
+  void Function(String soFar)? onProgress,
   List<Duration> retryWaits = const [
     Duration(seconds: 3),
     Duration(seconds: 10),
@@ -197,15 +244,35 @@ Future<String> aiTranslate(
       return translated.trim();
     }
 
-    final chunks = chunkParagraphs(text, maxChars);
+    var chunks = chunkParagraphs(text, maxChars);
+    // Primeiro pedaço curto: o começo do capítulo chega logo e dá para ir lendo.
+    const quick = 1500;
+    if (maxChars > quick && chunks.isNotEmpty && chunks.first.length > quick) {
+      final head = chunkParagraphs(text, quick).first;
+      final paragraphs = chunkParagraphs(text, 0);
+      final used = chunkParagraphs(head, 0).length;
+      chunks = [
+        head,
+        ...chunkParagraphs(paragraphs.skip(used).join('\n\n'), maxChars),
+      ];
+    }
     // Servidor na nuvem atende vários pedidos ao mesmo tempo: manda os pedaços
     // de três em três. Servidor local (uma placa só) continua um por vez.
     final step = _isLocal(url.host) ? 1 : 3;
-    final out = <String>[];
-    for (var i = 0; i < chunks.length; i += step) {
-      out.addAll(await Future.wait(chunks.skip(i).take(step).map(one)));
+    final done = List<String?>.filled(chunks.length, null);
+    Future<void> run(int i) async {
+      done[i] = await one(chunks[i]);
+      // Avisa com o trecho contínuo desde o início que já está pronto.
+      final ready = done.takeWhile((d) => d != null).join('\n\n');
+      if (ready.isNotEmpty) onProgress?.call(ready);
     }
-    return out.join('\n\n');
+
+    for (var i = 0; i < chunks.length; i += step) {
+      await Future.wait([
+        for (var j = i; j < i + step && j < chunks.length; j++) run(j),
+      ]);
+    }
+    return done.join('\n\n');
   } finally {
     if (client == null) c.close();
   }
@@ -263,7 +330,11 @@ Future<Future<String> Function(String text)?> currentTranslator(Db db) async {
         model: await db.getSetting(aiModelKey) ?? '',
         key: await readAiKey(),
       );
-      return (text) => aiTranslate(cfg, text);
+      return (text) => aiTranslate(
+        cfg,
+        text,
+        onProgress: (s) => translationPartial.value = (text.hashCode, s),
+      );
     default:
       return null;
   }
