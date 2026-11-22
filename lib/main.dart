@@ -9,6 +9,7 @@ import 'freewebnovel.dart' show httpClient;
 import 'library_page.dart';
 import 'novel_page.dart';
 import 'session.dart';
+import 'theme.dart';
 
 late final Db db;
 final navigatorKey = GlobalKey<NavigatorState>();
@@ -39,7 +40,7 @@ class ShokoApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         title: 'Shoko',
         navigatorKey: navigatorKey,
-        theme: ThemeData.dark(useMaterial3: true),
+        theme: shokoDark,
         home: const LibraryPage(),
       );
 }

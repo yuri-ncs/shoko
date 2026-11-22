@@ -5,6 +5,7 @@ import 'db.dart';
 import 'freewebnovel.dart';
 import 'main.dart' show db;
 import 'models.dart';
+import 'theme.dart';
 import 'translator.dart';
 import 'verify_page.dart';
 
@@ -185,7 +186,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               );
 
           void font(double d) {
-            final v = (_font + d).clamp(12, 32).toDouble();
+            final v = (_font + d).clamp(14, 26).toDouble();
             change(_fontKey, '$v', () => _font = v);
           }
 
@@ -267,12 +268,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       children: [
                         SelectableText(
                           (_translated ? chapter.translated : null) ?? chapter.content ?? '',
-                          style: TextStyle(
-                            fontSize: _font,
-                            height: _line,
-                            color: colors?.fg,
-                            fontFamily: _serif ? 'serif' : null,
-                          ),
+                          style: readerTextStyle(serif: _serif)
+                              .copyWith(fontSize: _font, height: _line, color: colors?.fg),
                         ),
                         const SizedBox(height: 24),
                         Row(
