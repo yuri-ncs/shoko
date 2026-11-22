@@ -285,4 +285,24 @@ void main() {
       throwsA(isA<RepoException>()),
     );
   });
+
+  test('endereço de script impossível vira erro de repositório', () {
+    final json = jsonEncode({
+      'sources': [
+        {
+          'id': 'a/b',
+          'name': 'B',
+          'lang': 'en',
+          'version': 1,
+          'origins': ['https://b.example'],
+          'script': 'https://[::',
+          'sha256': 'a' * 64,
+        },
+      ],
+    });
+    expect(
+      () => parseRepo(json, Uri.parse('https://repo.example/shoko.json')),
+      throwsA(isA<RepoException>()),
+    );
+  });
 }

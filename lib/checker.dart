@@ -294,9 +294,9 @@ Future<CheckResult> checkAll(
         '${novel.title} (${src.name}): ${e.message}',
       );
     } on Exception catch (e) {
-      // Qualquer falha numa novel não pode impedir as outras.
+      // Qualquer falha numa novel não pode impedir as outras. Página quebrada
+      // é problema daquela obra, não da fonte: não conta para pular o resto.
       failed++;
-      streak[src.id] = (streak[src.id] ?? 0) + 1;
       await db.addLog(
         'ERRO',
         'Atualização',
@@ -648,7 +648,6 @@ void callbackDispatcher() {
   Workmanager().executeTask((task, inputData) async {
     WidgetsFlutterBinding.ensureInitialized();
     final db = await Db.open();
-    await loadSources(db);
     await loadSources(db);
     try {
       await initNotifications();

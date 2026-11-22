@@ -87,8 +87,12 @@ Future<void> loadSources(Db db) async {
   final rows = await db.sources();
   final all = <Source>[];
   for (final row in rows) {
-    final source = await _build(db, row);
-    if (source != null) all.add(source);
+    try {
+      final source = await _build(db, row);
+      if (source != null) all.add(source);
+    } on Object catch (e) {
+      await db.addLog('ERRO', row.name, 'a fonte não pôde ser carregada: $e');
+    }
   }
   sourceRegistry.set(all, {
     for (final row in rows)

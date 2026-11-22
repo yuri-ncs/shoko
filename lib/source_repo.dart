@@ -78,7 +78,12 @@ Repo parseRepo(String json, Uri from) {
         }
       }
       // Pode ser relativo ao endereço do repositório (o script ao lado do .json).
-      final script = from.resolve(s['script'] as String);
+      final Uri script;
+      try {
+        script = from.resolve(s['script'] as String);
+      } on FormatException {
+        throw RepoException('fonte $id: endereço do script inválido');
+      }
       if (!_https(script)) {
         throw RepoException('fonte $id: o script precisa vir por HTTPS');
       }
@@ -219,4 +224,26 @@ ChapterContent checkChapter(Object? raw) {
     throw const SourceResultException('capítulo grande demais (mais de 2 MB)');
   }
   return ChapterContent(_text(m, 'title', required: false), text.trim());
+}
+
+/// Uma fonte guardada (vinda de um backup) é aceitável? As mesmas travas da
+/// instalação: id próprio, origens HTTPS e script que confere com o sha256.
+bool installedSourceOk({
+  required String id,
+  required String originsJson,
+  required String script,
+  required String? sha256Hex,
+}) {
+  if (id.trim().isEmpty || id == builtinSourceId || sha256Hex == null) {
+    return false;
+  }
+  try {
+    final origins = jsonDecode(originsJson);
+    return origins is List &&
+        origins.isNotEmpty &&
+        origins.every((o) => o is String && _https(Uri.tryParse(o))) &&
+        scriptMatches(script, sha256Hex);
+  } on FormatException {
+    return false;
+  }
 }

@@ -177,14 +177,20 @@ class _BackupPageState extends State<BackupPage> {
     if (file == null) return;
     try {
       final bytes = await file.xFile.readAsBytes();
+      final before = (await db.sources()).length;
       final added = await db.importData(
         jsonDecode(utf8.decode(bytes)),
         DateTime.now(),
       );
       await loadSources(db); // o backup pode ter trazido fontes
+      final sources = (await db.sources()).length - before;
       libraryChanged.value++;
       await _load();
-      _say('Backup restaurado: $added obra(s) adicionada(s)');
+      // Fonte é código de terceiros: o dono fica sabendo que entrou.
+      _say(
+        'Backup restaurado: $added obra(s) adicionada(s)'
+        '${sources > 0 ? ' e $sources fonte(s) de script — confira em Configurações → Fontes' : ''}',
+      );
     } on FormatException {
       _say('Esse arquivo não é um backup do Shoko');
     } on FileSystemException {

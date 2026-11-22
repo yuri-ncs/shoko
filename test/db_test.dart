@@ -1,3 +1,5 @@
+import 'package:crypto/crypto.dart';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -143,13 +145,14 @@ void main() {
 
   test('backup leva a fonte de cada obra e as fontes instaladas', () async {
     await db.saveSource(
-      const SourceRow(
+      SourceRow(
         id: 'fulano/site-x',
         name: 'Site X',
         lang: 'en',
-        origins: ['https://site-x.example'],
+        origins: const ['https://site-x.example'],
         version: 3,
-        sha256: 'abc',
+        // O sha de verdade: na restauração ele é conferido de novo.
+        sha256: sha256.convert(utf8.encode('registerSource({})')).toString(),
         repoUrl: 'https://repo.example/shoko.json',
       ),
       'registerSource({})',
@@ -641,6 +644,47 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
         (await db.novels()).singleWhere((n) => n.source == 'teste/x').url,
         'https://x.example/nova',
       );
+    },
+  );
+
+  test(
+    'backup: só entra fonte com HTTPS e script que confere com o sha256',
+    () async {
+      const script = 'registerSource({})';
+      final sha = sha256.convert(utf8.encode(script)).toString();
+      Map<String, Object?> source(String id, {String? origins, String? hash}) =>
+          {
+            'id': id,
+            'name': id,
+            'lang': 'en',
+            'origins': origins ?? '["https://ok.example"]',
+            'version': 1,
+            'script': script,
+            'sha256': hash ?? sha,
+            'repo_url': 'https://repo.example/shoko.json',
+            'enabled': 1,
+            'position': 5,
+          };
+      final added = await db.importData({
+        'app': 'shoko',
+        'version': 3,
+        'novels': <Object>[],
+        'sources': [
+          source('boa/fonte'),
+          source('ruim/nao-e-lista', origins: 'x'),
+          source('ruim/lista-errada', origins: '[1]'),
+          source('ruim/sem-https', origins: '["http://ok.example"]'),
+          source('ruim/sem-origem', origins: '[]'),
+          source('ruim/sha', hash: 'a' * 64),
+          source(''),
+        ],
+      }, DateTime(2026));
+      expect(added, 0);
+      // Ler as fontes continua funcionando, e só a boa entrou.
+      expect((await db.sources()).map((s) => s.id), [
+        'freewebnovel',
+        'boa/fonte',
+      ]);
     },
   );
 }

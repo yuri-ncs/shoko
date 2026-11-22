@@ -368,6 +368,24 @@ void main() {
     expect(translatesSource(_FakeSource('x', lang: 'pt-BR')), isFalse);
     expect(translatesSource(_FakeSource('x', lang: 'PT')), isFalse);
   });
+  test(
+    'duas obras com a página quebrada não fazem pular o resto da fonte',
+    () async {
+      final source = _FakeSource('s', chapters: 2, broken: {'a', 'b'});
+      final registry = SourceRegistry()..set([source], {'s'});
+      for (final slug in ['a', 'b', 'c']) {
+        await db.addNovel(
+          NovelInfo(slug, slug, '', 'https://x.example/$slug/1'),
+          [ChapterRef('C1', 'https://x.example/$slug/1')],
+          t0,
+          source: 's',
+        );
+      }
+      final r = await checkAll(db, registry: registry, gap: Duration.zero);
+      expect(r.failed, 2);
+      expect(r.added.keys.map((n) => n.slug), ['c']);
+    },
+  );
 }
 
 class _FakeSource implements Source {
@@ -375,6 +393,9 @@ class _FakeSource implements Source {
   final String id, lang;
   final int total;
   final bool fails, isBlocked;
+
+  /// Obras cuja página está quebrada (o resto da fonte responde bem).
+  final Set<String> broken;
   int calls = 0;
   _FakeSource(
     this.id, {
@@ -382,6 +403,7 @@ class _FakeSource implements Source {
     this.fails = false,
     bool blocked = false,
     this.lang = 'en',
+    this.broken = const {},
   }) : total = chapters,
        isBlocked = blocked;
 
@@ -395,6 +417,7 @@ class _FakeSource implements Source {
     calls++;
     if (isBlocked) throw const FetchException('verificação', blocked: true);
     if (fails) throw const FetchException('fora do ar');
+    if (broken.contains(key)) throw const ParseException('página mudou');
     return NovelInfo(key, key, '', _url(key, total));
   }
 

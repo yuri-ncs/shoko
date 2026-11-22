@@ -5,7 +5,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-import 'checker.dart' show sourceOf;
+import 'checker.dart' show sourceOf, translatesSource;
 import 'source.dart' show SourceMissing;
 import 'sources.dart' show sourceOrigin, sourceRegistry;
 import 'db.dart';
@@ -214,9 +214,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (await db.getSetting(autoDeleteReadKey) == '1') {
         await db.clearReadContent(widget.novelId);
       }
+      // Obra de fonte em português já está no idioma de leitura.
+      final from = sourceRegistry.byId(
+        (await db.novel(widget.novelId))?.source ?? '',
+      );
       final auto =
           await db.getSetting(autoTranslateKey) == '1' &&
-          await db.getSetting(translatorKey) != 'off';
+          await db.getSetting(translatorKey) != 'off' &&
+          (from == null || translatesSource(from));
       if (!mounted) return;
       final themeIndex = readerPalettes.indexWhere((p) => p.label == theme);
       setState(() {

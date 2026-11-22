@@ -75,7 +75,9 @@ class _ExplorePageState extends State<ExplorePage> {
     try {
       await action();
     } on Exception catch (e) {
-      if (e is! FetchException && e is! ParseException) rethrow;
+      if (e is! FetchException && e is! ParseException && e is! SourceMissing) {
+        rethrow;
+      }
       if (!mounted) return;
       if (e is FetchException &&
           e.blocked &&

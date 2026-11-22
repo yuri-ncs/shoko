@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import 'models.dart';
+import 'source_repo.dart' show installedSourceOk;
 
 class NovelRow {
   final int id;
@@ -200,6 +201,19 @@ CREATE TABLE novels_new(id INTEGER PRIMARY KEY,
 }
 
 /// Uma fonte instalada (sem o script, que só é lido ao executar).
+/// Linha com origens ilegíveis não pode impedir o app de abrir: fica sem
+/// origens, e a fonte simplesmente não é montada.
+List<String> _origins(Object? raw) {
+  try {
+    return [
+      for (final o in jsonDecode(raw as String) as List)
+        if (o is String) o,
+    ];
+  } on Object {
+    return const [];
+  }
+}
+
 class SourceRow {
   final String id, name, lang;
   final List<String> origins;
@@ -226,7 +240,7 @@ class SourceRow {
     : id = m['id'] as String,
       name = m['name'] as String,
       lang = m['lang'] as String,
-      origins = (jsonDecode(m['origins'] as String) as List).cast<String>(),
+      origins = _origins(m['origins']),
       version = m['version'] as int,
       position = m['position'] as int,
       sha256 = m['sha256'] as String?,
@@ -632,18 +646,25 @@ WHERE novel_id = ? AND content IS NOT NULL
       };
       sources = [
         for (final m in ((root['sources'] ?? const []) as List).cast<Map>())
-          {
-            'id': m['id'] as String,
-            'name': m['name'] as String,
-            'lang': m['lang'] as String,
-            'origins': m['origins'] as String,
-            'version': m['version'] as int,
-            'script': m['script'] as String,
-            'sha256': m['sha256'] as String?,
-            'repo_url': m['repo_url'] as String?,
-            'enabled': m['enabled'] as int,
-            'position': m['position'] as int,
-          },
+          // O arquivo vem de fora: fonte que não passa nas travas fica de fora.
+          if (installedSourceOk(
+            id: m['id'] as String,
+            originsJson: m['origins'] as String,
+            script: m['script'] as String,
+            sha256Hex: m['sha256'] as String?,
+          ))
+            {
+              'id': m['id'] as String,
+              'name': m['name'] as String,
+              'lang': m['lang'] as String,
+              'origins': m['origins'] as String,
+              'version': m['version'] as int,
+              'script': m['script'] as String,
+              'sha256': m['sha256'] as String?,
+              'repo_url': m['repo_url'] as String?,
+              'enabled': m['enabled'] as int,
+              'position': m['position'] as int,
+            },
       ];
     } on TypeError {
       throw const FormatException('backup com formato inesperado');

@@ -47,8 +47,14 @@ class HiddenPage {
       await web.addJavaScriptChannel(
         'Shoko',
         onMessageReceived: (m) {
-          final data = jsonDecode(m.message) as Map<String, dynamic>;
-          _pending.remove(data['id'])?.complete(data);
+          // A página pode mandar qualquer coisa pelo canal; só vale resposta
+          // no formato combinado.
+          try {
+            final data = jsonDecode(m.message) as Map<String, dynamic>;
+            _pending.remove(data['id'])?.complete(data);
+          } on Object {
+            // mensagem alheia: ignora
+          }
         },
       );
       _web = web;
@@ -67,14 +73,17 @@ class HiddenPage {
             loaded.completeError(e.description);
           }
         },
+        // A cada carga (inclusive um recarregamento feito pelo site ou pela
+        // verificação do Cloudflare) o preparo roda de novo, antes de
+        // qualquer chamada: o WebView executa na ordem em que recebe.
         onPageFinished: (_) {
+          if (setup.isNotEmpty) web!.runJavaScript(setup).ignore();
           if (!loaded.isCompleted) loaded.complete();
         },
       ),
     );
     await web.loadRequest(url);
     await loaded.future.timeout(const Duration(seconds: 30));
-    if (setup.isNotEmpty) await web.runJavaScript(setup);
   }
 
   /// Recarrega a página antes da próxima chamada.

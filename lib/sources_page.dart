@@ -166,6 +166,14 @@ class _SourcesState extends State<SourcesPage> {
                 'VERSÃO',
                 '${row.version} · ${row.lang.toUpperCase()} · ${row.id}',
               ),
+              // A versão nova pode mudar os sites: o dono vê antes de aceitar.
+              if (update != null)
+                line(
+                  'A VERSÃO ${update.version} USA',
+                  [
+                    for (final o in update.origins) Uri.parse(o).host,
+                  ].join('\n'),
+                ),
               const SizedBox(height: 10),
               if (update != null)
                 Padding(
