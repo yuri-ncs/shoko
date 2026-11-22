@@ -199,3 +199,83 @@ class SettingRow extends StatelessWidget {
     );
   }
 }
+
+const autoAdvanceKey = 'auto_advance'; // '0' desliga o avanço ao arrastar no fim
+
+/// Borda tracejada arredondada (lacunas, estados vazios): cor nunca sozinha.
+class DashedBorder extends CustomPainter {
+  final Color color;
+  final double radius;
+  const DashedBorder(this.color, {this.radius = 16});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    final path = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)));
+    for (final metric in path.computeMetrics()) {
+      for (var d = 0.0; d < metric.length; d += 10) {
+        canvas.drawPath(metric.extractPath(d, d + 6), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(DashedBorder old) => old.color != color || old.radius != radius;
+}
+
+/// Barras de esqueleto no lugar do texto enquanto carrega (guia: nunca
+/// spinner em tela cheia). Pulsa em 1,4 s; parado com movimento reduzido.
+class Skeleton extends StatefulWidget {
+  final Color color;
+  final int lines;
+  const Skeleton({super.key, required this.color, this.lines = 9});
+
+  @override
+  State<Skeleton> createState() => _SkeletonState();
+}
+
+class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin {
+  late final _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pulse.stop();
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: 'Carregando',
+        child: FadeTransition(
+          opacity: Tween(begin: .45, end: 1.0).animate(_pulse),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = 0; i < widget.lines; i++)
+                FractionallySizedBox(
+                  // Larguras variadas, como linhas de um parágrafo.
+                  widthFactor: const [1.0, .94, .98, .72, 1.0, .9, .96, .6, .85][i % 9],
+                  child: Container(
+                    height: 14,
+                    margin: const EdgeInsets.only(bottom: 14),
+                    decoration: BoxDecoration(color: widget.color, borderRadius: BorderRadius.circular(7)),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+}

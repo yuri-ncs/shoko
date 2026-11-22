@@ -85,10 +85,12 @@ Future<CheckResult> checkAll(
   http.Client? client,
   Duration gap = const Duration(seconds: 2),
   Future<void> Function(NovelRow novel, int count)? onNew,
+  void Function(int done, int total)? onProgress,
 }) async {
   final added = <NovelRow, int>{};
   var failed = 0, blocked = false;
   final novels = await db.novels();
+  onProgress?.call(0, novels.length);
   for (final (i, novel) in novels.indexed) {
     if (i > 0) await Future<void>.delayed(gap); // não martelar o site
     try {
@@ -107,6 +109,7 @@ Future<CheckResult> checkAll(
       // Qualquer falha numa novel não pode impedir as outras.
       failed++;
     }
+    onProgress?.call(i + 1, novels.length);
   }
   return CheckResult(added, failed, blocked);
 }
@@ -142,6 +145,12 @@ Future<int?> launchNovelId() async {
   final d = await _plugin.getNotificationAppLaunchDetails();
   return d?.didNotificationLaunchApp == true ? _novelId(d!.notificationResponse) : null;
 }
+
+Future<bool> notificationsEnabled() async =>
+    await _plugin
+        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+        ?.areNotificationsEnabled() ??
+    false;
 
 Future<bool> requestNotificationPermission() async =>
     await _plugin

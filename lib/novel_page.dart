@@ -343,7 +343,7 @@ class _NovelPageState extends State<NovelPage> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: CustomPaint(
-        painter: _DashedBorder(scheme.primary.withValues(alpha: .5)),
+        painter: DashedBorder(scheme.primary.withValues(alpha: .5)),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
           child: Row(
@@ -434,27 +434,4 @@ class _NovelPageState extends State<NovelPage> {
       ),
     );
   }
-}
-
-/// Borda tracejada arredondada das lacunas (cor nunca sozinha: tracejado + ícone + texto).
-class _DashedBorder extends CustomPainter {
-  final Color color;
-  const _DashedBorder(this.color);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-    final path = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(16)));
-    for (final metric in path.computeMetrics()) {
-      for (var d = 0.0; d < metric.length; d += 10) {
-        canvas.drawPath(metric.extractPath(d, d + 6), paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedBorder old) => old.color != color;
 }

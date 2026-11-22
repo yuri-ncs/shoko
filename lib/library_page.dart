@@ -10,7 +10,8 @@ import 'db.dart';
 import 'freewebnovel.dart' show httpClient;
 import 'main.dart' show db;
 import 'novel_page.dart';
-import 'shell.dart' show libraryChanged;
+import 'shell.dart' show libraryChanged, shellTab;
+import 'updates_page.dart';
 import 'theme.dart';
 import 'verify_page.dart';
 
@@ -225,6 +226,83 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
+  /// Tela 20: estante vazia no primeiro uso, com o caminho para adicionar.
+  Widget _empty() {
+    final scheme = Theme.of(context).colorScheme;
+    Widget ghost(double angle, Alignment align) => Align(
+          alignment: align,
+          child: Transform.rotate(
+            angle: angle,
+            child: const CustomPaint(
+                painter: DashedBorder(Color(0x38F2EDE4), radius: 8), child: SizedBox(width: 66, height: 96)),
+          ),
+        );
+    return Column(
+      children: [
+        const SizedBox(height: 56),
+        SizedBox(
+          width: 150,
+          height: 130,
+          child: Stack(
+            children: [
+              ghost(-.17, const Alignment(-.75, .5)),
+              ghost(.17, const Alignment(.75, .5)),
+              Align(
+                alignment: const Alignment(0, -.6),
+                child: CustomPaint(
+                  painter: DashedBorder(scheme.primary.withValues(alpha: .6), radius: 8),
+                  child: Container(
+                    width: 66,
+                    height: 100,
+                    decoration:
+                        BoxDecoration(color: scheme.surfaceContainer, borderRadius: BorderRadius.circular(8)),
+                    child: Icon(Symbols.add_rounded, color: scheme.primary),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text('Sua estante está vazia', style: GoogleFonts.instrumentSerif(fontSize: 30, height: 1.05)),
+        const SizedBox(height: 14),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 34),
+          child: Text('Adicione obras pela busca, com o título ou o link da página.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14, height: 1.5, color: scheme.onSurfaceVariant)),
+        ),
+        const SizedBox(height: 28),
+        GroupCard(children: [
+          InkWell(
+            onTap: () => shellTab.value = 2,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 58),
+              padding: const EdgeInsets.fromLTRB(16, 8, 14, 8),
+              child: Row(
+                children: [
+                  Icon(Symbols.explore_rounded, color: scheme.primary),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Buscar uma obra', style: TextStyle(fontSize: 15)),
+                        Text('Na aba Explorar',
+                            style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant)),
+                      ],
+                    ),
+                  ),
+                  const Icon(Symbols.chevron_right_rounded, size: 20, color: shokoFaint),
+                ],
+              ),
+            ),
+          ),
+        ]),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final novels = _novels;
@@ -236,6 +314,14 @@ class _LibraryPageState extends State<LibraryPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ScreenTitle('Biblioteca', actions: [
+            IconButton(
+              icon: const Icon(Symbols.update_rounded),
+              tooltip: 'Atualizações',
+              onPressed: () async {
+                await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const UpdatesPage()));
+                await _load();
+              },
+            ),
             IconButton(
               icon: Icon(_grid ? Symbols.view_list_rounded : Symbols.grid_view_rounded),
               tooltip: _grid ? 'Ver em lista' : 'Ver em grade',
@@ -257,20 +343,7 @@ class _LibraryPageState extends State<LibraryPage> {
                     onRefresh: _refresh,
                     child: novels.isEmpty
                         // ListView para o gesto de puxar funcionar mesmo vazio.
-                        ? ListView(
-                            padding: const EdgeInsets.fromLTRB(40, 60, 40, 130),
-                            children: [
-                              const Icon(Symbols.book_5_rounded, size: 36, color: shokoFaint),
-                              const SizedBox(height: 10),
-                              Text('Nada por aqui',
-                                  textAlign: TextAlign.center,
-                                  style: GoogleFonts.instrumentSerif(fontSize: 24)),
-                              const SizedBox(height: 10),
-                              Text('Adicione sua primeira obra pela aba Explorar.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(fontSize: 13.5, height: 1.5, color: muted)),
-                            ],
-                          )
+                        ? ListView(padding: const EdgeInsets.only(bottom: 130), children: [_empty()])
                         : _grid
                             ? GridView.count(
                                 crossAxisCount: 3,

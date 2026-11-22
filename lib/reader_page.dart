@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,6 +7,8 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'db.dart';
 import 'freewebnovel.dart';
+import 'gaps.dart';
+import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
 import 'models.dart';
 import 'theme.dart';
@@ -26,8 +30,11 @@ class ReaderPage extends StatefulWidget {
 }
 
 class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
-  ChapterRow? _chapter;
-  String _novelTitle = '';
+  ChapterRow? _chapter, _next;
+  String _novelTitle = '', _coverUrl = '', _error = '';
+  Uint8List? _cover;
+  Gap? _gapAhead; // primeira lacuna depois deste capítulo, se o detector estiver ligado
+  bool _autoAdvance = true;
   ScrollController? _scroll;
   final _progress = ValueNotifier<double>(0); // 0..1 do capítulo
   bool _failed = false, _hasNext = false, _leaving = false, _serif = true, _sheetOpen = false;
@@ -89,7 +96,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       // Só conta como aberto depois que o texto existe.
       await db.openChapter(widget.novelId, widget.ord);
       final novel = await db.novel(widget.novelId);
-      final hasNext = await db.chapter(widget.novelId, widget.ord + 1) != null;
+      final next = await db.chapter(widget.novelId, widget.ord + 1);
+      final autoAdvance = await db.getSetting(autoAdvanceKey) != '0';
+      Gap? gapAhead;
+      if (await db.getSetting(detectGapsKey) == '1') {
+        final all = await db.chapters(widget.novelId);
+        gapAhead = findGaps(all.reversed.map((c) => (c.ord, c.title)))
+            .where((g) => g.beforeOrd > widget.ord)
+            .firstOrNull;
+      }
       final font = double.tryParse(await db.getSetting(_fontKey) ?? '') ?? 18;
       final line = double.tryParse(await db.getSetting(_lineKey) ?? '') ?? readerLineHeights[1];
       final theme = await db.getSetting(_themeKey);
@@ -103,7 +118,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       setState(() {
         _chapter = chapter;
         _novelTitle = novel?.title ?? '';
-        _hasNext = hasNext;
+        _coverUrl = novel?.coverUrl ?? '';
+        _cover = novel?.cover;
+        _next = next;
+        _hasNext = next != null;
+        _autoAdvance = autoAdvance;
+        _gapAhead = gapAhead;
         _font = font.clamp(14, 26).toDouble();
         // O valor guardado mais próximo de um dos três espaçamentos.
         _line = [0, 1, 2].reduce((a, b) =>
@@ -123,7 +143,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (e is FetchException && e.blocked && !retried && await verifySite(context)) {
         return _load(retried: true);
       }
-      if (mounted) setState(() => _failed = true);
+      if (mounted) {
+        setState(() {
+          _failed = true;
+          _error = switch (e) {
+            FetchException(:final message) => message,
+            ParseException(:final message) => message,
+            _ => '$e',
+          };
+        });
+      }
     }
   }
 
@@ -171,7 +200,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   /// Continuar arrastando depois do fim do capítulo abre o próximo.
   bool _onScroll(ScrollNotification n) {
-    if (n is OverscrollNotification && n.overscroll > 0 && _hasNext) {
+    if (n is OverscrollNotification && n.overscroll > 0 && _hasNext && _autoAdvance) {
       _pull += n.overscroll;
       if (_pull >= _pullToAdvance) _go(widget.ord + 1);
     } else if (n is ScrollEndNotification || n is ScrollUpdateNotification) {
@@ -468,6 +497,185 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ),
       );
 
+  /// Tela 23: diz o que falhou e oferece tentar de novo.
+  Widget _errorCard(ReaderPalette p) => Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 26),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+            decoration: BoxDecoration(
+                color: p.sheet, borderRadius: BorderRadius.circular(24), border: Border.all(color: p.line)),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 56,
+                    height: 56,
+                    decoration: const BoxDecoration(color: Color(0x24F0764F), shape: BoxShape.circle),
+                    child: Icon(Symbols.cloud_alert_rounded, size: 28, color: p.acc),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text('Não deu para carregar o cap. ${widget.ord}',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.instrumentSerif(fontSize: 27, height: 1.1, color: p.fg)),
+                const SizedBox(height: 12),
+                Text('freewebnovel não respondeu\n$_error',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12, height: 1.5, fontFamily: 'monospace', color: p.mute)),
+                const SizedBox(height: 18),
+                FilledButton.icon(
+                  icon: const Icon(Symbols.refresh_rounded, size: 20),
+                  label: const Text('Tentar de novo'),
+                  onPressed: () => _load(),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+  /// Tela 28: fim do capítulo, com o próximo, aviso de lacuna e avanço automático.
+  Widget _chapterEnd(ReaderPalette p, ChapterRow chapter) {
+    final next = _next;
+    final gap = _gapAhead;
+    Widget badge(Widget child) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          decoration: BoxDecoration(color: p.chip, borderRadius: BorderRadius.circular(6)),
+          child: child,
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 40),
+        Text('FIM DO',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.76, color: p.mute)),
+        const SizedBox(height: 6),
+        Text('Capítulo ${widget.ord}',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.instrumentSerif(fontSize: 52, height: 1, color: p.fg)),
+        const SizedBox(height: 6),
+        Text(chapter.title, textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: p.mute)),
+        const SizedBox(height: 16),
+        Center(child: Container(width: 40, height: 2, color: const Color(0xFFF0764F))),
+        if (next != null) ...[
+          const SizedBox(height: 30),
+          Text('PRÓXIMO',
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.54, color: p.mute)),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+                color: p.sheet, borderRadius: BorderRadius.circular(20), border: Border.all(color: p.line)),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: SizedBox(width: 56, height: 80, child: coverImage(_coverUrl, _cover)),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Cap. ${next.ord} · ${next.title}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: p.fg)),
+                      const SizedBox(height: 6),
+                      badge(next.downloaded
+                          ? Row(mainAxisSize: MainAxisSize.min, children: [
+                              Icon(Symbols.download_done_rounded, size: 14, color: p.acc),
+                              const SizedBox(width: 3),
+                              Text('Baixado',
+                                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: p.acc)),
+                            ])
+                          : Text('Precisa de internet',
+                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: p.mute))),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        if (gap != null) ...[
+          const SizedBox(height: 10),
+          CustomPaint(
+            painter: const DashedBorder(Color(0x80F0764F), radius: 14),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(
+                children: [
+                  Icon(Symbols.report_rounded, size: 19, color: p.acc),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                        gap.count == 1
+                            ? 'Mais à frente, o cap. ${gap.from} está faltando nesta fonte.'
+                            : 'Mais à frente, os caps. ${gap.from}–${gap.to} estão faltando nesta fonte.',
+                        style: TextStyle(fontSize: 12.5, color: p.fg)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 22),
+        if (next != null) ...[
+          FilledButton.icon(
+            icon: const Icon(Symbols.play_arrow_rounded, size: 20),
+            label: Text('Ler cap. ${next.ord}'),
+            onPressed: () => _go(next.ord),
+          ),
+          const SizedBox(height: 8),
+        ],
+        OutlinedButton(
+          style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 52),
+              shape: const StadiumBorder(),
+              foregroundColor: p.fg,
+              side: BorderSide(color: p.line),
+              textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Voltar à obra'),
+        ),
+        if (widget.ord > 1)
+          TextButton(
+            style: TextButton.styleFrom(minimumSize: const Size(0, 44), foregroundColor: p.mute),
+            onPressed: () => _go(widget.ord - 1),
+            child: const Text('Capítulo anterior'),
+          ),
+        if (next != null) ...[
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Icon(Symbols.fast_forward_rounded, size: 21, color: p.mute),
+              const SizedBox(width: 12),
+              Expanded(child: Text('Avançar sozinho no fim', style: TextStyle(fontSize: 14.5, color: p.fg))),
+              Switch(
+                value: _autoAdvance,
+                onChanged: (v) {
+                  setState(() => _autoAdvance = v);
+                  db.setSetting(autoAdvanceKey, v ? '1' : '0');
+                },
+              ),
+            ],
+          ),
+          if (_autoAdvance) ...[
+            const SizedBox(height: 18),
+            Icon(Symbols.keyboard_arrow_up_rounded, size: 20, color: p.mute),
+            Text('Puxe para cima para continuar',
+                textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: p.mute)),
+          ],
+        ],
+      ],
+    );
+  }
+
   Widget _body(ReaderPalette p, ChapterRow chapter) {
     final text = (_translated ? chapter.translated : null) ?? chapter.content ?? '';
     final words = text.split(RegExp(r'\s+')).length;
@@ -502,26 +710,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    TextButton(
-                        style: TextButton.styleFrom(foregroundColor: p.acc),
-                        onPressed: widget.ord > 1 ? () => _go(widget.ord - 1) : null,
-                        child: const Text('← Anterior')),
-                    TextButton(
-                        style: TextButton.styleFrom(foregroundColor: p.acc),
-                        onPressed: _hasNext ? () => _go(widget.ord + 1) : null,
-                        child: const Text('Próximo →')),
-                  ],
-                ),
-                if (_hasNext)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 24),
-                    child: Text('Continue arrastando para o próximo capítulo',
-                        textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: p.mute)),
-                  ),
+                _chapterEnd(p, chapter),
               ],
             ),
           ),
@@ -598,15 +787,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               if (chapter != null) _translationStrip(p),
               Expanded(
                 child: _failed
-                    ? Center(
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          Text('Não deu para carregar o capítulo', style: TextStyle(color: p.fg)),
-                          const SizedBox(height: 12),
-                          FilledButton(onPressed: () => _load(), child: const Text('Tentar de novo')),
-                        ]),
-                      )
+                    ? _errorCard(p)
                     : chapter == null
-                        ? const SizedBox.shrink()
+                        ? Padding(
+                            padding: const EdgeInsets.fromLTRB(28, 40, 28, 0),
+                            child: Skeleton(color: p.chip),
+                          )
                         : _body(p, chapter),
               ),
             ],
