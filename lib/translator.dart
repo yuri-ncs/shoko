@@ -71,7 +71,8 @@ Future<String> aiTranslate(
     throw const TranslateException('endereço ou modelo da IA não configurado');
   }
   final url = Uri.parse(
-    '${cfg.url.trim().replaceAll(RegExp(r'/+$'), '')}/chat/completions',
+    // Aceita o endereço com barra no fim ou já com /chat/completions colado.
+    '${cfg.url.trim().replaceAll(RegExp(r'(/chat/completions)?/*$'), '')}/chat/completions',
   );
   final c = client ?? http.Client();
   try {
@@ -101,8 +102,18 @@ Future<String> aiTranslate(
         throw TranslateException('servidor de IA não respondeu: $e');
       }
       if (r.statusCode != 200) {
+        // O motivo vem no corpo (chave inválida, modelo inexistente, cota…).
+        var why = '';
+        try {
+          final body = jsonDecode(utf8.decode(r.bodyBytes));
+          final err = (body is List ? body.first : body)['error'];
+          why = '${err is Map ? err['message'] : err}';
+        } on Object {
+          why = utf8.decode(r.bodyBytes, allowMalformed: true);
+        }
+        if (why.length > 240) why = '${why.substring(0, 240)}…';
         throw TranslateException(
-          'servidor de IA respondeu HTTP ${r.statusCode}',
+          'servidor de IA respondeu HTTP ${r.statusCode}${why.trim().isEmpty ? '' : ': ${why.trim()}'}',
         );
       }
       String? translated;
