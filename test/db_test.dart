@@ -148,6 +148,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     expect(n.title, 'Velha');
     expect(n.pointerOrd, 3);
     expect(n.cover, isNull);
+    expect(n.notify, isTrue);
     await migrated.appendChapters(n.id, refs(1, 1), ch(1), t1);
     await migrated.saveTranslation((await migrated.chapter(n.id, 1))!.id, 'pt');
     expect((await migrated.chapter(n.id, 1))!.translated, 'pt');
@@ -231,5 +232,39 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     expect((await db.chapter(id, 2))!.translated, isNull);
     expect((await db.chapter(id, 4))!.content, isNotNull);
     expect(await db.downloadSizes(), {id: 10});
+  });
+
+  test('sino por obra: ligado por padrão e guardado', () async {
+    expect((await db.novel(id))!.notify, isTrue);
+    await db.setNotify(id, false);
+    expect((await db.novels()).single.notify, isFalse);
+  });
+
+  test('backup com capítulos baixados e sem progresso', () async {
+    await db.openChapter(id, 3);
+    await db.saveContent((await db.chapter(id, 2))!.id, 'texto');
+    await db.saveTranslation((await db.chapter(id, 2))!.id, 'tradução');
+    await db.setSetting('font_size', '20');
+    final data = await db.exportData(progress: false, settings: false, content: true);
+    await db.close();
+    db = await Db.open(path: inMemoryDatabasePath, factory: databaseFactoryFfi);
+    expect(await db.importData(data, t1), 1);
+    final n = (await db.novels()).single;
+    expect(n.pointerOrd, 0);
+    expect(await db.getSetting('font_size'), isNull);
+    final c = (await db.chapter(n.id, 2))!;
+    expect((c.content, c.translated), ('texto', 'tradução'));
+    expect((await db.chapter(n.id, 1))!.content, isNull);
+  });
+
+  test('apagar lidos de todas as obras e quanto isso libera', () async {
+    for (final ord in [1, 2, 4]) {
+      await db.saveContent((await db.chapter(id, ord))!.id, 'x' * 10);
+    }
+    await db.openChapter(id, 3);
+    expect(await db.readDownloadSize(), 20);
+    expect(await db.clearAllReadContent(), 2);
+    expect(await db.readDownloadSize(), 0);
+    expect((await db.chapter(id, 4))!.content, isNotNull);
   });
 }

@@ -105,7 +105,10 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _refresh() async {
-    final result = await checkAll(db, onNew: notifyNew);
+    final result = await checkAll(
+      db,
+      onNew: (n, c) => notifyIfAllowed(db, n, c),
+    );
     await _load();
     if (result.failed > 0 && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

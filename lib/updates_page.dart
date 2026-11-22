@@ -39,7 +39,7 @@ class _UpdatesPageState extends State<UpdatesPage> {
     });
     final result = await checkAll(
       db,
-      onNew: notifyNew,
+      onNew: (n, c) => notifyIfAllowed(db, n, c),
       onProgress: (done, total) {
         if (mounted) {
           setState(() {

@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
@@ -19,6 +20,9 @@ class NovelRow {
   /// Imagem da capa, baixada uma vez; null enquanto não foi.
   final Uint8List? cover;
 
+  /// Avisar de capítulos novos desta obra (o sino da tela de notificações).
+  final bool notify;
+
   NovelRow.fromMap(Map<String, Object?> m)
     : id = m['id'] as int,
       slug = m['slug'] as String,
@@ -33,7 +37,8 @@ class NovelRow {
       unread = m['unread'] as int,
       total = m['total'] as int,
       downloaded = m['downloaded'] as int,
-      cover = m['cover'] as Uint8List?;
+      cover = m['cover'] as Uint8List?,
+      notify = m['notify'] != 0;
 }
 
 class ChapterRow {
@@ -67,7 +72,7 @@ class Db {
     final db = await f.openDatabase(
       path ?? p.join(await f.getDatabasesPath(), 'shoko.db'),
       options: OpenDatabaseOptions(
-        version: 3,
+        version: 4,
         // A tela e a tarefa diária abrem o mesmo arquivo; com instância única,
         // o close() de uma fecharia a conexão da outra.
         singleInstance: false,
@@ -78,12 +83,18 @@ class Db {
           if (from < 3) {
             await db.execute('ALTER TABLE chapters ADD COLUMN translated TEXT');
           }
+          if (from < 4) {
+            await db.execute(
+              'ALTER TABLE novels ADD COLUMN notify INTEGER NOT NULL DEFAULT 1',
+            );
+          }
         },
         onCreate: (db, _) async {
           await db.execute('''
 CREATE TABLE novels(id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL,
   cover_url TEXT NOT NULL, latest_url TEXT NOT NULL, pointer_ord INTEGER NOT NULL DEFAULT 0,
-  pointer_offset REAL NOT NULL DEFAULT 0, checked_at INTEGER, cover BLOB)''');
+  pointer_offset REAL NOT NULL DEFAULT 0, checked_at INTEGER, cover BLOB,
+  notify INTEGER NOT NULL DEFAULT 1)''');
           // As duas UNIQUE são os índices que atendem todo WHERE novel_id = ?.
           await db.execute('''
 CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INTEGER NOT NULL,
@@ -242,9 +253,15 @@ WHERE novel_id = ? AND content IS NOT NULL
 
   // ---------------------------------------------------------------- backup
 
-  /// Biblioteca, progresso e configurações. Texto dos capítulos e capas ficam
-  /// de fora: são grandes e o app baixa de novo.
-  Future<Map<String, Object?>> exportData() async {
+  /// Backup em um mapa JSON. A biblioteca (obras e lista de capítulos) entra
+  /// sempre; [progress] leva o ponto de leitura, [settings] os ajustes e
+  /// [content] o texto dos capítulos baixados, que deixa o arquivo pesado.
+  /// As capas ficam de fora: o app baixa de novo.
+  Future<Map<String, Object?>> exportData({
+    bool progress = true,
+    bool settings = true,
+    bool content = false,
+  }) async {
     // Histórico inteiro de propósito: é um backup. LIMIT como teto de segurança.
     final novels = await _db.query(
       'novels',
@@ -260,24 +277,31 @@ WHERE novel_id = ? AND content IS NOT NULL
       orderBy: 'id',
       limit: 500,
     );
-    final settings = await _db.query('settings', limit: 200);
+    final saved = settings
+        ? await _db.query('settings', limit: 200)
+        : const <Map<String, Object?>>[];
     return {
       'app': 'shoko',
-      'version': 1,
+      'version': 2,
       'novels': [
         for (final n in novels)
           {
             ...n,
+            if (!progress) ...{'pointer_ord': 0, 'pointer_offset': 0.0},
             'chapters': await _db.query(
               'chapters',
-              columns: ['title', 'url'],
+              columns: [
+                'title',
+                'url',
+                if (content) ...['content', 'translated'],
+              ],
               where: 'novel_id = ?',
               whereArgs: [n['id']],
               orderBy: 'ord',
             ),
           }..remove('id'),
       ],
-      'settings': {for (final s in settings) s['key'] as String: s['value']},
+      'settings': {for (final s in saved) s['key'] as String: s['value']},
     };
   }
 
@@ -286,7 +310,14 @@ WHERE novel_id = ? AND content IS NOT NULL
   /// Lança [FormatException] sem alterar nada se [data] não for um backup válido.
   Future<int> importData(Object? data, DateTime now) async {
     final List<
-      ({NovelInfo info, int ord, double offset, List<ChapterRef> chapters})
+      ({
+        NovelInfo info,
+        int ord,
+        double offset,
+        List<ChapterRef> chapters,
+        // Texto guardado no backup, por URL do capítulo (original, tradução).
+        Map<String, (String, String?)> texts,
+      })
     >
     novels;
     final Map<String, String> settings;
@@ -310,6 +341,14 @@ WHERE novel_id = ? AND content IS NOT NULL
               for (final c in (n['chapters'] as List).cast<Map>())
                 ChapterRef(c['title'] as String, c['url'] as String),
             ],
+            texts: {
+              for (final c in (n['chapters'] as List).cast<Map>())
+                if (c['content'] != null)
+                  c['url'] as String: (
+                    c['content'] as String,
+                    c['translated'] as String?,
+                  ),
+            },
           ),
       ];
       settings = {
@@ -339,6 +378,14 @@ WHERE novel_id = ? AND content IS NOT NULL
             'checked_at': now.millisecondsSinceEpoch,
           });
           await _insertChapters(tx, id, n.chapters, 0);
+          for (final t in n.texts.entries) {
+            await tx.update(
+              'chapters',
+              {'content': t.value.$1, 'translated': t.value.$2},
+              where: 'novel_id = ? AND url = ?',
+              whereArgs: [id, t.key],
+            );
+          }
           added++;
         } else {
           await tx.update(
@@ -369,6 +416,40 @@ WHERE novel_id = ? AND content IS NOT NULL
       limit: 1,
     );
     return rows.isEmpty ? null : rows.first['url'] as String;
+  }
+
+  Future<void> setNotify(int novelId, bool notify) => _db.update(
+    'novels',
+    {'notify': notify ? 1 : 0},
+    where: 'id = ?',
+    whereArgs: [novelId],
+  );
+
+  /// Bytes de texto guardado em capítulos já lidos, somando todas as obras.
+  /// Varre os capítulos baixados; chamado só ao abrir a tela de armazenamento.
+  Future<int> readDownloadSize() async {
+    final rows = await _db.rawQuery('''
+SELECT SUM(LENGTH(c.content) + COALESCE(LENGTH(c.translated), 0)) AS size
+FROM chapters c JOIN novels n ON n.id = c.novel_id
+WHERE c.content IS NOT NULL AND c.ord < n.pointer_ord''');
+    return (rows.first['size'] as int?) ?? 0;
+  }
+
+  /// Apaga o texto de tudo o que já foi lido, em todas as obras. Devolve quantos capítulos.
+  Future<int> clearAllReadContent() => _db.rawUpdate(
+    '''
+UPDATE chapters SET content = NULL, translated = NULL
+WHERE content IS NOT NULL
+  AND ord < (SELECT pointer_ord FROM novels WHERE novels.id = chapters.novel_id)''',
+  );
+
+  /// Tamanho do arquivo do banco, ou 0 se não der para medir (banco em memória).
+  Future<int> fileSize() async {
+    try {
+      return await File(_db.path).length();
+    } on FileSystemException {
+      return 0;
+    }
   }
 
   Future<void> saveCover(int novelId, Uint8List bytes) => _db.update(

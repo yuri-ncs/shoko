@@ -11,6 +11,7 @@ import 'freewebnovel.dart';
 import 'browser_client.dart';
 import 'models.dart';
 import 'session.dart';
+import 'theme.dart' show notificationsEnabledKey;
 import 'translator.dart';
 
 const _dailyTask = 'daily-check';
@@ -175,6 +176,14 @@ Future<void> notifyNew(NovelRow novel, int count) => _plugin.show(
   payload: '${novel.id}',
 );
 
+/// Avisa de capítulos novos, respeitando a chave geral e o sino da obra.
+Future<void> notifyIfAllowed(Db db, NovelRow novel, int count) async {
+  if (!novel.notify || await db.getSetting(notificationsEnabledKey) == '0') {
+    return;
+  }
+  await notifyNew(novel, count);
+}
+
 /// Id da novel, se o app foi aberto pelo toque numa notificação.
 Future<int?> launchNovelId() async {
   final d = await _plugin.getNotificationAppLaunchDetails();
@@ -221,7 +230,7 @@ void callbackDispatcher() {
     try {
       await initNotifications();
       httpClient = BrowserClient(await customUserAgent(db));
-      await checkAll(db, onNew: notifyNew);
+      await checkAll(db, onNew: (n, c) => notifyIfAllowed(db, n, c));
     } finally {
       await db.close();
     }

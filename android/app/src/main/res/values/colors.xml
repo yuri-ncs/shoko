@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fundo da abertura (tela 38 do design): a cor da marca. -->
+    <color name="splash">#141210</color>
+</resources>

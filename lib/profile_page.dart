@@ -1,19 +1,18 @@
-import 'dart:convert';
-import 'dart:io';
-import 'dart:typed_data';
-
-import 'package:file_picker/file_picker.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'about_page.dart';
 import 'appearance_page.dart';
+import 'backup_page.dart';
 import 'browser_client.dart';
 import 'freewebnovel.dart' show httpClient;
 import 'gaps.dart' show detectGapsKey;
 import 'main.dart' show db;
+import 'notifications_page.dart';
 import 'session.dart';
 import 'shell.dart' show libraryChanged;
+import 'storage_page.dart';
 import 'theme.dart';
 import 'translator.dart';
 
@@ -36,6 +35,7 @@ class _ProfilePageState extends State<ProfilePage> {
       _translator = 'off',
       _userAgent = '';
   bool _serif = true, _keepOn = true, _detectGaps = false;
+  bool _notifications = true;
   int _font = 18;
 
   @override
@@ -63,6 +63,7 @@ class _ProfilePageState extends State<ProfilePage> {
         double.tryParse(await db.getSetting(readerFontKey) ?? '')?.round() ??
         18;
     final ua = await customUserAgent(db);
+    final notifications = await db.getSetting(notificationsEnabledKey) != '0';
     if (!mounted) return;
     setState(() {
       _name = name == null || name.isEmpty ? 'Leitor' : name;
@@ -73,7 +74,16 @@ class _ProfilePageState extends State<ProfilePage> {
       _detectGaps = detect;
       _font = font;
       _userAgent = ua;
+      _notifications = notifications;
     });
+  }
+
+  Future<void> _open(Widget page) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => page),
+    );
+    await _loadPrefs();
   }
 
   Future<void> _set(String key, String value) async {
@@ -141,66 +151,9 @@ class _ProfilePageState extends State<ProfilePage> {
     await _loadPrefs();
   }
 
-  Future<void> _backupSheet() => showModalBottomSheet<void>(
-    context: context,
-    builder: (ctx) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            leading: Icon(Symbols.backup_rounded),
-            title: Text('Criar backup'),
-            subtitle: Text('Biblioteca, progresso e ajustes num arquivo'),
-            onTap: () {
-              Navigator.pop(ctx);
-              _exportBackup();
-            },
-          ),
-          ListTile(
-            leading: Icon(Symbols.settings_backup_restore_rounded),
-            title: Text('Restaurar backup'),
-            subtitle: Text('A partir de um arquivo'),
-            onTap: () {
-              Navigator.pop(ctx);
-              _importBackup();
-            },
-          ),
-        ],
-      ),
-    ),
-  );
-
   void _say(String text) {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-    }
-  }
-
-  Future<void> _exportBackup() async {
-    final bytes = utf8.encode(jsonEncode(await db.exportData()));
-    final saved = await FilePicker.saveFile(
-      fileName: 'shoko-backup.json',
-      bytes: Uint8List.fromList(bytes),
-      mimeType: 'application/json',
-    );
-    if (saved != null) _say('Backup salvo');
-  }
-
-  Future<void> _importBackup() async {
-    final file = await FilePicker.pickFile();
-    if (file == null) return;
-    try {
-      final bytes = await file.xFile.readAsBytes();
-      final added = await db.importData(
-        jsonDecode(utf8.decode(bytes)),
-        DateTime.now(),
-      );
-      libraryChanged.value++;
-      _say('Backup restaurado: $added novel(s) adicionada(s)');
-    } on FormatException {
-      _say('Esse arquivo não é um backup do Shoko');
-    } on FileSystemException {
-      _say('Não deu para ler o arquivo');
     }
   }
 
@@ -457,6 +410,12 @@ class _ProfilePageState extends State<ProfilePage> {
           ]),
           _group('CONTEÚDO', [
             SettingRow(
+              Symbols.notifications_rounded,
+              'Notificações',
+              value: _notifications ? 'Ligadas' : 'Desligadas',
+              onTap: () => _open(const NotificationsPage()),
+            ),
+            SettingRow(
               Symbols.report_rounded,
               'Detectar capítulos faltando',
               subtitle: 'Avisa quando a numeração pula',
@@ -474,7 +433,17 @@ class _ProfilePageState extends State<ProfilePage> {
             SettingRow(
               Symbols.backup_rounded,
               'Backup e restauração',
-              onTap: _backupSheet,
+              onTap: () => _open(const BackupPage()),
+            ),
+            SettingRow(
+              Symbols.sd_storage_rounded,
+              'Armazenamento',
+              onTap: () => _open(const StoragePage()),
+            ),
+            SettingRow(
+              Symbols.info_rounded,
+              'Sobre o Shoko',
+              onTap: () => _open(const AboutPage()),
             ),
           ]),
         ],

@@ -556,3 +556,55 @@ class _SkeletonState extends State<Skeleton>
     ),
   );
 }
+
+const notificationsEnabledKey =
+    'notif_enabled'; // '0' desliga os avisos; ligado por padrão
+const lastBackupKey = 'last_backup'; // milissegundos desde a época
+
+/// Cabeçalho das telas internas: voltar e título em serifa.
+class PageHeader extends StatelessWidget {
+  final String title;
+  final List<Widget> actions;
+  const PageHeader(this.title, {super.key, this.actions = const []});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(6, 6, 8, 0),
+    child: Row(
+      children: [
+        IconButton(
+          icon: const Icon(Symbols.arrow_back_rounded),
+          tooltip: 'Voltar',
+          onPressed: () => Navigator.pop(context),
+        ),
+        Expanded(
+          child: Text(
+            title,
+            style: GoogleFonts.instrumentSerif(fontSize: 34, height: 1.1),
+          ),
+        ),
+        ...actions,
+      ],
+    ),
+  );
+}
+
+/// Título de grupo com margem padrão (kicker acima de um [GroupCard]).
+class GroupTitle extends StatelessWidget {
+  final String text;
+  final String? trailing;
+  const GroupTitle(this.text, {super.key, this.trailing});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(22, 24, 22, 8),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Kicker(text),
+        if (trailing != null)
+          Text(trailing!, style: TextStyle(fontSize: 12, color: shokoDim)),
+      ],
+    ),
+  );
+}
