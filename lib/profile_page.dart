@@ -59,8 +59,10 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   String _appIcon = 'Editorial';
+  String _defaultUa = ''; // o User-Agent do WebView do aparelho
 
   Future<void> _loadPrefs() async {
+    if (_defaultUa.isEmpty) _defaultUa = await deviceUserAgent();
     final icon = await db.getSetting(appIconKey);
     _appIcon =
         appIcons.where((i) => i.$2 == icon).firstOrNull?.$1 ?? 'Editorial';
@@ -149,14 +151,18 @@ class _ProfilePageState extends State<ProfilePage> {
 
   /// Navegador que o app anuncia ao site (User-Agent do WebView das requisições).
   Future<void> _editUserAgent() async {
-    final ua = await _ask(
+    var ua = await _ask(
       'Navegador anunciado',
-      _userAgent,
+      // Sem escolha própria, mostra o padrão em uso para ver e editar.
+      _userAgent.isEmpty ? _defaultUa : _userAgent,
       label: 'User-Agent',
-      helper: 'Vazio = o do navegador do aparelho',
-      lines: 3,
+      helper: 'Vazio = volta ao padrão do aparelho',
+      lines: 4,
     );
-    if (ua == null || ua == _userAgent) return;
+    if (ua == null) return;
+    // Igual ao padrão não é personalizar: continua acompanhando o aparelho.
+    if (ua.trim() == _defaultUa) ua = '';
+    if (ua == _userAgent) return;
     await setCustomUserAgent(db, ua);
     httpClient = BrowserClient(ua);
     await _loadPrefs();
@@ -379,6 +385,9 @@ class _ProfilePageState extends State<ProfilePage> {
             SettingRow(
               Symbols.public_rounded,
               'Navegador anunciado',
+              subtitle: _userAgent.isEmpty
+                  ? (_defaultUa.isEmpty ? null : _defaultUa)
+                  : _userAgent,
               value: _userAgent.isEmpty ? 'Padrão' : 'Personalizado',
               onTap: _editUserAgent,
             ),

@@ -6,6 +6,16 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'freewebnovel.dart' show baseUrl;
 
+/// User-Agent padrão do WebView do aparelho: o que vai ao site quando o dono
+/// não escolheu outro. Vazio se o WebView não responder.
+Future<String> deviceUserAgent() async {
+  try {
+    return await WebViewController().getUserAgent() ?? '';
+  } on Object {
+    return '';
+  }
+}
+
 /// Cliente HTTP que faz cada requisição com `fetch()` dentro de um WebView
 /// invisível aberto no próprio site. Quem fala com o site é um navegador de
 /// verdade, com os cookies dele (os mesmos da tela de verificação).
