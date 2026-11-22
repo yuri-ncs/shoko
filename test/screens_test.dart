@@ -19,6 +19,7 @@ import 'package:shoko/about_page.dart';
 import 'package:shoko/appearance_page.dart';
 import 'package:shoko/backup_page.dart';
 import 'package:shoko/db.dart';
+import 'package:shoko/explore_page.dart';
 import 'package:shoko/history_page.dart';
 import 'package:shoko/inbox_page.dart';
 import 'package:shoko/language_page.dart';
@@ -32,6 +33,8 @@ import 'package:shoko/reader_page.dart';
 import 'package:shoko/settings_page.dart';
 import 'package:shoko/settings_pages.dart';
 import 'package:shoko/shell.dart';
+import 'package:shoko/source.dart';
+import 'package:shoko/sources.dart';
 import 'package:shoko/sources_page.dart';
 import 'package:shoko/storage_page.dart';
 import 'package:shoko/theme.dart';
@@ -213,6 +216,7 @@ void main() {
     Widget page, {
     String theme = 'dark',
     VoidCallback? before,
+    Future<void> Function(WidgetTester tester)? act,
   }) async {
     tester.view.physicalSize = _size * 2;
     tester.view.devicePixelRatio = 2;
@@ -234,11 +238,19 @@ void main() {
       ),
     );
     // O banco e as fontes respondem em tempo real: alterna espera real e quadros.
-    for (var i = 0; i < 8; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 60)),
-      );
-      await tester.pump(const Duration(milliseconds: 250));
+    Future<void> settle() async {
+      for (var i = 0; i < 8; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 60)),
+        );
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+    }
+
+    await settle();
+    if (act != null) {
+      await act(tester);
+      await settle();
     }
     await tester.runAsync(() => GoogleFonts.pendingFonts());
     await tester.pump(const Duration(milliseconds: 400));
@@ -380,6 +392,55 @@ void main() {
     });
   });
 
+  // Explorar com duas fontes (uma falhando) e a obra cuja fonte foi removida.
+  testWidgets('05-busca-fontes', (t) async {
+    sourceRegistry.set(
+      [
+        const FreewebnovelSource(),
+        _FakeSource('teste/vale', 'Vale das Novels', [
+          'O Farol de Vidro',
+          'O Farol e a Maré',
+        ]),
+        _FakeSource('teste/harbor', 'Harbor Reads', null),
+      ],
+      {'teste/vale', 'teste/harbor'},
+    );
+    await shot(
+      t,
+      '05-busca-fontes',
+      const Scaffold(body: ExplorePage()),
+      act: (t) async {
+        await t.enterText(find.byType(TextField), 'farol');
+        await t.testTextInput.receiveAction(TextInputAction.search);
+      },
+    );
+    sourceRegistry.set([const FreewebnovelSource()], {builtinSourceId});
+  });
+  testWidgets('06-obra-sem-fonte', (t) async {
+    late int id;
+    await t.runAsync(() async {
+      id = await app.db.addNovel(
+        NovelInfo(
+          'a-ponte-de-cordas',
+          'A Ponte de Cordas',
+          '',
+          'https://vale.example/ponte/3',
+          author: 'Autora de Teste',
+          status: 'OnGoing',
+          synopsis: 'Uma ponte que ninguém lembra de ter construído.',
+        ),
+        [
+          for (var n = 1; n <= 3; n++)
+            ChapterRef('Capítulo $n', 'https://vale.example/ponte/$n'),
+        ],
+        DateTime.now(),
+        source: 'teste/removida',
+      );
+    });
+    await shot(t, '06-obra-sem-fonte', NovelPage(novelId: id));
+    await t.runAsync(() => app.db.deleteNovel(id));
+  });
+
   // Tema claro (telas 40 e 41).
   testWidgets(
     '40-inicio-claro',
@@ -396,4 +457,30 @@ void main() {
     (t) =>
         shot(t, '41-obra-claro', NovelPage(novelId: novelId), theme: 'light'),
   );
+}
+
+/// Fonte de mentira para as imagens: devolve [titles], ou falha se for null.
+class _FakeSource implements Source {
+  @override
+  final String id, name;
+  final List<String>? titles;
+  _FakeSource(this.id, this.name, this.titles);
+  @override
+  String get lang => 'pt-BR';
+  @override
+  Future<List<SearchResult>> search(String query) async => titles == null
+      ? throw const FetchException('HTTP 403', blocked: true)
+      : [
+          for (final (i, t) in titles!.indexed)
+            SearchResult('k$i', t, '', sourceId: id),
+        ];
+  @override
+  Future<NovelInfo> novel(String key) => throw UnimplementedError();
+  @override
+  Future<List<ChapterRef>> chapters(String key, {String? afterUrl}) =>
+      throw UnimplementedError();
+  @override
+  Future<ChapterContent> chapter(String url) => throw UnimplementedError();
+  @override
+  Future<Uint8List?> cover(String url) async => null;
 }

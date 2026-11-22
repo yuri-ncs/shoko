@@ -14,13 +14,16 @@ String fx(String name) => File('test/fixtures/$name').readAsStringSync();
 class _Fake implements Source {
   @override
   final String id;
-  _Fake(this.id);
+  final Object? fail;
+  _Fake(this.id, {this.fail});
   @override
   String get name => 'Fonte $id';
   @override
   String get lang => 'en';
   @override
-  Future<List<SearchResult>> search(String query) async => const [];
+  Future<List<SearchResult>> search(String query) async => fail != null
+      ? throw fail!
+      : [SearchResult('k-$id', '$query em $id', '', sourceId: id)];
   @override
   Future<NovelInfo> novel(String key) async => NovelInfo(key, key, '', '');
   @override
@@ -42,6 +45,33 @@ void main() {
     expect(r.byId('nao-existe'), isNull);
     expect(r.enabled.map((s) => s.id), ['b', 'a']);
   });
+
+  test(
+    'busca em todas as ligadas: uma que falha não derruba as outras',
+    () async {
+      final r = SourceRegistry()
+        ..set(
+          [
+            _Fake('b'),
+            _Fake('quebrada', fail: StateError('script com defeito')),
+            _Fake(
+              'travada',
+              fail: const FetchException('HTTP 403', blocked: true),
+            ),
+            _Fake('desligada'),
+            _Fake('a'),
+          ],
+          {'b', 'quebrada', 'travada', 'a'},
+        );
+      final groups = await searchAll('farol', registry: r);
+      expect(groups.map((g) => g.source.id), ['b', 'quebrada', 'travada', 'a']);
+      expect(groups[0].results.single.title, 'farol em b');
+      expect(groups[3].results.single.sourceId, 'a');
+      expect([groups[1].error, groups[1].blocked], [isNotNull, isFalse]);
+      expect(groups[1].results, isEmpty);
+      expect([groups[2].error, groups[2].blocked], [isNotNull, isTrue]);
+    },
+  );
 
   test(
     'freewebnovel como fonte devolve o mesmo que as funções diretas',

@@ -80,6 +80,7 @@ void main() {
     final n = (await db.novels()).single;
     expect(n.id, 7); // capítulos, histórico e avisos apontam para este id
     expect(n.source, 'freewebnovel');
+    expect(n.url, ''); // v11: obras antigas ainda não têm o endereço guardado
     expect(
       [n.slug, n.title, n.pointerOrd, n.pointerOffset, n.pointerDone],
       ['obra-antiga', 'Obra Antiga', 2, .38, false],

@@ -39,6 +39,9 @@ class NovelRow {
   /// Autor, situação ("OnGoing", "Completed") e sinopse, como o site traz.
   final String author, status, synopsis;
 
+  /// Endereço da obra no site; vazio se a fonte não informa.
+  final String url;
+
   /// O capítulo do ponteiro foi lido até o fim. Aberto e largado no meio não
   /// conta como lido: continua nos "não lidos".
   final bool pointerDone;
@@ -80,6 +83,7 @@ class NovelRow {
       author = (m['author'] as String?) ?? '',
       status = (m['status'] as String?) ?? '',
       synopsis = (m['synopsis'] as String?) ?? '',
+      url = (m['url'] as String?) ?? '',
       source = (m['source'] as String?) ?? 'freewebnovel';
 }
 
@@ -154,6 +158,10 @@ const _sourcesTable = '''
 CREATE TABLE sources(id TEXT PRIMARY KEY, name TEXT NOT NULL, lang TEXT NOT NULL,
   origins TEXT NOT NULL, version INTEGER NOT NULL, script TEXT, sha256 TEXT,
   repo_url TEXT, enabled INTEGER NOT NULL DEFAULT 1, position INTEGER NOT NULL DEFAULT 0)''';
+
+/// Versão 11: o endereço da obra no site (para "Copiar link"), que as fontes
+/// de script informam e não dá para montar pelo slug.
+const _v11 = "ALTER TABLE novels ADD COLUMN url TEXT NOT NULL DEFAULT ''";
 
 const _novelColumns =
     'id, slug, title, cover_url, latest_url, pointer_ord, pointer_offset, '
@@ -272,7 +280,7 @@ class Db {
     final db = await f.openDatabase(
       path ?? p.join(await f.getDatabasesPath(), 'shoko.db'),
       options: OpenDatabaseOptions(
-        version: 10,
+        version: 11,
         // A tela e a tarefa diária abrem o mesmo arquivo; com instância única,
         // o close() de uma fecharia a conexão da outra.
         singleInstance: false,
@@ -307,6 +315,7 @@ class Db {
           }
           if (from < 9) await _v9(db);
           if (from < 10) await _v10(db);
+          if (from < 11) await db.execute(_v11);
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -329,6 +338,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
           await db.execute(_logsIndex);
           await _v9(db);
           await _v10(db);
+          await db.execute(_v11);
         },
       ),
     );
@@ -369,6 +379,7 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
       'author': info.author,
       'status': info.status,
       'synopsis': info.synopsis,
+      'url': info.url,
     });
     await _insertChapters(tx, id, chapters, 0);
     return id;
@@ -509,6 +520,7 @@ WHERE novel_id = ? AND content IS NOT NULL
         'title',
         'cover_url',
         'latest_url',
+        'url',
         'pointer_ord',
         'pointer_offset',
       ],
@@ -594,6 +606,7 @@ WHERE novel_id = ? AND content IS NOT NULL
               n['title'] as String,
               n['cover_url'] as String,
               n['latest_url'] as String,
+              url: (n['url'] as String?) ?? '',
             ),
             // Backups antigos (versão 2) não têm fonte: tudo era do freewebnovel.
             source: (n['source'] as String?) ?? 'freewebnovel',
@@ -658,6 +671,7 @@ WHERE novel_id = ? AND content IS NOT NULL
             'slug': n.info.slug,
             'title': n.info.title,
             'cover_url': n.info.coverUrl,
+            'url': n.info.url,
             'latest_url': n.info.latestChapterUrl,
             'pointer_ord': n.ord,
             'pointer_offset': n.offset,
@@ -939,7 +953,12 @@ WHERE content IS NOT NULL
   /// Atualiza autor, situação e sinopse com o que a página da obra traz agora.
   Future<void> saveMeta(int novelId, NovelInfo info) => _db.update(
     'novels',
-    {'author': info.author, 'status': info.status, 'synopsis': info.synopsis},
+    {
+      'author': info.author,
+      'status': info.status,
+      'synopsis': info.synopsis,
+      if (info.url.isNotEmpty) 'url': info.url,
+    },
     where: 'id = ?',
     whereArgs: [novelId],
   );

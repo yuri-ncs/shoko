@@ -49,11 +49,14 @@ Widget _image(Uint8List? bytes) => bytes == null
       );
 
 /// Imagem da capa, do tamanho que o pai der. Com [saved] não usa a rede.
-Widget coverImage(String url, [Uint8List? saved]) =>
-    saved != null || url.isEmpty
+Widget coverImage(
+  String url, [
+  Uint8List? saved,
+  String source = builtinSourceId,
+]) => saved != null || url.isEmpty
     ? _image(saved)
     : FutureBuilder<Uint8List?>(
-        future: _covers[url] ??= loadCover(url),
+        future: _covers[url] ??= loadCover(url, source: source),
         builder: (_, snap) => _image(snap.data),
       );
 

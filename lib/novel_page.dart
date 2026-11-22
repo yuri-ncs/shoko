@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'checker.dart' show downloadAllowed, downloadChapters;
 import 'db.dart';
 import 'freewebnovel.dart' show baseUrl;
+import 'sources.dart' show builtinSourceId, sourceRegistry;
 import 'gaps.dart';
 import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
@@ -99,6 +100,12 @@ class _NovelPageState extends State<NovelPage> {
   Future<void> _download() async {
     final novel = _novel;
     if (novel == null || _downloading) return;
+    if (sourceRegistry.byId(novel.source) == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Obra sem fonte: não há de onde baixar')),
+      );
+      return;
+    }
     setState(() => _downloading = true);
     final allowed = await downloadAllowed(db);
     final n = await downloadChapters(
@@ -231,6 +238,14 @@ class _NovelPageState extends State<NovelPage> {
         .where((c) => c.ord == novel.pointerOrd)
         .firstOrNull;
     final missing = _gaps.values.fold<int>(0, (a, g) => a + g.count);
+    // Sem fonte = a fonte da obra foi removida: nada de checar nem baixar.
+    final source = sourceRegistry.byId(novel.source);
+    // Obras antigas do freewebnovel não têm o endereço guardado: monta pelo slug.
+    final link = novel.url.isNotEmpty
+        ? novel.url
+        : novel.source == builtinSourceId
+        ? '$baseUrl/novel/${novel.slug}'
+        : '';
     final divider = BorderSide(color: shokoLine);
     return Stack(
       children: [
@@ -278,21 +293,20 @@ class _NovelPageState extends State<NovelPage> {
                     Row(
                       spacing: 8,
                       children: [
-                        _round(
-                          Symbols.share_rounded,
-                          'Copiar link da obra',
-                          () async {
-                            await Clipboard.setData(
-                              ClipboardData(
-                                text: '$baseUrl/novel/${novel.slug}',
-                              ),
-                            );
-                            if (!mounted) return;
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Link copiado')),
-                            );
-                          },
-                        ),
+                        if (link.isNotEmpty)
+                          _round(
+                            Symbols.share_rounded,
+                            'Copiar link da obra',
+                            () async {
+                              await Clipboard.setData(
+                                ClipboardData(text: link),
+                              );
+                              if (!mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Link copiado')),
+                              );
+                            },
+                          ),
                         _round(
                           Symbols.delete_rounded,
                           'Remover da biblioteca',
@@ -482,30 +496,51 @@ class _NovelPageState extends State<NovelPage> {
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Row(
+                  crossAxisAlignment: source == null
+                      ? CrossAxisAlignment.start
+                      : CrossAxisAlignment.center,
                   children: [
                     Icon(
-                      Symbols.public_rounded,
-                      color: scheme.onSurfaceVariant,
+                      source == null
+                          ? Symbols.link_off_rounded
+                          : Symbols.public_rounded,
+                      color: source == null
+                          ? accentText
+                          : scheme.onSurfaceVariant,
                     ),
                     SizedBox(width: 12),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Fonte',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: scheme.onSurfaceVariant,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Fonte',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
-                        ),
-                        Text(
-                          'freewebnovel.com',
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w600,
+                          Text(
+                            source?.name ?? 'Sem fonte',
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
-                      ],
+                          if (source == null)
+                            Padding(
+                              padding: EdgeInsets.only(top: 4),
+                              child: Text(
+                                'A fonte desta obra foi removida. O que já foi baixado continua abrindo; ela volta a atualizar e baixar quando a fonte for adicionada de novo em Configurações → Fontes.',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  height: 1.45,
+                                  color: shokoSoft,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ],
                 ),

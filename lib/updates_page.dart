@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'banner.dart';
 import 'checker.dart';
-import 'sources.dart' show sourceOrigin;
+import 'sources.dart' show sourceOrigin, sourceRegistry;
 import 'db.dart';
 import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
@@ -25,6 +25,12 @@ class _UpdatesPageState extends State<UpdatesPage> {
   bool _running = false;
   int _done = 0, _total = 0;
   CheckResult? _result;
+
+  /// O nome da fonte, se for uma só; senão, quantas são.
+  String get _sourcesLabel {
+    final all = sourceRegistry.all;
+    return all.length == 1 ? all.first.name : '${all.length} fontes';
+  }
 
   @override
   void initState() {
@@ -151,7 +157,7 @@ class _UpdatesPageState extends State<UpdatesPage> {
                       SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'freewebnovel',
+                          _sourcesLabel,
                           style: TextStyle(fontSize: 13.5),
                         ),
                       ),
@@ -186,8 +192,8 @@ class _UpdatesPageState extends State<UpdatesPage> {
                         children: [
                           Text(
                             result.blocked
-                                ? 'freewebnovel pediu verificação'
-                                : 'freewebnovel não respondeu',
+                                ? '${sourceRegistry.byId(result.blockedSources.first)?.name ?? 'Uma fonte'} pediu verificação'
+                                : '${sourceRegistry.all.length == 1 ? _sourcesLabel : 'Uma fonte'} não respondeu',
                             style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w600,

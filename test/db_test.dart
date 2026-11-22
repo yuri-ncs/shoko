@@ -605,4 +605,42 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     expect(await db.history(), isEmpty);
     expect(await db.events(), isEmpty);
   });
+
+  test(
+    'endereço da obra: guardado ao adicionar, ao atualizar e no backup',
+    () async {
+      final id = await db.addNovel(
+        const NovelInfo(
+          'k',
+          'Obra',
+          '',
+          'https://x.example/c1',
+          url: 'https://x.example/obra',
+        ),
+        const [ChapterRef('C1', 'https://x.example/c1')],
+        DateTime(2026),
+        source: 'teste/x',
+      );
+      expect((await db.novel(id))!.url, 'https://x.example/obra');
+      await db.saveMeta(
+        id,
+        const NovelInfo(
+          'k',
+          'Obra',
+          '',
+          'https://x.example/c1',
+          url: 'https://x.example/nova',
+        ),
+      );
+      expect((await db.novel(id))!.url, 'https://x.example/nova');
+
+      final backup = await db.exportData();
+      await db.deleteNovel(id);
+      await db.importData(backup, DateTime(2026));
+      expect(
+        (await db.novels()).singleWhere((n) => n.source == 'teste/x').url,
+        'https://x.example/nova',
+      );
+    },
+  );
 }

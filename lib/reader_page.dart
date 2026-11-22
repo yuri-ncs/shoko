@@ -6,7 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'checker.dart' show sourceOf;
-import 'sources.dart' show sourceOrigin;
+import 'source.dart' show SourceMissing;
+import 'sources.dart' show sourceOrigin, sourceRegistry;
 import 'db.dart';
 import 'gaps.dart';
 import 'library_page.dart' show coverImage;
@@ -255,9 +256,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (auto && chapter?.translated == null) _toggleTranslation();
       if (auto && chapter?.translated != null) _warmNext();
     } on Exception catch (e) {
+      final sourceId = (await db.novel(widget.novelId))?.source;
+      if (!mounted) return;
       if (e is FetchException && e.blocked && !retried) {
-        final origin = sourceOrigin((await db.novel(widget.novelId))?.source);
-        if (!mounted) return;
+        final origin = sourceOrigin(sourceId);
         if (await verifySite(context, origin: origin)) {
           return _load(retried: true);
         }
@@ -267,10 +269,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         setState(() {
           _retrying = false;
           _failed = true;
+          final name = sourceRegistry.byId(sourceId ?? '')?.name ?? 'A fonte';
           _error = switch (e) {
-            FetchException(:final message) => message,
-            ParseException(:final message) => message,
-            _ => '$e',
+            SourceMissing() =>
+              'Esta obra está sem fonte: só abrem os capítulos já baixados. '
+                  'Adicione a fonte de novo em Configurações → Fontes.',
+            FetchException(:final message) => '$name não respondeu\n$message',
+            ParseException(:final message) => '$name não respondeu\n$message',
+            _ => '$name não respondeu\n$e',
           };
         });
       }
@@ -881,7 +887,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             ),
             SizedBox(height: 12),
             Text(
-              'freewebnovel não respondeu\n$_error',
+              _error,
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 12,

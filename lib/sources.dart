@@ -113,3 +113,40 @@ String sourceOrigin(String? sourceId, {SourceRegistry? registry}) {
       : (registry ?? sourceRegistry).byId(sourceId);
   return source is ScriptSource ? source.origin : fwn.baseUrl;
 }
+
+/// O que uma fonte respondeu à busca: resultados, ou o motivo da falha.
+class SourceResults {
+  final Source source;
+  final List<SearchResult> results;
+  final String? error;
+
+  /// A fonte pediu verificação de navegador.
+  final bool blocked;
+  const SourceResults(
+    this.source, {
+    this.results = const [],
+    this.error,
+    this.blocked = false,
+  });
+}
+
+/// Busca [query] em todas as fontes ligadas, ao mesmo tempo, e devolve um
+/// grupo por fonte, na ordem de prioridade. Fonte que falha vira um grupo com
+/// [SourceResults.error]; as outras seguem.
+Future<List<SourceResults>> searchAll(
+  String query, {
+  SourceRegistry? registry,
+}) => Future.wait([
+  for (final source in (registry ?? sourceRegistry).enabled)
+    () async {
+      try {
+        return SourceResults(source, results: await source.search(query));
+      } on Object catch (e) {
+        return SourceResults(
+          source,
+          error: e is FetchException ? e.message : '$e',
+          blocked: e is FetchException && e.blocked,
+        );
+      }
+    }(),
+]);

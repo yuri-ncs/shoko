@@ -13,6 +13,7 @@ import 'permission_sheet.dart';
 import 'shell.dart' show libraryChanged, shellTab;
 import 'settings_pages.dart';
 import 'settings_widgets.dart';
+import 'sources_page.dart';
 import 'shelves.dart';
 import 'theme.dart';
 import 'verify_page.dart';
@@ -20,7 +21,8 @@ import 'verify_page.dart';
 const _recentKey = 'recent_searches';
 
 /// Aba Explorar (telas 04 e 05): busca por nome ou link e buscas recentes.
-/// Catálogo, gêneros, populares e filtros dependem de fontes que o app ainda não tem.
+/// A busca roda em todas as fontes ligadas e mostra os resultados por fonte.
+/// Catálogo, gêneros, populares e filtros não existem: o app não tem catálogo próprio.
 class ExplorePage extends StatefulWidget {
   const ExplorePage({super.key});
 
@@ -32,7 +34,7 @@ class _ExplorePageState extends State<ExplorePage> {
   final _text = TextEditingController();
   bool _busy = false;
   String _query = '';
-  List<SearchResult>? _results;
+  List<SourceResults>? _results; // um grupo por fonte ligada
   List<String> _recent = [];
 
   @override
@@ -67,6 +69,7 @@ class _ExplorePageState extends State<ExplorePage> {
   Future<void> _run(
     Future<void> Function() action, {
     bool retried = false,
+    String source = builtinSourceId,
   }) async {
     setState(() => _busy = true);
     try {
@@ -77,8 +80,8 @@ class _ExplorePageState extends State<ExplorePage> {
       if (e is FetchException &&
           e.blocked &&
           !retried &&
-          await verifySite(context)) {
-        return _run(action, retried: true);
+          await verifySite(context, origin: sourceOrigin(source))) {
+        return _run(action, retried: true, source: source);
       }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -86,7 +89,7 @@ class _ExplorePageState extends State<ExplorePage> {
           content: Text('Não deu para carregar.'),
           action: SnackBarAction(
             label: 'Tentar de novo',
-            onPressed: () => _run(action),
+            onPressed: () => _run(action, source: source),
           ),
         ),
       );
@@ -105,9 +108,11 @@ class _ExplorePageState extends State<ExplorePage> {
       _add(slug);
     } else {
       _run(() async {
-        final results = await sourceRegistry
-            .byId(builtinSourceId)!
-            .search(input);
+        // Fonte que falha vira uma linha de erro no grupo dela; não lança.
+        final results = await searchAll(input);
+        for (final g in results.where((g) => g.error != null)) {
+          await db.addLog('ERRO', g.source.name, 'busca: ${g.error}');
+        }
         await _remember(input);
         if (mounted) {
           setState(() {
@@ -151,12 +156,45 @@ class _ExplorePageState extends State<ExplorePage> {
     _clear();
     shellTab.value = 1;
     await maybeAskNotifications(context);
-  });
+  }, source: source);
 
-  Widget _result(SearchResult r) {
+  /// Linha no lugar dos resultados de uma fonte que falhou.
+  Widget _failure(SourceResults g) => Padding(
+    padding: EdgeInsets.fromLTRB(22, 10, 10, 2),
+    child: Row(
+      children: [
+        Icon(Symbols.error_rounded, size: 20, color: accentText),
+        SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            g.blocked
+                ? '${g.source.name} pediu verificação de navegador'
+                : '${g.source.name} não respondeu',
+            style: TextStyle(fontSize: 13.5, color: shokoSoft),
+          ),
+        ),
+        if (g.blocked)
+          TextButton(
+            onPressed: () async {
+              if (await verifySite(
+                context,
+                origin: sourceOrigin(g.source.id),
+              )) {
+                _submit(_query);
+              }
+            },
+            child: Text('Verificar'),
+          )
+        else
+          SizedBox(height: 40),
+      ],
+    ),
+  );
+
+  Widget _result(SearchResult r, String sourceName) {
     final scheme = Theme.of(context).colorScheme;
     return InkWell(
-      onTap: _busy ? null : () => _add(r.slug),
+      onTap: _busy ? null : () => _add(r.slug, source: r.sourceId),
       child: Container(
         margin: EdgeInsets.symmetric(horizontal: 22),
         padding: EdgeInsets.symmetric(vertical: 12),
@@ -170,7 +208,7 @@ class _ExplorePageState extends State<ExplorePage> {
               child: SizedBox(
                 width: 56,
                 height: 80,
-                child: coverImage(r.coverUrl),
+                child: coverImage(r.coverUrl, null, r.sourceId),
               ),
             ),
             SizedBox(width: 14),
@@ -194,7 +232,7 @@ class _ExplorePageState extends State<ExplorePage> {
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
-                      'freewebnovel',
+                      sourceName,
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
@@ -224,6 +262,8 @@ class _ExplorePageState extends State<ExplorePage> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final results = _results;
+    final total = results?.fold<int>(0, (a, g) => a + g.results.length) ?? 0;
+    final failed = results?.any((g) => g.error != null) ?? false;
     return SafeArea(
       bottom: false,
       child: Column(
@@ -322,7 +362,8 @@ class _ExplorePageState extends State<ExplorePage> {
                   Padding(
                     padding: EdgeInsets.fromLTRB(22, 16, 22, 4),
                     child: Text(
-                      '${results.length} ${results.length == 1 ? 'resultado' : 'resultados'}',
+                      '$total ${total == 1 ? 'resultado' : 'resultados'}'
+                      '${results.length > 1 ? ' em ${results.length} fontes' : ''}',
                       style: TextStyle(
                         fontSize: 12.5,
                         color: scheme.onSurfaceVariant,
@@ -330,6 +371,32 @@ class _ExplorePageState extends State<ExplorePage> {
                     ),
                   ),
                   if (results.isEmpty)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(40, 50, 40, 0),
+                      child: Column(
+                        children: [
+                          Text(
+                            'Nenhuma fonte ligada para buscar.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 14,
+                              height: 1.5,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                builder: (_) => const SourcesPage(),
+                              ),
+                            ),
+                            child: Text('Abrir Fontes'),
+                          ),
+                        ],
+                      ),
+                    )
+                  else if (total == 0 && !failed)
                     Padding(
                       padding: EdgeInsets.fromLTRB(40, 50, 40, 0),
                       child: Column(
@@ -350,7 +417,18 @@ class _ExplorePageState extends State<ExplorePage> {
                         ],
                       ),
                     ),
-                  for (final r in results) _result(r),
+                  for (final g in results) ...[
+                    // Com uma fonte só, o selo em cada resultado já diz de onde veio.
+                    if (results.length > 1)
+                      GroupTitle(
+                        g.source.name.toUpperCase(),
+                        trailing: g.error != null
+                            ? null
+                            : '${g.results.length}',
+                      ),
+                    if (g.error != null) _failure(g),
+                    for (final r in g.results) _result(r, g.source.name),
+                  ],
                 ],
               ],
             ),
