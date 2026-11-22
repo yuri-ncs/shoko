@@ -20,7 +20,10 @@ const readerFollowAppKey = 'reader_follow_app',
     readerJustifyKey = 'reader_justify',
     readerProgressKey =
         'reader_progress', // ligado por padrão
-    readerLineKey = 'line_height';
+    readerLineKey = 'line_height',
+    readerModeKey =
+        'reader_mode', // '0' rolagem, '1' páginas
+    readerHoldOriginalKey = 'reader_hold_original'; // ligado por padrão
 const libLayoutKey =
         'lib_layout', // 0 grade, 1 compacta, 2 lista
     libColsKey = 'lib_cols',
@@ -72,6 +75,8 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
     readerJustifyKey,
     keepScreenOnKey,
     readerProgressKey,
+    readerModeKey,
+    readerHoldOriginalKey,
     autoTranslateKey,
     translatorKey,
   ];
@@ -271,6 +276,13 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
       const GroupTitle('LEITURA'),
       GroupCard(
         children: [
+          SegRow(
+            Symbols.swipe_vertical_rounded,
+            'Modo',
+            const ['Rolagem', 'Páginas'],
+            isOn(readerModeKey) ? 1 : 0,
+            (i) => setPref(readerModeKey, '$i'),
+          ),
           SettingRow(
             Symbols.light_mode_rounded,
             'Manter tela ligada',
@@ -285,6 +297,9 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
           ),
         ],
       ),
+      const SettingNote(
+        'Em Páginas, tocar no lado direito do texto avança uma tela; no esquerdo, volta.',
+      ),
       const GroupTitle('TRADUÇÃO'),
       GroupCard(
         children: [
@@ -298,6 +313,12 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
               await showTranslationSettings(context);
               await loadPrefs();
             },
+          ),
+          SettingRow(
+            Symbols.touch_app_rounded,
+            'Segurar para ver o original',
+            toggle: isOn(readerHoldOriginalKey, fallback: true),
+            onToggle: (v) => setPref(readerHoldOriginalKey, v ? '1' : '0'),
           ),
         ],
       ),

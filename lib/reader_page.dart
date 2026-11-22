@@ -56,6 +56,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   // Padrões da tela 44: seguir o tema do app, margens, justificar, rodapé de progresso.
   bool _follow = false, _justify = false, _showProgress = true;
+  // Modo Páginas (toque avança uma tela) e segurar para ver o original.
+  bool _pages = false, _hold = true, _peek = false;
   int _margin = 1;
   ReaderPalette get _p =>
       readerPalettes[_follow ? (palette.light ? 0 : 2) : _theme];
@@ -177,6 +179,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       final serif = await db.getSetting(_serifKey) != '0';
       _follow = await db.getSetting(readerFollowAppKey) == '1';
       _justify = await db.getSetting(readerJustifyKey) == '1';
+      _pages = await db.getSetting(readerModeKey) == '1';
+      _hold = await db.getSetting(readerHoldOriginalKey) != '0';
       _showProgress = await db.getSetting(readerProgressKey) != '0';
       _margin = (int.tryParse(await db.getSetting(readerMarginKey) ?? '') ?? 1)
           .clamp(0, 2);
@@ -376,6 +380,24 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   /// Continuar arrastando depois do fim do capítulo abre o próximo.
+  void _turnPage(TapUpDetails d) {
+    final s = _scroll;
+    if (s == null || !s.hasClients) return;
+    final forward = d.globalPosition.dx > MediaQuery.sizeOf(context).width * .4;
+    // Um pouco menos que a tela inteira: a última linha vira a primeira.
+    final step = s.position.viewportDimension * .88 * (forward ? 1 : -1);
+    final target = (s.offset + step).clamp(0.0, s.position.maxScrollExtent);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      s.jumpTo(target);
+    } else {
+      s.animateTo(
+        target,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
   bool _onScroll(ScrollNotification n) {
     if (n is OverscrollNotification &&
         n.overscroll > 0 &&
@@ -1105,7 +1127,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final text =
         (_translating && _partial != null
             ? '$_partial\n\n…'
-            : (_translated ? chapter.translated : null)) ??
+            : (_translated && !_peek ? chapter.translated : null)) ??
         chapter.content ??
         '';
     final words = text.split(RegExp(r'\s+')).length;
@@ -1116,58 +1138,73 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       children: [
         NotificationListener<ScrollNotification>(
           onNotification: _onScroll,
-          child: SingleChildScrollView(
-            controller: _scroll,
-            // Rolável mesmo com capítulo curto, para o gesto de avançar existir.
-            physics: AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(
-              readerMargins[_margin],
-              26,
-              readerMargins[_margin],
-              120,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'CAPÍTULO ${widget.ord}',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.54,
-                    color: p.mute,
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            // Segurar mostra o original enquanto o dedo estiver na tela.
+            onLongPressStart: _translated && _hold
+                ? (_) => setState(() => _peek = true)
+                : null,
+            onLongPressEnd: _translated && _hold
+                ? (_) => setState(() => _peek = false)
+                : null,
+            onLongPressCancel: _translated && _hold
+                ? () => setState(() => _peek = false)
+                : null,
+            // Modo Páginas: lado direito avança uma tela, lado esquerdo volta.
+            onTapUp: _pages ? _turnPage : null,
+            child: SingleChildScrollView(
+              controller: _scroll,
+              // Rolável mesmo com capítulo curto, para o gesto de avançar existir.
+              physics: AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(
+                readerMargins[_margin],
+                26,
+                readerMargins[_margin],
+                120,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'CAPÍTULO ${widget.ord}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.54,
+                      color: p.mute,
+                    ),
                   ),
-                ),
-                SizedBox(height: 8),
-                Text(
-                  chapter.title,
-                  style: GoogleFonts.instrumentSerif(
-                    fontSize: 38,
-                    height: 1,
-                    color: p.fg,
+                  SizedBox(height: 8),
+                  Text(
+                    chapter.title,
+                    style: GoogleFonts.instrumentSerif(
+                      fontSize: 38,
+                      height: 1,
+                      color: p.fg,
+                    ),
                   ),
-                ),
-                SizedBox(height: 22),
-                SelectionArea(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final paragraph in text.split('\n\n'))
-                        Padding(
-                          padding: EdgeInsets.only(bottom: _font * .9),
-                          child: Text(
-                            paragraph,
-                            style: style,
-                            textAlign: _justify
-                                ? TextAlign.justify
-                                : TextAlign.start,
+                  SizedBox(height: 22),
+                  SelectionArea(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final paragraph in text.split('\n\n'))
+                          Padding(
+                            padding: EdgeInsets.only(bottom: _font * .9),
+                            child: Text(
+                              paragraph,
+                              style: style,
+                              textAlign: _justify
+                                  ? TextAlign.justify
+                                  : TextAlign.start,
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                _chapterEnd(p, chapter),
-              ],
+                  _chapterEnd(p, chapter),
+                ],
+              ),
             ),
           ),
         ),
