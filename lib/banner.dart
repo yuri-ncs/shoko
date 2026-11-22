@@ -126,8 +126,8 @@ class _NewChaptersBannerState extends State<_NewChaptersBanner> {
                                 children: [
                                   Text(
                                     widget.count == 1
-                                        ? 'CAPÍTULO NOVO'
-                                        : 'CAPÍTULOS NOVOS',
+                                        ? 'NOVO CAPÍTULO'
+                                        : 'NOVOS CAPÍTULOS',
                                     style: TextStyle(
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w700,
@@ -172,7 +172,7 @@ class _NewChaptersBannerState extends State<_NewChaptersBanner> {
                                 _dismissBanner();
                                 openNovel(n.id);
                               },
-                              child: const Text('Abrir'),
+                              child: const Text('Ler'),
                             ),
                             IconButton(
                               icon: Icon(

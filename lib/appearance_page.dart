@@ -202,7 +202,7 @@ class _AppearancePageState extends State<AppearancePage> {
                           Icon(
                             icon,
                             size: 19,
-                            fill: i == 0 ? 1 : 0,
+                            fill: 0,
                             color: i == 0 ? shokoOnAccent : p.muted,
                           ),
                           if (i == 0) ...[
@@ -240,7 +240,7 @@ class _AppearancePageState extends State<AppearancePage> {
         onTap: () => _apply(theme: id),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
             color: palette.surface,
             borderRadius: BorderRadius.circular(18),
@@ -400,7 +400,7 @@ class _AppearancePageState extends State<AppearancePage> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 30, 22, 14),
+              padding: const EdgeInsets.fromLTRB(22, 30, 22, 12),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -416,9 +416,9 @@ class _AppearancePageState extends State<AppearancePage> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 28),
+              padding: const EdgeInsets.symmetric(horizontal: 21),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                spacing: 17,
                 children: [
                   for (final (label, alias, file) in appIcons)
                     Semantics(
@@ -433,7 +433,6 @@ class _AppearancePageState extends State<AppearancePage> {
                           height: 56,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(13),
-                            border: Border.all(color: p.ink(.1)),
                             boxShadow: alias == _icon
                                 ? [
                                     BoxShadow(color: accent, spreadRadius: 5),
@@ -442,7 +441,7 @@ class _AppearancePageState extends State<AppearancePage> {
                                 : const [],
                           ),
                           child: ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(13),
                             child: Image.asset(
                               'assets/icon/shoko-$file-1024.png',
                               cacheWidth: 168,
@@ -455,10 +454,10 @@ class _AppearancePageState extends State<AppearancePage> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
+              padding: const EdgeInsets.fromLTRB(22, 10, 22, 0),
               child: Text(
                 'Troca o ícone da tela inicial na hora.',
-                style: TextStyle(fontSize: 12.5, color: p.muted),
+                style: TextStyle(fontSize: 12.5, height: 1.45, color: p.muted),
               ),
             ),
           ],

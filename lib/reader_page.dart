@@ -742,7 +742,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(height: 40),
+        SizedBox(height: 22),
+        Text(
+          _novelTitle,
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 13, color: p.mute),
+        ),
+        SizedBox(height: 18),
         Text(
           'FIM DO',
           textAlign: TextAlign.center,
@@ -824,7 +832,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                   Icon(
                                     Symbols.download_done_rounded,
                                     size: 14,
-                                    color: p.acc,
+                                    color: shokoSuccess,
                                   ),
                                   SizedBox(width: 3),
                                   Text(
@@ -832,7 +840,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                     style: TextStyle(
                                       fontSize: 11.5,
                                       fontWeight: FontWeight.w600,
-                                      color: p.acc,
+                                      color: shokoSuccess,
                                     ),
                                   ),
                                 ],

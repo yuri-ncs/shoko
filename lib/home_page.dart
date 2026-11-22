@@ -279,7 +279,7 @@ class _HomePageState extends State<HomePage> {
                           children: [
                             TextSpan(
                               text: '.',
-                              style: TextStyle(color: accentText),
+                              style: TextStyle(color: accent),
                             ),
                           ],
                         ),
@@ -308,12 +308,13 @@ class _HomePageState extends State<HomePage> {
                     ),
                     if (_unread > 0)
                       Positioned(
-                        top: 11,
-                        right: 12,
+                        top: 9,
+                        right: 10,
                         child: IgnorePointer(
                           child: Container(
-                            width: 8,
-                            height: 8,
+                            // 8 de ponto mais 2 de anel na cor do fundo.
+                            width: 12,
+                            height: 12,
                             decoration: BoxDecoration(
                               color: accent,
                               shape: BoxShape.circle,

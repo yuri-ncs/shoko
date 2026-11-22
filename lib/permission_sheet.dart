@@ -62,9 +62,9 @@ Future<void> maybeAskNotifications(BuildContext context) async {
             ),
             SizedBox(height: 18),
             for (final line in [
+              'Só das obras que você escolher',
               'Uma checagem por dia, em segundo plano',
-              'Um aviso por obra com capítulos novos',
-              'Dá pra mudar quando quiser nos ajustes do aparelho',
+              'Dá pra mudar quando quiser em Perfil',
             ])
               Padding(
                 padding: EdgeInsets.only(bottom: 10),
@@ -86,10 +86,15 @@ Future<void> maybeAskNotifications(BuildContext context) async {
               onPressed: () => Navigator.pop(ctx, true),
               child: Text('Ativar notificações'),
             ),
+            SizedBox(height: 14),
             TextButton(
               style: TextButton.styleFrom(
                 minimumSize: Size(0, 44),
                 foregroundColor: shokoSoft,
+                textStyle: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               onPressed: () => Navigator.pop(ctx, false),
               child: Text('Agora não'),
@@ -99,15 +104,24 @@ Future<void> maybeAskNotifications(BuildContext context) async {
       ),
     ),
   );
-  if (accept != true) return;
-  final granted = await requestNotificationPermission();
+  final granted = accept == true && await requestNotificationPermission();
   if (!context.mounted) return;
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
-      content: Text(
-        granted
-            ? 'Notificações ativadas'
-            : 'Sem permissão. Dá para ativar nos ajustes do aparelho.',
+      content: Row(
+        children: [
+          if (granted) ...[
+            Icon(Symbols.notifications_rounded, size: 20, color: accentText),
+            SizedBox(width: 10),
+          ],
+          Expanded(
+            child: Text(
+              granted
+                  ? 'Notificações ativadas · ajuste quando quiser em Perfil'
+                  : 'Tudo bem — dá pra ativar depois em Perfil',
+            ),
+          ),
+        ],
       ),
     ),
   );

@@ -281,11 +281,15 @@ class _SettingsState extends State<SettingsPage> {
                 decoration: InputDecoration(
                   hintText: 'Buscar configuração',
                   hintStyle: TextStyle(fontSize: 14.5, color: shokoDim),
-                  prefixIcon: Icon(
-                    Symbols.search_rounded,
-                    size: 20,
-                    color: shokoDim,
+                  prefixIcon: Padding(
+                    padding: const EdgeInsets.only(left: 16, right: 10),
+                    child: Icon(
+                      Symbols.search_rounded,
+                      size: 20,
+                      color: shokoDim,
+                    ),
                   ),
+                  prefixIconConstraints: const BoxConstraints(),
                   filled: true,
                   fillColor: palette.surface,
                   isDense: true,

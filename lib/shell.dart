@@ -429,7 +429,7 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
         final navWidth = navInner + 14;
         final b = _box.value;
         final width = lerpDouble(navWidth, 232, b)!.clamp(120.0, 400.0);
-        final height = lerpDouble(62, 58, b)!;
+        final height = lerpDouble(64, 58, b)!;
         return Listener(
           onPointerDown: (_) => setState(() => _pressed = true),
           onPointerUp: (_) => setState(() => _pressed = false),

@@ -201,12 +201,12 @@ class _HistoryPageState extends State<HistoryPage> {
               ),
             Expanded(
               child: AnimatedOpacity(
-                opacity: anon ? .5 : 1,
+                opacity: anon ? .4 : 1,
                 duration: const Duration(milliseconds: 200),
                 child: _rows.isEmpty
-                    ? Center(
+                    ? Padding(
+                        padding: const EdgeInsets.fromLTRB(30, 70, 30, 0),
                         child: Column(
-                          mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
                               Symbols.history_rounded,

@@ -14,6 +14,19 @@ const _filters = [
   ('Downloads', 'download'),
 ];
 
+/// Hora relativa da linha: "agora", "12 min", "2 h" ou o dia da semana.
+String _ago(DateTime at) {
+  final d = DateTime.now().difference(at);
+  if (d.inMinutes < 1) return 'agora';
+  if (d.inHours < 1) return '${d.inMinutes} min';
+  if (d.inHours < 24) return '${d.inHours} h';
+  if (d.inDays < 7) {
+    return const ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'][at.weekday -
+        1];
+  }
+  return '${at.day.toString().padLeft(2, '0')}/${at.month.toString().padLeft(2, '0')}';
+}
+
 /// "Hoje", "Ontem" ou a data, para os cabeçalhos da central.
 String dayLabel(DateTime day, DateTime now) {
   final days = DateTime(
@@ -99,7 +112,7 @@ class _InboxPageState extends State<InboxPage> {
         InkWell(
           onTap: () => _open(e),
           child: Container(
-            color: e.read ? null : palette.ink(.04),
+            color: e.read ? null : accent.withValues(alpha: .06),
             padding: const EdgeInsets.fromLTRB(22, 12, 18, 12),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -136,14 +149,14 @@ class _InboxPageState extends State<InboxPage> {
                               style: TextStyle(
                                 fontSize: 14.5,
                                 fontWeight: e.read
-                                    ? FontWeight.w400
+                                    ? FontWeight.w500
                                     : FontWeight.w600,
                               ),
                             ),
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            '${e.createdAt.hour.toString().padLeft(2, '0')}:${e.createdAt.minute.toString().padLeft(2, '0')}',
+                            _ago(e.createdAt),
                             style: TextStyle(fontSize: 12, color: shokoDim),
                           ),
                         ],
@@ -182,6 +195,7 @@ class _InboxPageState extends State<InboxPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             PageHeader(
+              size: 34,
               'Notificações',
               actions: [
                 IconButton(

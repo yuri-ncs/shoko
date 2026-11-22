@@ -315,7 +315,11 @@ class _NovelPageState extends State<NovelPage> {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        icon: Icon(Symbols.play_arrow_rounded, fill: 1),
+                        icon: Icon(
+                          Symbols.play_arrow_rounded,
+                          fill: 1,
+                          size: 24,
+                        ),
                         label: Text(
                           current == null
                               ? 'Começar'
@@ -528,7 +532,7 @@ class _NovelPageState extends State<NovelPage> {
                     style: TextStyle(
                       fontSize: 15,
                       // Não lido = cor cheia e negrito; lido = apagado.
-                      fontWeight: read ? FontWeight.w500 : FontWeight.w600,
+                      fontWeight: FontWeight.w600,
                       color: read ? shokoDim : scheme.onSurface,
                     ),
                   ),

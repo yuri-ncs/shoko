@@ -60,7 +60,7 @@ class _BackupPageState extends State<BackupPage> {
       );
       final now = DateTime.now();
       final name =
-          'shoko-${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}.json';
+          'shoko-${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}.shoko';
       final saved = await FilePicker.saveFile(
         fileName: name,
         bytes: Uint8List.fromList(utf8.encode(jsonEncode(data))),
@@ -161,7 +161,7 @@ class _BackupPageState extends State<BackupPage> {
         child: ListView(
           padding: const EdgeInsets.only(bottom: 40),
           children: [
-            const PageHeader('Backup e dados'),
+            const PageHeader('Backup e dados', size: 34),
             Container(
               margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
               padding: const EdgeInsets.all(16),

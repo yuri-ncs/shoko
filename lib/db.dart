@@ -640,6 +640,19 @@ WHERE content IS NOT NULL
     }
   }
 
+  /// Quanto as capas guardadas ocupam (o "cache de imagens" da tela 34).
+  /// Sem índice em cover: varre novels, que é pequena.
+  Future<int> coversSize() async {
+    final rows = await _db.rawQuery(
+      'SELECT SUM(LENGTH(cover)) AS size FROM novels WHERE cover IS NOT NULL',
+    );
+    return rows.first['size'] as int? ?? 0;
+  }
+
+  /// Apaga as capas guardadas; a Biblioteca baixa de novo quando precisar.
+  Future<void> clearCovers() =>
+      _db.update('novels', {'cover': null}, where: 'cover IS NOT NULL');
+
   Future<void> saveCover(int novelId, Uint8List bytes) => _db.update(
     'novels',
     {'cover': bytes},

@@ -208,7 +208,8 @@ class _LockPageState extends State<LockPage> {
     child: digit == null && icon == null
         ? null
         : Material(
-            color: palette.surface,
+            // Só os números têm o disco; digital e apagar ficam soltos.
+            color: digit == null ? Colors.transparent : palette.surface,
             shape: const CircleBorder(),
             child: InkWell(
               customBorder: const CircleBorder(),
@@ -281,7 +282,9 @@ class _LockPageState extends State<LockPage> {
                               : Colors.transparent,
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: i < _typed.length ? accent : palette.ink(.3),
+                            color: i < _typed.length
+                                ? accent
+                                : palette.ink(.35),
                             width: 1.5,
                           ),
                         ),
@@ -338,7 +341,7 @@ class _LockPageState extends State<LockPage> {
                   child: const Text('Cancelar'),
                 ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(40, 8, 40, 24),
+                padding: const EdgeInsets.fromLTRB(40, 8, 40, 44),
                 child: Text(
                   'Pede o PIN ao abrir o app e ao mostrar categorias ocultas. Perfil → Privacidade.',
                   textAlign: TextAlign.center,

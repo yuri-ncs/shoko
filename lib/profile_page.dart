@@ -58,7 +58,12 @@ class _ProfilePageState extends State<ProfilePage> {
     super.dispose();
   }
 
+  String _appIcon = 'Editorial';
+
   Future<void> _loadPrefs() async {
+    final icon = await db.getSetting(appIconKey);
+    _appIcon =
+        appIcons.where((i) => i.$2 == icon).firstOrNull?.$1 ?? 'Editorial';
     final name = await db.getSetting(_nameKey);
     final theme = await db.getSetting(readerThemeKey);
     final translator = await db.getSetting(translatorKey);
@@ -302,6 +307,15 @@ class _ProfilePageState extends State<ProfilePage> {
                   MaterialPageRoute<void>(builder: (_) => AppearancePage()),
                 );
                 if (mounted) setState(() {});
+              },
+            ),
+            SettingRow(
+              Symbols.apps_rounded,
+              'Ícone do app',
+              value: _appIcon,
+              onTap: () async {
+                await _open(const AppearancePage());
+                await _loadPrefs();
               },
             ),
             SettingRow(

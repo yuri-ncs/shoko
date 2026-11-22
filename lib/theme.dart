@@ -53,7 +53,7 @@ const _dark = ShokoPalette(
   soft: Color(0xFFCFC8BC),
   dim: Color(0xFF8F887C),
   faint: Color(0xFF6B655C),
-  pill: Color(0xE62C2722),
+  pill: Color(0xC72C2722),
 );
 // surfaceHigh e selected do AMOLED e do claro não estão no design: derivados das superfícies vizinhas.
 const _amoled = ShokoPalette(
@@ -227,6 +227,8 @@ ThemeData buildShokoTheme() {
     ),
     // Chave do design: trilho na cor de destaque quando ligada, só contorno quando desligada.
     switchTheme: SwitchThemeData(
+      // Chave 52x32 rente, como no design (sem a folga de 48px do Material).
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       trackColor: WidgetStateProperty.resolveWith(
         (s) => s.contains(WidgetState.selected) ? accent : Colors.transparent,
       ),
@@ -256,10 +258,14 @@ ThemeData buildShokoTheme() {
         foregroundColor: shokoOnAccent,
         minimumSize: const Size(0, 52),
         shape: const StadiumBorder(),
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(foregroundColor: accentText),
+      style: TextButton.styleFrom(
+        foregroundColor: accentText,
+        textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+      ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
@@ -422,7 +428,7 @@ class SettingRow extends StatelessWidget {
       onTap: toggle == null ? onTap : () => onToggle?.call(!toggle!),
       child: Container(
         constraints: const BoxConstraints(minHeight: 56),
-        padding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+        padding: const EdgeInsets.fromLTRB(16, 8, 14, 8),
         decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: palette.ink(.05))),
         ),
@@ -433,6 +439,7 @@ class SettingRow extends StatelessWidget {
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
                 children: [
                   Text(label, style: const TextStyle(fontSize: 15)),
                   if (subtitle != null)
@@ -447,7 +454,8 @@ class SettingRow extends StatelessWidget {
               Switch(value: toggle!, onChanged: onToggle)
             else ...[
               if (value != null)
-                Flexible(
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 150),
                   child: Text(
                     value!,
                     maxLines: 1,
@@ -455,7 +463,8 @@ class SettingRow extends StatelessWidget {
                     style: TextStyle(fontSize: 13.5, color: muted),
                   ),
                 ),
-              Icon(Icons.chevron_right_rounded, size: 20, color: shokoFaint),
+              const SizedBox(width: 6),
+              Icon(Symbols.chevron_right_rounded, size: 20, color: shokoFaint),
             ],
           ],
         ),
@@ -579,7 +588,7 @@ class PageHeader extends StatelessWidget {
     this.title, {
     super.key,
     this.actions = const [],
-    this.size = 34,
+    this.size = 32,
   });
 
   @override
@@ -615,6 +624,8 @@ class GroupTitle extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(22, 24, 22, 8),
     child: Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
       children: [
         Kicker(text),
         if (trailing != null)

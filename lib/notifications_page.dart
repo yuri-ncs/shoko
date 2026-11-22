@@ -65,7 +65,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
         child: ListView(
           padding: const EdgeInsets.only(bottom: 40),
           children: [
-            const PageHeader('Notificações'),
+            const PageHeader('Notificações', size: 34),
             Container(
               margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
               padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),

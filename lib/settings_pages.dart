@@ -141,7 +141,7 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
                     onTap: () => setPref(readerThemeKey, p.label),
                     child: AnimatedOpacity(
                       duration: const Duration(milliseconds: 200),
-                      opacity: follow ? .5 : 1,
+                      opacity: 1,
                       child: Container(
                         height: 60,
                         decoration: BoxDecoration(
@@ -721,11 +721,15 @@ class _CategoriesState extends State<CategoriesPage> {
             IconButton(
               icon: Icon(Symbols.edit_rounded, size: 20, color: palette.muted),
               tooltip: 'Renomear $name',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 40, height: 40),
               onPressed: () => _rename(name),
             ),
             IconButton(
               icon: Icon(Symbols.delete_rounded, size: 20, color: shokoDanger),
               tooltip: 'Apagar $name',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 40, height: 40),
               onPressed: () => _delete(name),
             ),
           ],

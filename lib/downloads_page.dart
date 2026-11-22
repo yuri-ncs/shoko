@@ -392,6 +392,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
                         ],
                       ),
                     ),
+                    SizedBox(width: 14),
                     Text(
                       formatBytes(_sizes[n.id] ?? 0),
                       style: TextStyle(
@@ -400,6 +401,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
                         fontFeatures: [FontFeature.tabularFigures()],
                       ),
                     ),
+                    SizedBox(width: 14),
                     Icon(
                       Symbols.chevron_right_rounded,
                       size: 20,

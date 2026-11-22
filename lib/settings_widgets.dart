@@ -202,7 +202,12 @@ Widget _option(
       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 6),
       child: Row(
         children: [
-          Icon(icon, color: on ? accent : shokoFaint),
+          Icon(
+            icon,
+            // Caixa marcada é preenchida; o rádio continua vazado.
+            fill: on && icon == Symbols.check_box_rounded ? 1 : 0,
+            color: on ? accent : shokoFaint,
+          ),
           const SizedBox(width: 14),
           Expanded(
             child: Column(

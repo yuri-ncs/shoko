@@ -15,6 +15,7 @@ import 'novel_page.dart';
 import 'shell.dart' show islandHidden, libraryChanged, shellTab;
 import 'shelves.dart';
 import 'settings_pages.dart';
+import 'settings_widgets.dart';
 import 'theme.dart';
 import 'translator.dart' show autoTranslator;
 import 'updates_page.dart';
@@ -442,13 +443,13 @@ class _LibraryPageState extends State<LibraryPage> {
                   children: [
                     coverImage(n.coverUrl, n.cover),
                     if (_selecting)
-                      // Marcado = anel na cor de destaque e visto; os demais escurecem.
+                      // Marcado = escurece, com anel na cor de destaque e visto (tela 24).
                       AnimatedContainer(
                         duration: const Duration(milliseconds: 150),
                         decoration: BoxDecoration(
                           color: picked
-                              ? Colors.transparent
-                              : const Color(0x8C141210),
+                              ? const Color(0x66141210)
+                              : Colors.transparent,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
                             color: picked ? accent : Colors.transparent,
@@ -893,8 +894,8 @@ class _LibraryPageState extends State<LibraryPage> {
                       IconButton(
                         icon: Icon(
                           _grid
-                              ? Symbols.view_list_rounded
-                              : Symbols.grid_view_rounded,
+                              ? Symbols.grid_view_rounded
+                              : Symbols.view_list_rounded,
                         ),
                         tooltip: _grid ? 'Ver em lista' : 'Ver em grade',
                         onPressed: () => setState(() => _grid = !_grid),
@@ -907,12 +908,52 @@ class _LibraryPageState extends State<LibraryPage> {
                 if (shown.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(22, 14, 22, 12),
-                    child: Text(
-                      '${shown.length} ${shown.length == 1 ? 'obra' : 'obras'} · $unread capítulos novos',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: scheme.onSurfaceVariant,
-                      ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${shown.length} ${shown.length == 1 ? 'obra' : 'obras'} · $unread capítulos novos',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        // Ordem atual; tocar abre a folha "Ordenar por".
+                        InkWell(
+                          onTap: () async {
+                            final i = await pickOption(
+                              context,
+                              'Ordenar por',
+                              librarySorts,
+                              _sort,
+                            );
+                            if (i == null) return;
+                            await db.setSetting(libSortKey, '$i');
+                            setState(() => _sort = i);
+                          },
+                          child: Row(
+                            children: [
+                              Text(
+                                librarySorts[_sort.clamp(
+                                  0,
+                                  librarySorts.length - 1,
+                                )],
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(width: 3),
+                              Icon(
+                                Symbols.arrow_downward_rounded,
+                                size: 15,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 if (_working) const LinearProgressIndicator(minHeight: 2),
