@@ -149,7 +149,12 @@ Future<int> _seed(Db db) async {
   );
   final chapters = await db.chapters(first);
   for (final c in chapters.where((c) => c.ord >= 36 && c.ord <= 40)) {
-    await db.saveContent(c.id, List.filled(14, _paragraph).join('\n\n'));
+    await db.saveContent(
+      c.id,
+      List.filled(14, _paragraph).join('\n\n'),
+      // Baixado = a página informou quando saiu.
+      published: DateTime(2026, 11, c.ord - 30),
+    );
   }
   await db.openChapter(first, 38);
   await db.saveScroll(first, 38, .38);
@@ -447,6 +452,18 @@ $js
       }
     });
   });
+
+  // Tela 24: seleção na biblioteca, com a barra de ações no lugar da ilha.
+  testWidgets(
+    '24-selecao',
+    (t) => shot(
+      t,
+      '24-selecao',
+      const Shell(),
+      before: () => shellTab.value = 1,
+      act: (t) => t.longPress(find.text('O Farol de Vidro').first),
+    ),
+  );
 
   // Explorar com duas fontes (uma falhando) e a obra cuja fonte foi removida.
   testWidgets('05-busca-fontes', (t) async {

@@ -785,9 +785,11 @@ class _NovelPageState extends State<NovelPage> {
                   ),
                   SizedBox(height: 3),
                   Text(
-                    c.addedAt == null
+                    // Data de lançamento, quando a fonte informa; senão, a de
+                    // quando o capítulo chegou ao app.
+                    (c.publishedAt ?? c.addedAt) == null
                         ? c.title
-                        : '${c.title} · ${_when(c.addedAt!)}',
+                        : '${c.title} · ${_when((c.publishedAt ?? c.addedAt)!)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(

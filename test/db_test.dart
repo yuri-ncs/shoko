@@ -727,4 +727,37 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     expect(await db.chapters(other), isEmpty);
     expect((await db.novels()).length, 2);
   });
+
+  test(
+    'data de lançamento: vem da lista ou de quando o capítulo é baixado',
+    () async {
+      final day = DateTime(2026, 3, 4);
+      final novel = await db.addNovel(
+        const NovelInfo('datas', 'Datas', '', 'https://x.example/d/2'),
+        [
+          ChapterRef('C1', 'https://x.example/d/1', date: day),
+          const ChapterRef('C2', 'https://x.example/d/2'),
+        ],
+        t0,
+        source: 'teste/x',
+      );
+      var list = await db.chapters(novel); // mais novo primeiro
+      expect([list[1].publishedAt, list[0].publishedAt], [day, null]);
+
+      await db.saveContent(
+        list[0].id,
+        'texto',
+        published: DateTime(2026, 3, 9),
+      );
+      await db.saveContent(
+        list[1].id,
+        'texto',
+      ); // sem data: não apaga a que havia
+      list = await db.chapters(novel);
+      expect(
+        [list[1].publishedAt, list[0].publishedAt],
+        [day, DateTime(2026, 3, 9)],
+      );
+    },
+  );
 }

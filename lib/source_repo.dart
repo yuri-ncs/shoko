@@ -206,10 +206,19 @@ List<ChapterRef> checkChapters(Object? raw, List<String> origins) {
         if (!seen.add(url)) {
           throw SourceResultException('url de capítulo repetida: $url');
         }
-        return ChapterRef(_text(m, 'title'), url);
+        return ChapterRef(_text(m, 'title'), url, date: _date(m['date']));
       }(),
   ];
 }
+
+/// Data opcional: texto ISO 8601 ou milissegundos desde 1970. Qualquer outra
+/// coisa vira "sem data" em vez de erro: a data é um enfeite, não o conteúdo.
+DateTime? _date(Object? raw) => switch (raw) {
+  final String s => DateTime.tryParse(s.trim()),
+  final int ms when ms > 0 && ms < 8640000000000000 =>
+    DateTime.fromMillisecondsSinceEpoch(ms),
+  _ => null,
+};
 
 ChapterContent checkChapter(Object? raw) {
   final m = _object(raw);
@@ -223,7 +232,11 @@ ChapterContent checkChapter(Object? raw) {
   if (utf8.encode(text).length > maxChapterBytes) {
     throw const SourceResultException('capítulo grande demais (mais de 2 MB)');
   }
-  return ChapterContent(_text(m, 'title', required: false), text.trim());
+  return ChapterContent(
+    _text(m, 'title', required: false),
+    text.trim(),
+    date: _date(m['date']),
+  );
 }
 
 /// Uma fonte guardada (vinda de um backup) é aceitável? As mesmas travas da

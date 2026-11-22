@@ -108,6 +108,10 @@ class ChapterRow {
   /// existiam ao adicionar a obra (o site não informa datas).
   final DateTime? addedAt;
 
+  /// Quando o capítulo saiu, segundo a fonte. No freewebnovel só se sabe
+  /// depois de abrir ou baixar o capítulo (a lista do site não traz datas).
+  final DateTime? publishedAt;
+
   ChapterRow.fromMap(Map<String, Object?> m)
     : id = m['id'] as int,
       novelId = m['novel_id'] as int,
@@ -119,7 +123,10 @@ class ChapterRow {
       downloaded = m['downloaded'] == 1 || m['content'] != null,
       addedAt = m['added_at'] == null
           ? null
-          : DateTime.fromMillisecondsSinceEpoch(m['added_at'] as int);
+          : DateTime.fromMillisecondsSinceEpoch(m['added_at'] as int),
+      publishedAt = m['published_at'] == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(m['published_at'] as int);
 }
 
 /// Um item da central de notificações.
@@ -173,6 +180,9 @@ const _v11 = "ALTER TABLE novels ADD COLUMN url TEXT NOT NULL DEFAULT ''";
 /// que já existia é da biblioteca.
 const _v12 =
     'ALTER TABLE novels ADD COLUMN in_library INTEGER NOT NULL DEFAULT 1';
+
+/// Versão 13: data de lançamento do capítulo, quando a fonte informa.
+const _v13 = 'ALTER TABLE chapters ADD COLUMN published_at INTEGER';
 
 const _novelColumns =
     'id, slug, title, cover_url, latest_url, pointer_ord, pointer_offset, '
@@ -304,7 +314,7 @@ class Db {
     final db = await f.openDatabase(
       path ?? p.join(await f.getDatabasesPath(), 'shoko.db'),
       options: OpenDatabaseOptions(
-        version: 12,
+        version: 13,
         // A tela e a tarefa diária abrem o mesmo arquivo; com instância única,
         // o close() de uma fecharia a conexão da outra.
         singleInstance: false,
@@ -341,6 +351,7 @@ class Db {
           if (from < 10) await _v10(db);
           if (from < 11) await db.execute(_v11);
           if (from < 12) await db.execute(_v12);
+          if (from < 13) await db.execute(_v13);
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -365,6 +376,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
           await _v10(db);
           await db.execute(_v11);
           await db.execute(_v12);
+          await db.execute(_v13);
         },
       ),
     );
@@ -433,6 +445,7 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
         'ord': ++ord,
         'title': r.title,
         'url': r.url,
+        'published_at': r.date?.millisecondsSinceEpoch,
       });
       inserted++;
     }
@@ -495,6 +508,7 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
         'title',
         'url',
         'added_at',
+        'published_at',
         'content IS NOT NULL AS downloaded',
       ],
       where: 'novel_id = ?',
@@ -594,6 +608,7 @@ WHERE novel_id = ? AND content IS NOT NULL
               columns: [
                 'title',
                 'url',
+                'published_at',
                 if (content) ...['content', 'translated'],
               ],
               where: 'novel_id = ?',
@@ -665,7 +680,15 @@ WHERE novel_id = ? AND content IS NOT NULL
             offset: (n['pointer_offset'] as num).toDouble(),
             chapters: [
               for (final c in (n['chapters'] as List).cast<Map>())
-                ChapterRef(c['title'] as String, c['url'] as String),
+                ChapterRef(
+                  c['title'] as String,
+                  c['url'] as String,
+                  date: c['published_at'] is int
+                      ? DateTime.fromMillisecondsSinceEpoch(
+                          c['published_at'] as int,
+                        )
+                      : null,
+                ),
             ],
             texts: {
               for (final c in (n['chapters'] as List).cast<Map>())
@@ -960,12 +983,18 @@ WHERE content IS NOT NULL
     'translated': null,
   }, where: 'translated IS NOT NULL');
 
-  Future<void> saveContent(int chapterId, String text) => _db.update(
-    'chapters',
-    {'content': text},
-    where: 'id = ?',
-    whereArgs: [chapterId],
-  );
+  /// [published] = a data que a página do capítulo informou, se informou.
+  Future<void> saveContent(int chapterId, String text, {DateTime? published}) =>
+      _db.update(
+        'chapters',
+        {
+          'content': text,
+          if (published != null)
+            'published_at': published.millisecondsSinceEpoch,
+        },
+        where: 'id = ?',
+        whereArgs: [chapterId],
+      );
 
   /// Acrescenta capítulos ainda desconhecidos e devolve quantos entraram.
   Future<int> appendChapters(

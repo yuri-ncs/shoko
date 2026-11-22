@@ -173,7 +173,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         final owner = await db.novel(widget.novelId);
         if (owner == null) throw ParseException('obra removida');
         final content = await sourceOf(owner).chapter(chapter.url);
-        await db.saveContent(chapter.id, content.text);
+        await db.saveContent(chapter.id, content.text, published: content.date);
         chapter = await db.chapter(widget.novelId, widget.ord);
       }
       // Só conta como aberto depois que o texto existe.
@@ -392,8 +392,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         if (content == null) {
           final owner = await db.novel(widget.novelId);
           if (owner == null) return;
-          content = (await sourceOf(owner).chapter(row.url)).text;
-          await db.saveContent(row.id, content);
+          final fetched = await sourceOf(owner).chapter(row.url);
+          content = fetched.text;
+          await db.saveContent(row.id, content, published: fetched.date);
         }
         await db.saveTranslation(row.id, await translate(content));
       } on Exception catch (e) {

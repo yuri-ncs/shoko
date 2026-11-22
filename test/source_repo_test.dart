@@ -383,4 +383,28 @@ registerSource({});
       );
     },
   );
+
+  test(
+    'data do capítulo é opcional: aceita ISO ou milissegundos, ignora lixo',
+    () {
+      const origins = ['https://x.example'];
+      final list = checkChapters([
+        {
+          'title': 'C1',
+          'url': 'https://x.example/1',
+          'date': '2026-03-04T10:00:00Z',
+        },
+        {'title': 'C2', 'url': 'https://x.example/2', 'date': 1767225600000},
+        {'title': 'C3', 'url': 'https://x.example/3', 'date': 'ontem'},
+        {'title': 'C4', 'url': 'https://x.example/4'},
+      ], origins);
+      expect(list[0].date!.toUtc(), DateTime.utc(2026, 3, 4, 10));
+      expect(list[1].date!.toUtc(), DateTime.utc(2026, 1, 1));
+      expect([list[2].date, list[3].date], [null, null]);
+      expect(
+        checkChapter({'title': 'C1', 'text': 'Um.', 'date': '2026-03-04'}).date,
+        DateTime(2026, 3, 4),
+      );
+    },
+  );
 }

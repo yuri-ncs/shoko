@@ -2,7 +2,7 @@
 // @id      exemplo/freewebnovel
 // @name    freewebnovel (script de exemplo)
 // @lang    en
-// @version 2
+// @version 3
 // @origin  https://freewebnovel.com
 // ==/ShokoSource==
 //
@@ -124,7 +124,7 @@ registerSource({
     return after;
   },
 
-  // -> { title, text } com os parágrafos separados por linha em branco
+  // -> { title, text, date } com os parágrafos separados por linha em branco
   async chapter(url) {
     const doc = html(await get(url));
     const article = doc.querySelector('div#article');
@@ -136,6 +136,9 @@ registerSource({
       doc.querySelector('span.chapter')?.textContent.trim() ||
       article.querySelector('h4')?.textContent.trim() ||
       '';
-    return { title, text: paragraphs.join('\n\n') };
+    // Opcional: quando o capítulo saiu. Este site só informa na página de
+    // cada capítulo, então a lista (chapters) fica sem `date`.
+    const date = /"dateModified"\s*:\s*"([^"]+)"/.exec(doc.documentElement.innerHTML)?.[1];
+    return { title, text: paragraphs.join('\n\n'), date };
   },
 });

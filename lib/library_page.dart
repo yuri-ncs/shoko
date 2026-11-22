@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'dart:typed_data';
 
 import 'package:google_fonts/google_fonts.dart';
@@ -12,7 +13,7 @@ import 'sources.dart';
 import 'lock.dart' show confirmPin;
 import 'main.dart' show db;
 import 'novel_page.dart';
-import 'shell.dart' show islandHidden, libraryChanged, shellTab;
+import 'shell.dart' show islandBar, islandHidden, libraryChanged, shellTab;
 import 'shelves.dart';
 import 'settings_pages.dart';
 import 'settings_widgets.dart';
@@ -107,6 +108,7 @@ class _LibraryPageState extends State<LibraryPage> {
     libraryChanged.removeListener(_load);
     hiddenUnlocked.removeListener(_load);
     islandHidden.value = false;
+    islandBar.value = null;
     super.dispose();
   }
 
@@ -219,6 +221,7 @@ class _LibraryPageState extends State<LibraryPage> {
         ..addAll(ids);
     });
     islandHidden.value = _selecting;
+    islandBar.value = _selecting ? _selectionBar() : null;
   }
 
   void _toggle(int id) => _setSelection(
@@ -846,6 +849,42 @@ class _LibraryPageState extends State<LibraryPage> {
     ),
   );
 
+  /// Barra de ações da seleção (tela 24). Quem a desenha é a [Shell], no
+  /// lugar da ilha: ver [islandBar].
+  Widget _selectionBar() => ClipRRect(
+    borderRadius: BorderRadius.circular(28),
+    child: BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        decoration: BoxDecoration(
+          color: palette.pill.withValues(alpha: .92),
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: palette.ink(.09)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            _action(Symbols.done_all_rounded, 'Lido', _markRead),
+            _action(Symbols.download_rounded, 'Baixar', _downloadSelected),
+            _action(
+              Symbols.drive_file_move_rounded,
+              'Mover',
+              _moveSelected,
+              color: accentText,
+            ),
+            _action(
+              Symbols.delete_rounded,
+              'Remover',
+              _removeSelected,
+              color: shokoDanger,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final novels = _novels;
@@ -1029,54 +1068,6 @@ class _LibraryPageState extends State<LibraryPage> {
                 ),
               ],
             ),
-            if (_selecting)
-              Positioned(
-                left: 16,
-                right: 16,
-                bottom: 30,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.pill,
-                    borderRadius: BorderRadius.circular(28),
-                    border: Border.all(color: palette.ink(.09)),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x99000000),
-                        blurRadius: 34,
-                        offset: Offset(0, 14),
-                        spreadRadius: -8,
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      _action(Symbols.done_all_rounded, 'Lido', _markRead),
-                      _action(
-                        Symbols.download_rounded,
-                        'Baixar',
-                        _downloadSelected,
-                      ),
-                      _action(
-                        Symbols.drive_file_move_rounded,
-                        'Mover',
-                        _moveSelected,
-                        color: accentText,
-                      ),
-                      _action(
-                        Symbols.delete_rounded,
-                        'Remover',
-                        _removeSelected,
-                        color: scheme.error,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
           ],
         ),
       ),

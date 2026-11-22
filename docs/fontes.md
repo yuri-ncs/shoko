@@ -27,6 +27,13 @@ registerSource({
 | `chapters` | a `key` e, às vezes, `afterUrl` | até 20 000 capítulos, **em ordem crescente** |
 | `chapter` | a URL de um capítulo | `text` com os parágrafos separados por linha em branco (`\n\n`), até 2 MB |
 
+Opcional, em `chapters` (por item) e em `chapter`: `date`, quando o capítulo
+saiu — texto ISO 8601 (`2026-03-04T10:00:00Z`) ou milissegundos desde 1970.
+O app mostra a data na lista de capítulos. Informe na lista se o site tiver;
+se só a página do capítulo tiver, devolva em `chapter` e a data aparece
+depois que o capítulo é aberto ou baixado. Data que o app não entende é
+ignorada, sem erro.
+
 O script roda dentro de uma página do próprio site: o app abre
 `<primeira origem>/robots.txt` num navegador invisível e injeta o script ali.
 Por isso `fetch` e `DOMParser` são os do navegador, as requisições são de

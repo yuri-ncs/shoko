@@ -120,7 +120,14 @@ ChapterContent parseChapter(String body) {
       doc.querySelector('span.chapter')?.text.trim() ??
       article?.querySelector('h4')?.text.trim() ??
       '';
-  return ChapterContent(title, paragraphs.join('\n\n'));
+  // A lista de capítulos do site não tem datas; a página de cada um traz a
+  // da última alteração nos dados estruturados.
+  final stamp = RegExp(r'"dateModified"\s*:\s*"([^"]+)"').firstMatch(body);
+  return ChapterContent(
+    title,
+    paragraphs.join('\n\n'),
+    date: stamp == null ? null : DateTime.tryParse(stamp.group(1)!),
+  );
 }
 
 // -------------------------------------------------------------------- rede

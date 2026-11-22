@@ -151,8 +151,9 @@ Future<int> downloadChapters(
       }
       if (done > 0) await Future<void>.delayed(gap); // não martelar o site
       try {
-        final text = (await src.chapter(c.url)).text;
-        await db.saveContent(c.id, text);
+        final fetched = await src.chapter(c.url);
+        final text = fetched.text;
+        await db.saveContent(c.id, text, published: fetched.date);
         if (translate != null) {
           try {
             await db.saveTranslation(c.id, await translate(text));

@@ -72,6 +72,12 @@ void main() {
       expect(c.text.length, greaterThan(500));
       expect(c.text, isNot(contains('<')));
       expect(c.text, contains('\n\n'));
+      // A data vem dos dados estruturados da página (dateModified).
+      expect(c.date!.toUtc(), DateTime.utc(2026, 11, 20, 8, 1, 49));
+      expect(
+        parseChapter('<div id="article"><p>Só texto.</p></div>').date,
+        isNull,
+      );
     });
 
     test('busca: o aviso de espera do site não é "nenhum resultado"', () async {

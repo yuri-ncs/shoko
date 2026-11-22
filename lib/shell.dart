@@ -23,6 +23,11 @@ final shellTab = ValueNotifier<int>(1);
 /// Esconde a ilha (a biblioteca mostra a barra de ações da seleção no lugar).
 final islandHidden = ValueNotifier<bool>(false);
 
+/// Barra que ocupa o lugar da ilha (a de ações da seleção, na biblioteca).
+/// Fica aqui, e não dentro da tela, para ser desenhada por cima da faixa que
+/// esmaece o conteúdo; dentro da tela ela ficaria escurecida junto.
+final islandBar = ValueNotifier<Widget?>(null);
+
 const _tabs = [
   (Symbols.home_rounded, 'Início'),
   (Symbols.book_5_rounded, 'Biblioteca'),
@@ -49,12 +54,14 @@ class _ShellState extends State<Shell> {
     super.initState();
     shellTab.addListener(_onTab);
     islandHidden.addListener(_onTab);
+    islandBar.addListener(_onTab);
   }
 
   @override
   void dispose() {
     shellTab.removeListener(_onTab);
     islandHidden.removeListener(_onTab);
+    islandBar.removeListener(_onTab);
     super.dispose();
   }
 
@@ -108,6 +115,13 @@ class _ShellState extends State<Shell> {
               ),
             ),
           ),
+          if (islandBar.value != null)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 30,
+              child: islandBar.value!,
+            ),
         ],
       ),
     );

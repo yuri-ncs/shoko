@@ -33,7 +33,10 @@ class NovelInfo {
 
 class ChapterRef {
   final String title, url;
-  const ChapterRef(this.title, this.url);
+
+  /// Quando o capítulo saiu, se a fonte informa na lista.
+  final DateTime? date;
+  const ChapterRef(this.title, this.url, {this.date});
 }
 
 class IndexPage {
@@ -44,7 +47,10 @@ class IndexPage {
 
 class ChapterContent {
   final String title, text;
-  const ChapterContent(this.title, this.text);
+
+  /// Quando o capítulo saiu (ou foi alterado pela última vez), se a página diz.
+  final DateTime? date;
+  const ChapterContent(this.title, this.text, {this.date});
 }
 
 /// A página veio, mas não tem a estrutura esperada.
