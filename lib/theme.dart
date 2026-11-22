@@ -48,3 +48,59 @@ final shokoDark = ThemeData(
 /// Fonte de leitura do guia: Literata; sem serifa, a fonte da interface.
 TextStyle readerTextStyle({required bool serif}) =>
     serif ? GoogleFonts.literata() : GoogleFonts.schibstedGrotesk();
+
+/// Cores usadas direto do design, fora do ColorScheme.
+const shokoSoft = Color(0xFFCFC8BC); // texto de apoio mais claro que o muted
+const shokoDim = Color(0xFF8F887C); // capítulo lido, contadores
+const shokoFaint = Color(0xFF6B655C); // só ícone decorativo, nunca texto
+const shokoLine = Color(0x14F2EDE4); // divisórias (onSurface a 8%)
+
+/// Título grande das abas (display · Instrument Serif 38).
+class ScreenTitle extends StatelessWidget {
+  final String text;
+  final List<Widget> actions;
+  const ScreenTitle(this.text, {super.key, this.actions = const []});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(22, 6, 8, 0),
+        child: Row(
+          children: [
+            Expanded(child: Text(text, style: GoogleFonts.instrumentSerif(fontSize: 38, height: 1))),
+            ...actions,
+          ],
+        ),
+      );
+}
+
+/// Título de seção (Instrument Serif 25).
+TextStyle sectionTitle() => GoogleFonts.instrumentSerif(fontSize: 25, height: 1);
+
+/// Paleta de um tema do leitor de novel (tela 08).
+class ReaderPalette {
+  final String label;
+  final Color bg, fg, mute, line, sheet, chip, acc;
+  const ReaderPalette(this.label,
+      {required this.bg,
+      required this.fg,
+      required this.mute,
+      required this.line,
+      required this.sheet,
+      required this.chip,
+      required this.acc});
+}
+
+const readerPalettes = [
+  ReaderPalette('Claro',
+      bg: Color(0xFFF6F3ED), fg: Color(0xFF1F1B17), mute: Color(0xFF6E675D), line: Color(0x241F1B17),
+      sheet: Color(0xFFFFFFFF), chip: Color(0x121F1B17), acc: Color(0xFFB0451F)),
+  ReaderPalette('Sépia',
+      bg: Color(0xFFEFE3CB), fg: Color(0xFF3A2E21), mute: Color(0xFF76664F), line: Color(0x2E3A2E21),
+      sheet: Color(0xFFF7EEDB), chip: Color(0x143A2E21), acc: Color(0xFFA3401B)),
+  ReaderPalette('Escuro',
+      bg: Color(0xFF141210), fg: Color(0xFFE6DFD3), mute: Color(0xFF9A9387), line: Color(0x1FF2EDE4),
+      sheet: Color(0xFF1F1C19), chip: Color(0x12F2EDE4), acc: Color(0xFFF0764F)),
+];
+
+/// Espaçamentos de linha do leitor: apertado, médio, folgado.
+const readerLineHeights = [1.5, 1.7, 1.95];

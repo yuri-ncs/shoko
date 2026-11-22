@@ -5,10 +5,13 @@ import 'freewebnovel.dart';
 import 'library_page.dart' show cover, loadCover;
 import 'main.dart' show db;
 import 'models.dart';
+import 'theme.dart';
 import 'verify_page.dart';
 
 class AddPage extends StatefulWidget {
-  const AddPage({super.key});
+  /// Quando embutida numa aba: chamado ao adicionar, em vez de fechar a tela.
+  final VoidCallback? onAdded;
+  const AddPage({super.key, this.onAdded});
 
   @override
   State<AddPage> createState() => _AddPageState();
@@ -67,22 +70,32 @@ class _AddPageState extends State<AddPage> {
         final image = await loadCover(info.coverUrl);
         if (image != null) await db.saveCover(id, image);
         await requestNotificationPermission();
-        if (mounted) Navigator.pop(context, true);
+        if (!mounted) return;
+        final onAdded = widget.onAdded;
+        if (onAdded == null) {
+          Navigator.pop(context, true);
+        } else {
+          _text.clear();
+          setState(() => _results = null);
+          onAdded();
+        }
       });
 
   @override
   Widget build(BuildContext context) {
     final results = _results;
     return Scaffold(
-      appBar: AppBar(title: const Text('Adicionar novel')),
-      body: Column(
+      appBar: widget.onAdded == null ? AppBar(title: const Text('Adicionar novel')) : null,
+      body: SafeArea(
+       child: Column(
         children: [
+          if (widget.onAdded != null) const ScreenTitle('Explorar'),
           Padding(
             padding: const EdgeInsets.all(16),
             child: TextField(
               controller: _text,
               enabled: !_busy,
-              autofocus: true,
+              autofocus: widget.onAdded == null,
               textInputAction: TextInputAction.search,
               onSubmitted: (_) => _submit(),
               decoration: InputDecoration(
@@ -109,6 +122,7 @@ class _AddPageState extends State<AddPage> {
               ),
             ),
         ],
+       ),
       ),
     );
   }

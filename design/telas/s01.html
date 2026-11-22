@@ -1,0 +1,62 @@
+<div class="dv-opt" id="s01">
+<div class="dv-olabel"><a class="dv-oid" href="#s01">01</a>Onboarding · 3 passos</div>
+<div data-screen-label="01 Onboarding" style="width:390px;height:844px;flex:none;border-radius:52px;background:#141210;color:#f2ede4;position:relative;overflow:hidden;font-family:'Schibsted Grotesk',system-ui,sans-serif;box-shadow:0 0 0 10px #0d0c0b,0 0 0 11px #45403a,0 40px 80px -30px rgba(40,25,10,.5);margin:12px">
+<sc-if value="{{ ob0 }}" hint-placeholder-val="{{ true }}">
+<div style="position:absolute;inset:0">
+<div style="position:absolute;top:-70px;left:-80px;right:-80px;height:640px;display:flex;gap:12px;justify-content:center;transform:rotate(-9deg)">
+<sc-for list="{{ obCols }}" as="col" hint-placeholder-count="4"><div style="display:flex;flex-direction:column;gap:12px;margin-top:{{ col.off }}"><sc-for list="{{ col.items }}" as="it" hint-placeholder-count="4"><div style="width:118px;height:174px;flex:none;border-radius:10px;background:repeating-linear-gradient(135deg,rgba(255,255,255,.05) 0 6px,transparent 6px 12px),{{ it.c }}"></div></sc-for></div></sc-for>
+</div>
+<div style="position:absolute;inset:0;background:linear-gradient(to bottom,rgba(20,18,16,.6) 0,rgba(20,18,16,0) 16%,rgba(20,18,16,.25) 40%,#141210 64%)"></div>
+<div style="position:absolute;left:0;right:0;bottom:0;padding:0 26px 160px;display:flex;flex-direction:column;gap:14px">
+<div style="font-family:'Instrument Serif',serif;font-size:24px;line-height:1">shoko<span style="color:#F0764F">.</span></div>
+<div style="font-family:'Instrument Serif',serif;font-size:52px;line-height:.96;letter-spacing:-.01em">Toda leitura,<br><i>num só lugar.</i></div>
+<p style="margin:0;font-size:15.5px;line-height:1.5;color:#a8a196;text-wrap:pretty">Mangás, webtoons e novels — do catálogo, das suas fontes ou dos seus próprios arquivos.</p>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ obIn }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;padding-top:50px;display:flex;flex-direction:column">
+<div style="display:flex;align-items:center;gap:10px;padding:6px 14px 0 6px">
+<div onClick="{{ obBack }}" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer"><span class="material-symbols-rounded">arrow_back</span></div>
+<div style="flex:1;display:flex;gap:6px"><sc-for list="{{ obBars }}" as="b" hint-placeholder-count="2"><span style="flex:1;height:4px;border-radius:2px;background:{{ b.bg }}"></span></sc-for></div>
+<span onClick="{{ obSkip }}" style="font-size:14px;color:#a8a196;font-weight:500;padding:12px 6px 12px 12px;cursor:pointer">Pular</span>
+</div>
+<div style="flex:1;overflow-y:auto;scrollbar-width:none;padding:20px 24px 130px">
+<sc-if value="{{ ob1 }}" hint-placeholder-val="{{ false }}">
+<h1 style="margin:0;font-family:'Instrument Serif',serif;font-weight:400;font-size:38px;line-height:1">O que você<br>gosta de ler?</h1>
+<p style="margin:10px 0 22px;font-size:14.5px;line-height:1.5;color:#a8a196">Escolha quantos quiser. Isso ajusta a Início e as recomendações.</p>
+<div style="display:flex;flex-direction:column;gap:10px">
+<sc-for list="{{ obTypes }}" as="t" hint-placeholder-count="3"><div onClick="{{ t.onClick }}" style="display:flex;align-items:center;gap:14px;padding:12px 16px 12px 12px;border-radius:18px;background:#1f1c19;cursor:pointer;transition:box-shadow .2s;box-shadow:inset 0 0 0 1.5px {{ t.ring }}"><div style="width:44px;height:44px;flex:none;border-radius:22px;background:#2a2622;display:flex;align-items:center;justify-content:center"><span class="material-symbols-rounded">{{ t.icon }}</span></div><div style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:16px;font-weight:600">{{ t.label }}</span><span style="font-size:13px;color:#a8a196">{{ t.desc }}</span></div><span class="material-symbols-rounded" style="color:{{ t.checkColor }};font-variation-settings:{{ t.fill }}">{{ t.check }}</span></div></sc-for>
+</div>
+<div style="margin:28px 0 12px;font-size:11px;font-weight:700;letter-spacing:.12em;color:#a8a196">GÊNEROS FAVORITOS</div>
+<div style="display:flex;flex-wrap:wrap;gap:8px">
+<sc-for list="{{ obGenres }}" as="g" hint-placeholder-count="10"><span onClick="{{ g.onClick }}" style="height:38px;padding:0 15px;border-radius:19px;display:flex;align-items:center;font-size:14px;font-weight:500;cursor:pointer;transition:all .15s;background:{{ g.bg }};color:{{ g.color }};box-shadow:inset 0 0 0 1px {{ g.ring }}">{{ g.label }}</span></sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ ob2 }}" hint-placeholder-val="{{ false }}">
+<h1 style="margin:0;font-family:'Instrument Serif',serif;font-weight:400;font-size:38px;line-height:1">Como você<br>prefere ler?</h1>
+<p style="margin:10px 0 22px;font-size:14.5px;line-height:1.5;color:#a8a196">Padrões iniciais — cada obra pode ter o seu, e tudo muda depois em Perfil.</p>
+<div style="margin:0 0 10px;font-size:11px;font-weight:700;letter-spacing:.12em;color:#a8a196">MANGÁ</div>
+<div style="display:flex;flex-direction:column;gap:10px">
+<sc-for list="{{ obDirs }}" as="t" hint-placeholder-count="3"><div onClick="{{ t.onClick }}" style="display:flex;align-items:center;gap:14px;padding:12px 16px 12px 12px;border-radius:18px;background:#1f1c19;cursor:pointer;transition:box-shadow .2s;box-shadow:inset 0 0 0 1.5px {{ t.ring }}"><div style="width:44px;height:44px;flex:none;border-radius:22px;background:#2a2622;display:flex;align-items:center;justify-content:center"><span class="material-symbols-rounded">{{ t.icon }}</span></div><div style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:16px;font-weight:600">{{ t.label }}</span><span style="font-size:13px;color:#a8a196">{{ t.desc }}</span></div><span class="material-symbols-rounded" style="color:{{ t.checkColor }}">{{ t.check }}</span></div></sc-for>
+</div>
+<div style="margin:26px 0 10px;font-size:11px;font-weight:700;letter-spacing:.12em;color:#a8a196">NOVELS</div>
+<div style="display:flex;align-items:center;gap:14px;padding:12px 16px 12px 12px;border-radius:18px;background:#1f1c19">
+<div style="width:44px;height:44px;flex:none;border-radius:22px;background:#2a2622;display:flex;align-items:center;justify-content:center"><span class="material-symbols-rounded">translate</span></div>
+<div style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:16px;font-weight:600">Traduzir automaticamente</span><span style="font-size:13px;color:#a8a196">Para português (Brasil)</span></div>
+<div onClick="{{ obTr.onClick }}" style="width:52px;height:32px;flex:none;border-radius:16px;position:relative;cursor:pointer;transition:background .2s;background:{{ obTr.tb }};box-shadow:inset 0 0 0 2px {{ obTr.tr }}"><span style="position:absolute;top:50%;transform:translateY(-50%);border-radius:50%;transition:all .2s;left:{{ obTr.kl }};width:{{ obTr.ks }};height:{{ obTr.ks }};background:{{ obTr.kc }}"></span></div>
+</div>
+</sc-if>
+</div>
+</div>
+</sc-if>
+<div style="position:absolute;top:0;left:0;right:0;z-index:10;height:50px;display:flex;align-items:center;justify-content:space-between;padding:4px 28px 0 36px;box-sizing:border-box;font-size:15px;font-weight:600"><span>9:41</span><div style="display:flex;align-items:center;gap:4px"><span class="material-symbols-rounded" style="font-size:17px">signal_cellular_alt</span><span class="material-symbols-rounded" style="font-size:17px">wifi</span><span class="material-symbols-rounded" style="font-size:19px;transform:rotate(90deg)">battery_full</span></div></div>
+<div style="position:absolute;top:15px;left:50%;margin-left:-6px;width:12px;height:12px;border-radius:50%;background:#050505;z-index:20"></div>
+<div style="position:absolute;left:0;right:0;bottom:0;padding:28px 24px 34px;display:flex;flex-direction:column;gap:4px;background:linear-gradient(to top,#141210 72%,rgba(20,18,16,0))">
+<div onClick="{{ obNext }}" style="height:56px;border-radius:28px;background:#F0764F;color:#1a0f0a;display:flex;align-items:center;justify-content:center;gap:8px;font-size:16px;font-weight:600;cursor:pointer">{{ obCta }}<span class="material-symbols-rounded" style="font-size:20px">arrow_forward</span></div>
+<sc-if value="{{ ob0 }}" hint-placeholder-val="{{ true }}"><div style="height:46px;display:flex;align-items:center;justify-content:center;font-size:14.5px;font-weight:500;color:#cfc8bc">Restaurar um backup</div></sc-if>
+</div>
+<div style="position:absolute;bottom:8px;left:50%;margin-left:-67px;width:134px;height:5px;border-radius:3px;background:rgba(242,237,228,.55)"></div>
+</div>
+</div>
+

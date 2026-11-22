@@ -1,0 +1,235 @@
+<div class="dv-opt" id="s17">
+<div class="dv-olabel"><a class="dv-oid" href="#s17">17</a>Central de notificações · aberta pelo sino da Início</div>
+<div data-screen-label="17 Central de notificações" style="width:390px;height:844px;flex:none;border-radius:52px;background:#141210;color:#f2ede4;position:relative;overflow:hidden;display:flex;flex-direction:column;font-family:'Schibsted Grotesk',system-ui,sans-serif;box-shadow:0 0 0 10px #0d0c0b,0 0 0 11px #45403a,0 40px 80px -30px rgba(40,25,10,.5);margin:12px">
+<div style="position:absolute;top:15px;left:50%;margin-left:-6px;width:12px;height:12px;border-radius:50%;background:#050505;z-index:30"></div>
+<div style="height:50px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:4px 28px 0 36px;box-sizing:border-box;font-size:15px;font-weight:600"><span>9:41</span><div style="display:flex;align-items:center;gap:4px"><span class="material-symbols-rounded" style="font-size:17px">signal_cellular_alt</span><span class="material-symbols-rounded" style="font-size:17px">wifi</span><span class="material-symbols-rounded" style="font-size:19px;transform:rotate(90deg)">battery_full</span></div></div>
+<div style="display:flex;align-items:center;gap:4px;padding:6px 8px 0 6px;flex:none"><div style="width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center"><span class="material-symbols-rounded">arrow_back</span></div><h1 style="flex:1;margin:0;font-family:'Instrument Serif',serif;font-weight:400;font-size:34px;line-height:1.1">Notificações</h1><a href="#s12" title="Ajustes de notificação" style="width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;color:#f2ede4;text-decoration:none"><span class="material-symbols-rounded">settings</span></a></div>
+<div style="display:flex;gap:8px;padding:14px 22px 0;overflow-x:auto;scrollbar-width:none;flex:none"><sc-for list="{{ inbFilters }}" as="c" hint-placeholder-count="4"><span onClick="{{ c.onClick }}" style="flex:none;height:34px;padding:0 14px;border-radius:17px;display:flex;align-items:center;font-size:13.5px;font-weight:500;cursor:pointer;transition:all .15s;background:{{ c.bg }};color:{{ c.color }};box-shadow:inset 0 0 0 1px {{ c.ring }}">{{ c.label }}</span></sc-for></div>
+<div style="display:flex;justify-content:space-between;align-items:center;padding:14px 22px 2px;flex:none"><span style="font-size:12.5px;color:#a8a196">{{ inbUnread }}</span><span onClick="{{ inbAll }}" style="font-size:13.5px;font-weight:600;color:#F0764F;cursor:pointer;padding:6px 0">Marcar tudo como lido</span></div>
+<div style="flex:1;overflow-y:auto;scrollbar-width:none;padding-bottom:40px">
+<sc-for list="{{ inbRows }}" as="r" hint-placeholder-count="8"><sc-if value="{{ r.isHead }}" hint-placeholder-val="{{ false }}"><div style="padding:18px 22px 6px;font-family:'Instrument Serif',serif;font-size:22px">{{ r.day }}</div></sc-if><sc-if value="{{ r.isItem }}" hint-placeholder-val="{{ true }}"><div onClick="{{ r.onClick }}" style="display:flex;gap:12px;padding:12px 18px 12px 22px;cursor:pointer;transition:background .2s;background:{{ r.bg }}"><div style="width:44px;height:44px;flex:none;border-radius:12px;display:flex;align-items:center;justify-content:center;background:repeating-linear-gradient(135deg,rgba(255,255,255,.05) 0 4px,transparent 4px 8px),{{ r.c }}"><span class="material-symbols-rounded" style="font-size:21px;color:#f2ede4">{{ r.icon }}</span></div><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><div style="display:flex;align-items:baseline;gap:8px"><span style="flex:1;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:{{ r.tw }}">{{ r.t }}</span><span style="font-size:12px;color:#8f887c">{{ r.time }}</span></div><span style="font-size:13px;line-height:1.4;color:#a8a196">{{ r.b }}</span></div><span style="width:8px;height:8px;flex:none;margin-top:6px;border-radius:4px;background:{{ r.dot }}"></span></div></sc-if></sc-for>
+</div>
+<div style="position:absolute;bottom:8px;left:50%;margin-left:-67px;width:134px;height:5px;border-radius:3px;z-index:30;background:rgba(242,237,228,.55)"></div>
+</div>
+</div>
+
+<div class="dv-opt" id="guia">
+<div class="dv-olabel"><a class="dv-oid" href="#guia">Guia</a>Quando usar cada aviso</div>
+<div style="width:400px;margin:12px;padding:28px 26px;box-sizing:border-box;border-radius:24px;background:#fbfaf7;color:#1f1b17;font-family:'Schibsted Grotesk',system-ui,sans-serif;box-shadow:0 1px 3px rgba(0,0,0,.06);display:flex;flex-direction:column;gap:20px">
+<div style="font-family:'Instrument Serif',serif;font-size:32px;line-height:1">Avisos dentro do app</div>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:11px;font-weight:700;letter-spacing:.12em;color:#b0451f">1 · BANNER NO TOPO</span><span style="font-size:14px;line-height:1.5;text-wrap:pretty">Novidade que pede ação: capítulo novo, lacuna que dá pra preencher. Some em 5 s ou arrastando pra cima. Um por vez — o resto vai direto pra central.</span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:11px;font-weight:700;letter-spacing:.12em;color:#b0451f">2 · SNACKBAR ACIMA DO SELETOR</span><span style="font-size:14px;line-height:1.5;text-wrap:pretty">Confirma algo que o usuário fez: download, backup, adicionado à biblioteca. 4 s, no máximo uma ação.</span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:11px;font-weight:700;letter-spacing:.12em;color:#b0451f">3 · PONTO NO SINO</span><span style="font-size:14px;line-height:1.5;text-wrap:pretty">Tudo fica registrado na central. O ponto coral só aparece com itens não lidos.</span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:11px;font-weight:700;letter-spacing:.12em;color:#b0451f">4 · DURANTE A LEITURA</span><span style="font-size:14px;line-height:1.5;text-wrap:pretty">Nada interrompe. Os avisos esperam até sair do leitor; no máximo um ponto discreto na barra de controles.</span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:11px;font-weight:700;letter-spacing:.12em;color:#b0451f">5 · APP ABERTO</span><span style="font-size:14px;line-height:1.5;text-wrap:pretty">Com o app em primeiro plano, não dispare notificação do sistema — mostre o banner.</span></div>
+<div style="padding-top:16px;border-top:1px solid rgba(31,27,23,.1);font-size:12.5px;line-height:1.55;color:#6e675d">Flutter: banner com <code>OverlayEntry</code> + <code>AnimatedSlide</code>; snackbar com <code>ScaffoldMessenger</code>, <code>SnackBarBehavior.floating</code> e margem acima do seletor.</div>
+</div>
+</div>
+</div>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const NAV=[{icon:'home',label:'Início'},{icon:'book_5',label:'Biblioteca'},{icon:'explore',label:'Explorar'},{icon:'download',label:'Downloads'},{icon:'person',label:'Perfil'}];
+const C={lam:'oklch(0.42 0.1 28)',bib:'oklch(0.42 0.07 220)',alq:'oklch(0.40 0.06 150)',ceu:'oklch(0.48 0.08 75)',cor:'oklch(0.34 0.07 300)',mer:'oklch(0.38 0.05 260)',rap:'oklch(0.46 0.1 50)',jar:'oklch(0.36 0.04 120)',eco:'oklch(0.40 0.08 340)'};
+const GENRES=['Ação','Romance','Fantasia','Mistério','Isekai','Slice of life','Terror','Sci-fi','Histórico','Esportes'];
+const LIB=[
+  {t:'Lâmina do Crepúsculo',k:'Mangá',u:14,p:33,c:C.lam,s:0},{t:'A Biblioteca Submersa',k:'Novel',u:3,p:38,c:C.bib,s:0},
+  {t:'Céu de Papel',k:'Webtoon',u:1,p:70,c:C.ceu,s:0},{t:'Meridiano Zero',k:'Mangá',u:8,p:12,c:C.mer,s:0},
+  {t:'O Último Alquimista de Kyoto',k:'Mangá',u:0,p:92,c:C.alq,s:0},{t:'Raposa de Nove Luas',k:'Novel',u:22,p:5,c:C.rap,s:0},
+  {t:'Ecos de Seul',k:'Webtoon',u:0,p:55,c:C.eco,s:0},{t:'Coroa de Vidro',k:'Novel',u:0,p:61,c:C.cor,s:0},
+  {t:'Jardim de Ferro vol. 3',k:'Locais',u:0,p:20,c:C.jar,s:0},
+  {t:'Sal e Seda',k:'Novel',u:0,p:0,c:'oklch(0.44 0.06 190)',s:1},{t:'O Garoto do Farol',k:'Mangá',u:0,p:0,c:'oklch(0.42 0.08 250)',s:1},
+  {t:'Linha 9',k:'Webtoon',u:0,p:0,c:'oklch(0.45 0.09 10)',s:1},{t:'O Cartógrafo Cego',k:'Novel',u:0,p:0,c:'oklch(0.40 0.05 90)',s:1},
+  {t:'Pétalas de Inverno',k:'Mangá',u:0,p:100,c:'oklch(0.46 0.07 330)',s:2},{t:'Trem para Lugar Nenhum',k:'Webtoon',u:0,p:100,c:'oklch(0.40 0.07 200)',s:2},
+  {t:'Arquivo 77',k:'Novel',u:0,p:100,c:'oklch(0.38 0.04 40)',s:2},{t:'Mar de Ferrugem',k:'Mangá',u:0,p:100,c:'oklch(0.42 0.09 60)',s:2},
+  {t:'Jardim de Ferro vol. 1',k:'Locais',u:0,p:100,c:C.jar,s:2}];
+const PT=['A água tinha baixado durante a noite, e pela primeira vez em semanas Ilse conseguiu ver o piso de mármore da Ala Norte. As estantes ainda pingavam. Livros inchados repousavam nas prateleiras como pães esquecidos no forno.','— Não toque em nada com tinta azul — disse Corvin, sem se virar. — Ainda está viva.','Ela recolheu a mão. O mapa aberto sobre a mesa parecia comum: rios, uma cordilheira, uma cidade portuária desenhada às pressas. Mas as linhas se moviam, lentas, como se a costa ainda estivesse decidindo onde terminar.','— Quem desenhou isso?','— Ninguém. — Corvin finalmente olhou para ela. — Ele vem se desenhando sozinho desde que a biblioteca afundou. E, ontem à noite, desenhou você.'];
+const EN=['The water had receded overnight, and for the first time in weeks Ilse could see the marble floor of the North Wing. The shelves were still dripping. Swollen books sat on them like loaves forgotten in the oven.','“Don’t touch anything with blue ink,” Corvin said without turning around. “It’s still alive.”','She pulled her hand back. The map spread across the table looked ordinary: rivers, a mountain range, a harbor town sketched in a hurry. But the lines were moving, slowly, as if the coast were still deciding where to end.','“Who drew this?”','“No one.” Corvin finally looked at her. “It has been drawing itself since the library sank. And last night, it drew you.”'];
+const LAYOUTS=[
+  [{c:'1 / 3',r:'1 / 2'},{c:'1 / 2',r:'2 / 3'},{c:'2 / 3',r:'2 / 4'},{c:'1 / 2',r:'3 / 4'}],
+  [{c:'1 / 2',r:'1 / 3'},{c:'2 / 3',r:'1 / 2'},{c:'2 / 3',r:'2 / 3'},{c:'1 / 3',r:'3 / 4'}],
+  [{c:'1 / 3',r:'1 / 2'},{c:'1 / 3',r:'2 / 3'},{c:'1 / 2',r:'3 / 4'},{c:'2 / 3',r:'3 / 4'}]];
+const THEMES=[
+  {label:'Claro',bg:'#f6f3ed',fg:'#1f1b17',mute:'#6e675d',line:'rgba(31,27,23,.14)',sheet:'#ffffff',chip:'rgba(31,27,23,.07)',acc:'#b0451f'},
+  {label:'Sépia',bg:'#efe3cb',fg:'#3a2e21',mute:'#76664f',line:'rgba(58,46,33,.18)',sheet:'#f7eedb',chip:'rgba(58,46,33,.08)',acc:'#a3401b'},
+  {label:'Escuro',bg:'#141210',fg:'#e6dfd3',mute:'#9a9387',line:'rgba(242,237,228,.12)',sheet:'#1f1c19',chip:'rgba(242,237,228,.07)',acc:'#F0764F'}];
+const RESULTS=[
+  {t:'O Último Alquimista de Kyoto',k:'Mangá',m:'Mangá · Em andamento · 215 caps',src:'Catálogo',c:C.alq},
+  {t:'Alquimia das Cinzas',k:'Novel',m:'Novel · Completo · 312 caps',src:'Fonte externa',c:'oklch(0.40 0.08 30)'},
+  {t:'O Alquimista Relutante',k:'Webtoon',m:'Webtoon · Em andamento · 64 eps',src:'Catálogo',c:'oklch(0.44 0.07 170)'},
+  {t:'Manual do Alquimista',k:'Locais',m:'EPUB · 4,2 MB',src:'Arquivo local',c:C.jar}];
+
+const APP_THEMES=[
+  {l:'Sistema',sub:'Automático',icon:'brightness_auto',bg:'#141210',sf:'#1f1c19',fg:'#f2ede4',mu:'#a8a196',pill:'rgba(44,39,34,.9)',note:'Segue o aparelho — agora: escuro'},
+  {l:'Claro',sub:'Papel',icon:'light_mode',bg:'#f4f1eb',sf:'#ffffff',fg:'#1f1b17',mu:'#6e675d',pill:'rgba(255,255,255,.95)',note:'Melhor de dia e sob luz forte'},
+  {l:'Escuro',sub:'Padrão',icon:'dark_mode',bg:'#141210',sf:'#1f1c19',fg:'#f2ede4',mu:'#a8a196',pill:'rgba(44,39,34,.9)',note:'O padrão do Shoko'},
+  {l:'AMOLED',sub:'Preto puro',icon:'contrast',bg:'#000000',sf:'#151413',fg:'#f2ede4',mu:'#9a9387',pill:'rgba(30,28,26,.95)',note:'Economiza bateria em telas OLED'}];
+const ACCENTS=[{l:'Coral',c:'#F0764F'},{l:'Âmbar',c:'oklch(0.78 0.13 75)'},{l:'Jade',c:'oklch(0.74 0.12 165)'},{l:'Azul',c:'oklch(0.72 0.12 245)'},{l:'Lavanda',c:'oklch(0.72 0.13 300)'}];
+const LV=[{icon:'notifications',lv:'Padrão',color:'#cfc8bc'},{icon:'notifications_active',lv:'Prioridade · som e destaque',color:'#F0764F'},{icon:'notifications_off',lv:'Silenciado',color:'#6b655c'}];
+
+class Component extends DCLogic {
+  state={ob:0,obT:{'Mangá':true,'Novel':true},obG:{'Fantasia':true,'Mistério':true,'Slice of life':true},obDir:0,
+    libTab:0,libType:0,exScope:0,
+    fT:{},fS:1,fG:{'Fantasia':1,'Terror':-1},fSort:0,fOpen:true,
+    detDesc:true,detLib:true,
+    mPage:14,mUI:true,mMode:0,
+    nTheme:1,nSize:18,nFont:0,nLine:1,nSheet:true,nTr:true,
+    dlPaused:false,
+    appTheme:2,accent:0,appIcon:0,gapFillA:false,gapSrcA:0,ib:1,ibShow:true,sn:true,inbF:0,inbRead:{},bk:0,bkInc:{lib:true,prog:true,hist:true,cfg:true,src:true,dl:false},bkFreq:1,nt:{all:true,chapters:true,remind:true,downloads:true,recs:false,quiet:true},ntDel:0,ntObra:{'Lâmina do Crepúsculo':1,'Céu de Papel':2},lockExp:true,
+    tg:{bkAuto:true,gapNotify:true,autoGap:true,tr:true,wifi:true,autodel:false,webtoon:true,screen:true,adult:false,notif:true}};
+  flip(map,key){this.setState(s=>({[map]:{...s[map],[key]:!s[map][key]}}));}
+  sw(on,onClick,mute){return{onClick,tb:on?'#F0764F':'transparent',tr:on?'#F0764F':(mute||'rgba(242,237,228,.3)'),kl:on?'24px':'7px',ks:on?'24px':'16px',kc:on?'#1a0f0a':(mute||'#a8a196')};}
+  tgl(k){return this.sw(!!this.state.tg[k],()=>this.flip('tg',k));}
+  fire(k){if(k==='snack'){clearTimeout(this._sn);this.setState({sn:true});this._sn=setTimeout(()=>this.setState({sn:false}),4500);return;}
+    clearTimeout(this._ib);this.setState({ib:k,ibShow:true});this._ib=setTimeout(()=>this.setState({ibShow:false}),5000);}
+  pill(a){return NAV.map((n,i)=>({...n,active:i===a,pad:i===a?'0 18px 0 14px':'0',bg:i===a?'#F0764F':'transparent',color:i===a?'#1a0f0a':'#cfc8bc',fill:i===a?"'FILL' 1":"'FILL' 0"}));}
+  chip(on){return{bg:on?'#f2ede4':'transparent',color:on?'#141210':'#e6dfd3',ring:on?'#f2ede4':'rgba(242,237,228,.2)'};}
+  mTap=e=>{const r=e.currentTarget.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,S=this.state;
+    if(S.mMode===2||(x>.3&&x<.7))return this.setState({mUI:!S.mUI});
+    const fwd=S.mMode===1?x>=.7:x<=.3,st=S.mMode===3?2:1;
+    this.setState({mPage:Math.min(42,Math.max(1,S.mPage+(fwd?st:-st)))});};
+  mSeek=e=>{e.stopPropagation();const r=e.currentTarget.getBoundingClientRect();let x=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width));
+    if(this.state.mMode!==1)x=1-x;this.setState({mPage:Math.round(1+x*41)});};
+  renderVals(){
+    const S=this.state,set=o=>()=>this.setState(o);
+    const ob={
+      ob0:S.ob===0,ob1:S.ob===1,ob2:S.ob===2,obIn:S.ob>0,
+      obCta:['Começar','Continuar','Entrar no Shoko'][S.ob],
+      obNext:()=>this.setState({ob:(S.ob+1)%3}),obBack:()=>this.setState({ob:Math.max(0,S.ob-1)}),obSkip:set({ob:0}),
+      obBars:[1,2].map(i=>({bg:i<=S.ob?'#F0764F':'rgba(242,237,228,.15)'})),
+      obCols:[[C.lam,C.cor,C.eco,C.alq,'-40px'],[C.bib,C.mer,C.ceu,C.rap,'40px'],[C.ceu,C.jar,C.lam,C.cor,'-90px'],[C.rap,C.alq,C.bib,C.mer,'10px']].map(a=>({off:a[4],items:a.slice(0,4).map(c=>({c}))})),
+      obTypes:[['Mangá','auto_stories','Páginas, da direita p/ esquerda'],['Webtoon','view_day','Rolagem vertical, em cores'],['Novel','menu_book','Texto corrido, com tradução']].map(([label,icon,desc])=>{const on=!!S.obT[label];return{label,icon,desc,ring:on?'#F0764F':'transparent',check:on?'check_circle':'radio_button_unchecked',checkColor:on?'#F0764F':'#6b655c',fill:on?"'FILL' 1":"'FILL' 0",onClick:()=>this.flip('obT',label)};}),
+      obGenres:GENRES.map(label=>{const on=!!S.obG[label];return{label,bg:on?'#F0764F':'transparent',color:on?'#1a0f0a':'#e6dfd3',ring:on?'#F0764F':'rgba(242,237,228,.2)',onClick:()=>this.flip('obG',label)};}),
+      obDirs:[['Direita → esquerda','Tradicional japonês','format_textdirection_r_to_l'],['Esquerda → direita','Estilo ocidental','format_textdirection_l_to_r'],['Rolagem vertical','Contínuo, como webtoon','swap_vert']].map(([label,desc,icon],i)=>{const on=S.obDir===i;return{label,desc,icon,ring:on?'#F0764F':'transparent',check:on?'radio_button_checked':'radio_button_unchecked',checkColor:on?'#F0764F':'#6b655c',onClick:set({obDir:i})};}),
+      obTr:this.tgl('tr')};
+    const types=['Tudo','Mangá','Webtoon','Novel','Locais'];
+    const items=LIB.filter(b=>b.s===S.libTab&&(S.libType===0||b.k===types[S.libType]));
+    const lib={
+      libTabs:['Lendo','Planejo','Concluídos'].map((label,i)=>({label,count:LIB.filter(b=>b.s===i).length,color:i===S.libTab?'#f2ede4':'#8f887c',line:i===S.libTab?'#F0764F':'transparent',onClick:set({libTab:i})})),
+      libTypes:types.map((label,i)=>({label,...this.chip(i===S.libType),onClick:set({libType:i})})),
+      libItems:items.map(b=>({...b,hasU:b.u>0,tag:b.k==='Locais'?'LOCAL':b.k.toUpperCase(),pw:b.p+'%'})),
+      libEmpty:items.length===0,
+      libSummary:items.length+(items.length===1?' obra':' obras')+(S.libTab===0?' · '+items.reduce((a,b)=>a+b.u,0)+' capítulos novos':'')};
+    const ex={
+      exScopes:[['Catálogo','public'],['Fontes','extension'],['Arquivos','folder']].map(([label,icon],i)=>({label,icon,bg:i===S.exScope?'#3a332d':'transparent',color:i===S.exScope?'#f2ede4':'#a8a196',onClick:set({exScope:i})})),
+      exRecent:[{l:'alquimista'},{l:'romance histórico'},{l:'Raposa de Nove Luas'}],
+      exGenres:[['Ação','oklch(0.42 0.1 28)'],['Romance','oklch(0.40 0.08 340)'],['Fantasia','oklch(0.34 0.07 300)'],['Mistério','oklch(0.36 0.05 250)'],['Isekai','oklch(0.42 0.07 190)'],['Slice of life','oklch(0.48 0.08 75)']].map(([l,c])=>({l,c})),
+      exPop:[{n:'1',t:'Meridiano Zero',m:'Mangá · ação, sci-fi',c:C.mer},{n:'2',t:'Coroa de Vidro',m:'Novel · romance, fantasia',c:C.cor},{n:'3',t:'Ecos de Seul',m:'Webtoon · drama',c:C.eco},{n:'4',t:'Raposa de Nove Luas',m:'Novel · mitologia',c:C.rap}]};
+    const fTypes=['Mangá','Webtoon','Novel','Locais'],statusL=['Todos','Em andamento','Completo'];
+    const kT=fTypes.filter(t=>S.fT[t]).length,inc=GENRES.filter(g=>S.fG[g]===1).length,exc=GENRES.filter(g=>S.fG[g]===-1).length;
+    let n=640;if(kT)n*=kT/4;if(S.fS)n*=.55;n*=Math.pow(.6,inc)*Math.pow(.88,exc);
+    const res=RESULTS.filter(r=>!kT||S.fT[r.k]);
+    const active=[...fTypes.filter(t=>S.fT[t]),...(S.fS?[statusL[S.fS]]:[]),...GENRES.filter(g=>S.fG[g]===1),...GENRES.filter(g=>S.fG[g]===-1).map(g=>'sem '+g)];
+    const flt={
+      fOpen:S.fOpen,fToggle:set({fOpen:!S.fOpen}),fClose:set({fOpen:false}),
+      fTypes:fTypes.map(l=>({l,...this.chip(!!S.fT[l]),onClick:()=>this.flip('fT',l)})),
+      fStatus:statusL.map((l,i)=>({l,bg:i===S.fS?'#3a332d':'transparent',color:i===S.fS?'#f2ede4':'#a8a196',onClick:set({fS:i})})),
+      fGenres:GENRES.map(l=>{const v=S.fG[l]||0;return{l,hasIcon:v!==0,icon:v===1?'check':'block',bg:v===1?'#F0764F':v===-1?'rgba(255,107,91,.1)':'transparent',color:v===1?'#1a0f0a':v===-1?'#ff8a7a':'#e6dfd3',ring:v===1?'#F0764F':v===-1?'rgba(255,107,91,.55)':'rgba(242,237,228,.2)',deco:v===-1?'line-through':'none',onClick:()=>this.setState(s=>({fG:{...s.fG,[l]:v===0?1:v===1?-1:0}}))};}),
+      fSorts:['Relevância','Popularidade','Atualizados','Nota'].map((l,i)=>({l,...this.chip(i===S.fSort),onClick:set({fSort:i})})),
+      fCount:'Ver '+Math.max(1,Math.round(n))+' resultados',fClear:set({fT:{},fS:0,fG:{},fSort:0}),
+      fActive:active.map(l=>({l})),fHasActive:active.length>0,fN:String(active.length),
+      results:res,resEmpty:res.length===0,resCount:res.length+(res.length===1?' resultado':' resultados')+' para “alquimista”'};
+    const DESC=[[142,'Cinzas sobre o Portão Leste','há 2 h',0,1],[141,'O juramento quebrado','14 nov',0,1],[140,'Aço que não enferruja','07 nov',1,0],[139,'A filha do ferreiro','31 out',1,0],[138,'Noite sem lua','24 out',1,0],[137,'Os seis do norte','17 out',0,0]];
+    const ASC=[[1,'O crepúsculo','02 jan 2023'],[2,'Uma lâmina sem dono','09 jan 2023'],[3,'A estrada de Owari','16 jan 2023'],[4,'Promessa','23 jan 2023'],[5,'O primeiro duelo','30 jan 2023'],[6,'Sangue e chá','06 fev 2023']];
+    const ch=(n,t,d,dl,nw,via)=>({isCh:true,isGap:false,n:'Cap. '+n,t,d,isNew:!!nw,hasVia:!!via,via:via||'',tc:'#f2ede4',ic:dl?'download_done':'download',icc:dl?'#F0764F':'#a8a196'});
+    const srcA=[['LeitorBR','PT-BR'],['MangaFonte','EN']][S.gapSrcA];
+    const rowsDesc=[ch(142,'Cinzas sobre o Portão Leste','há 2 h',0,1),ch(141,'O juramento quebrado','14 nov',0,1),
+      ...(S.gapFillA?[ch(140,'Aço que não enferruja','07 nov',0,0,srcA[0]),ch(139,'A filha do ferreiro','31 out',0,0,srcA[0])]
+        :[{isCh:false,isGap:true,gTitle:'Caps. 139–140 faltando',gSub:srcA[0]+' ('+srcA[1]+') tem os 2',hasSrc:true,noSrc:false,cycle:set({gapSrcA:(S.gapSrcA+1)%2}),add:set({gapFillA:true})}]),
+      ch(138,'Noite sem lua','24 out',1,0),ch(137,'Os seis do norte','17 out',1,0),
+      {isCh:false,isGap:true,gTitle:'Cap. 136 faltando',gSub:'Nenhuma fonte tem ainda',hasSrc:false,noSrc:true,nLabel:S.tg.gapNotify?'Avisaremos':'Avisar',nIcon:S.tg.gapNotify?'notifications_active':'notifications',nBg:S.tg.gapNotify?'rgba(240,118,79,.16)':'transparent',nColor:S.tg.gapNotify?'#F0764F':'#e6dfd3',notify:()=>this.flip('tg','gapNotify')},
+      ch(135,'O mestre da forja','10 out',1,0),ch(134,'Brasas','03 out',1,0)];
+    const miss=(S.gapFillA?0:2)+1;
+    const det={
+      detSortLabel:S.detDesc?'Mais recentes':'Mais antigos',detSortIcon:S.detDesc?'arrow_downward':'arrow_upward',detSort:set({detDesc:!S.detDesc}),
+      detLibFill:S.detLib?"'FILL' 1":"'FILL' 0",detLibColor:S.detLib?'#F0764F':'#f2ede4',detLibToggle:set({detLib:!S.detLib}),
+      chapters:S.detDesc?rowsDesc:ASC.map(([n,t,d])=>({isCh:true,isGap:false,n:'Cap. '+n,t,d,isNew:false,hasVia:false,via:'',tc:'#8f887c',ic:'check',icc:'#6b655c'})),
+      detGapTitle:miss+(miss===1?' capítulo faltando':' capítulos faltando'),detGapSub:S.gapFillA?'Cap. 136 · nenhuma fonte tem ainda':'Caps. 139–140 e 136 · detectado ao atualizar',
+      detGapCanFill:!S.gapFillA,detGapFill:set({gapFillA:true})};
+    const T=42,md=S.mMode,rtl=md!==1,p=S.mPage,pct=(p-1)/(T-1)*100;
+    const manga={
+      mUI:S.mUI,mNoUI:!S.mUI,mTap:this.mTap,mSeek:this.mSeek,mSingle:md<2,mVert:md===2,mDouble:md===3,
+      mPanels:LAYOUTS[p%3],mPageNo:String(p),
+      mPair:(rtl?[p+1,p]:[p,p+1]).map(k=>({n:String(Math.min(k,T)),panels:LAYOUTS[k%3]})),
+      mCounter:md===3?p+'–'+Math.min(p+1,T)+' / '+T:md===2?'38%':p+' / '+T,
+      mFillL:rtl?(100-pct)+'%':'0%',mFillW:pct+'%',mThumb:(rtl?100-pct:pct)+'%',mLeftN:rtl?'42':'1',mRightN:rtl?'1':'42',
+      mModes:[['D→E','format_textdirection_r_to_l'],['E→D','format_textdirection_l_to_r'],['Vertical','swap_vert'],['Dupla','auto_stories']].map(([l,icon],i)=>({l,icon,bg:i===md?'rgba(240,118,79,.14)':'rgba(242,237,228,.05)',color:i===md?'#F0764F':'#cfc8bc',ring:i===md?'#F0764F':'transparent',onClick:set({mMode:i})})),
+      mStrips:[{h:'520px',c:'oklch(0.55 0.08 30)'},{h:'360px',c:'oklch(0.5 0.07 220)'},{h:'600px',c:'oklch(0.45 0.06 280)'},{h:'420px',c:'oklch(0.6 0.08 70)'}].map((s,i)=>({...s,l:'painel '+(i+1)+' · ep. 128'}))};
+    const th=THEMES[S.nTheme];
+    const novel={
+      nBg:th.bg,nFg:th.fg,nMute:th.mute,nLineC:th.line,nSheetBg:th.sheet,nAcc:th.acc,
+      nParas:(S.nTr?PT:EN).map(t=>({t})),nTitle:S.nTr?'A sala dos mapas':'The Map Room',nKicker:S.nTr?'CAPÍTULO 54':'CHAPTER 54',
+      nFam:S.nFont===0?"'Literata',Georgia,serif":"'Schibsted Grotesk',system-ui,sans-serif",
+      nSizePx:S.nSize+'px',nSizeLabel:String(S.nSize),nLH:String([1.5,1.7,1.95][S.nLine]),
+      nSheet:S.nSheet,nToggleSheet:set({nSheet:!S.nSheet}),nCloseSheet:()=>{if(this.state.nSheet)this.setState({nSheet:false});},
+      nAaBg:S.nSheet?th.chip:'transparent',
+      nMinus:()=>this.setState({nSize:Math.max(14,S.nSize-2)}),nPlus:()=>this.setState({nSize:Math.min(26,S.nSize+2)}),
+      nThemes:THEMES.map((t,i)=>({l:t.label,bg:t.bg,fg:t.fg,ring:i===S.nTheme?'#F0764F':th.line,rw:i===S.nTheme?'2px':'1px',onClick:set({nTheme:i})})),
+      nFonts:[['Serifada',"'Literata',Georgia,serif"],['Sem serifa',"'Schibsted Grotesk',sans-serif"]].map(([l,f],i)=>({l,f,bg:i===S.nFont?th.chip:'transparent',ring:i===S.nFont?'#F0764F':th.line,onClick:set({nFont:i})})),
+      nLines:['density_small','density_medium','density_large'].map((icon,i)=>({icon,bg:i===S.nLine?th.chip:'transparent',ring:i===S.nLine?'#F0764F':th.line,onClick:set({nLine:i})})),
+      nTrText:S.nTr?'Traduzido do inglês':'Original em inglês',nTrAction:S.nTr?'Ver original':'Traduzir',nTrToggle:set({nTr:!S.nTr}),
+      nTrSw:this.sw(S.nTr,set({nTr:!S.nTr}),th.mute)};
+    const dl={
+      dlQueue:[{t:'Lâmina do Crepúsculo',s:'Cap. 129–135',d:3,n:7,c:C.lam},{t:'Raposa de Nove Luas',s:'Novel · cap. 1–40',d:31,n:40,c:C.rap}].map(q=>({...q,prog:q.d+' de '+q.n,pw:Math.round(q.d/q.n*100)+'%',state:S.dlPaused?'Pausado':'Baixando',barC:S.dlPaused?'#6b655c':'#F0764F',icon:S.dlPaused?'play_arrow':'pause'})),
+      dlPauseLabel:S.dlPaused?'Retomar':'Pausar tudo',dlPause:set({dlPaused:!S.dlPaused}),
+      dlItems:[{t:'O Último Alquimista de Kyoto',s:'Mangá · 24 capítulos',z:'612 MB',c:C.alq},{t:'Lâmina do Crepúsculo',s:'Mangá · 18 capítulos',z:'455 MB',c:C.lam},{t:'Céu de Papel',s:'Webtoon · 8 episódios',z:'230 MB',c:C.ceu},{t:'Jardim de Ferro vol. 3',s:'Arquivo local · CBZ',z:'96 MB',c:C.jar},{t:'A Biblioteca Submersa',s:'Novel · 54 capítulos',z:'8 MB',c:C.bib}],
+      dlWifi:this.tgl('wifi'),dlAuto:this.tgl('autodel')};
+    const row=(icon,label,value,k)=>({icon,label,value:value||'',hasV:!!value,hasT:!!k,tg:k?this.tgl(k):{}});
+    const pf={pGroups:[
+      {h:'APARÊNCIA',rows:[row('contrast','Tema do app',APP_THEMES[S.appTheme].l+' · '+ACCENTS[S.accent].l),row('apps','Ícone do app',['Editorial','Coral','Marcador','書庫','Retícula'][S.appIcon])]},
+      {h:'LEITURA',rows:[row('format_textdirection_r_to_l','Direção do mangá','Direita → esquerda'),row('swap_vert','Webtoon em rolagem vertical','','webtoon'),row('brightness_high','Manter tela ligada','','screen')]},
+      {h:'NOVELS',rows:[row('palette','Tema de leitura','Sépia'),row('translate','Idioma de tradução','Português (BR)'),row('text_fields','Fonte','Literata · 18')]},
+      {h:'CONTEÚDO',rows:[row('extension','Fontes e extensões','12 ativas'),row('upload_file','Importar arquivos','CBZ, EPUB, PDF'),row('notifications','Notificações',S.nt.all?'Personalizadas':'Desligadas'),row('explicit','Conteúdo adulto','','adult')]},
+      {h:'DADOS',rows:[row('backup','Backup e restauração',S.bk===2?'Agora':'Há 3 dias'),row('info','Sobre o Shoko','v0.1.0')]}]};
+    const th2=APP_THEMES[S.appTheme],acc=ACCENTS[S.accent].c,light=S.appTheme===1;
+    const ap={
+      pvBg:th2.bg,pvSf:th2.sf,pvFg:th2.fg,pvMu:th2.mu,pvAcc:acc,pvPill:th2.pill,pvLine:light?'rgba(31,27,23,.1)':'rgba(242,237,228,.1)',pvCover:light?'oklch(0.62 0.1 28)':'oklch(0.42 0.1 28)',
+      apThemes:APP_THEMES.map((t,i)=>({l:t.l,sub:t.sub,icon:t.icon,bg:t.bg,fg:t.fg,ring:i===S.appTheme?acc:'transparent',onClick:set({appTheme:i})})),
+      apNote:th2.note,
+      apIcons:[['editorial','Editorial'],['coral','Coral'],['marcador','Marcador'],['kanji','書庫'],['reticula','Retícula']].map(([v,l],i)=>({v,l,ring:i===S.appIcon?'0 0 0 3px '+th2.bg+',0 0 0 5px '+acc:'none',onClick:set({appIcon:i})})),
+      apIconName:['Editorial','Coral','Marcador','書庫','Retícula'][S.appIcon],apAccName:ACCENTS[S.accent].l,
+      apAccents:ACCENTS.map((a,i)=>({c:a.c,l:a.l,on:i===S.accent,ring:i===S.accent?'0 0 0 3px '+th2.bg+',0 0 0 5px '+a.c:'none',onClick:set({accent:i})})),
+      pvNav:['home','book_5','explore','download','person'].map((icon,i)=>({icon,active:i===0,bg:i===0?acc:'transparent',color:i===0?'#1a0f0a':th2.mu,pad:i===0?'0 12px 0 9px':'0'}))};
+    const on=k=>!!S.nt[k];
+    const nf={
+      ntAll:this.sw(on('all'),()=>this.flip('nt','all')),ntOp:S.nt.all?'1':'.4',
+      ntRows:[['new_releases','Novos capítulos','Das obras na sua biblioteca','chapters'],['alarm','Lembrete de lançamento','15 min antes do horário','remind'],['download_done','Downloads concluídos','Capítulos prontos offline','downloads'],['auto_awesome','Recomendações','No máximo 1 por semana','recs']].map(([icon,l,sub,k])=>({icon,l,sub,sw:this.sw(on(k),()=>this.flip('nt',k))})),
+      ntDels:['Na hora','Resumo 19h','Semanal'].map((l,i)=>({l,bg:i===S.ntDel?'#3a332d':'transparent',color:i===S.ntDel?'#f2ede4':'#a8a196',onClick:set({ntDel:i})})),
+      ntQuiet:this.sw(on('quiet'),()=>this.flip('nt','quiet')),
+      ntObras:LIB.filter(b=>b.s===0).slice(0,5).map(b=>{const v=S.ntObra[b.t]||0;return{t:b.t,c:b.c,...LV[v],onClick:()=>this.setState(st=>({ntObra:{...st.ntObra,[b.t]:(v+1)%3}}))};}),
+      lockExp:S.lockExp,lockCol:!S.lockExp,lockToggle:set({lockExp:!S.lockExp}),lockChevron:S.lockExp?'expand_less':'expand_more'};
+    const bkv={
+      bkIdle:S.bk===0,bkRun:S.bk===1,bkDone:S.bk===2,bkReset:set({bk:0}),bkFile:'shoko-2026-11-21.shoko',
+      bkGo:()=>{if(this.state.bk===1)return;this.setState({bk:1});clearTimeout(this._bt);this._bt=setTimeout(()=>this.setState({bk:2}),1400);},
+      bkLast:S.bk===2?'Último backup: agora · '+(S.bkInc.dl?'1,4 GB':'2,1 MB'):'Último backup: há 3 dias · 2,1 MB',
+      bkItems:[['lib','Biblioteca e categorias','18 obras'],['prog','Progresso de leitura','Onde você parou em cada obra'],['hist','Histórico','Últimos 90 dias'],['cfg','Configurações e temas','Leitores, aparência, notificações'],['src','Fontes e extensões','12 ativas'],['dl','Capítulos baixados','1,4 GB · deixa o arquivo pesado']].map(([k,l,sub])=>{const on=!!S.bkInc[k];return{l,sub,icon:on?'check_box':'check_box_outline_blank',ic:on?'#F0764F':'#6b655c',fill:on?"'FILL' 1":"'FILL' 0",onClick:()=>this.flip('bkInc',k)};}),
+      bkAuto:this.tgl('bkAuto'),bkAutoOp:S.tg.bkAuto?'1':'.4',
+      bkFreqs:['Diário','Semanal','Mensal'].map((l,i)=>({l,bg:i===S.bkFreq?'#3a332d':'transparent',color:i===S.bkFreq?'#f2ede4':'#a8a196',onClick:set({bkFreq:i})}))};
+    const IB={1:{kick:'NOVO CAPÍTULO',t:'Lâmina do Crepúsculo · Cap. 143',sub:'A promessa de Owari',act:'Ler',c:C.lam},2:{kick:'LACUNA PREENCHÍVEL',t:'Cap. 136 apareceu no LeitorBR',sub:'Lâmina do Crepúsculo',act:'Adicionar',c:C.lam}}[S.ib];
+    const INB=[
+      {id:1,k:1,day:'Hoje',c:C.lam,t:'Lâmina do Crepúsculo',b:'Cap. 143 saiu — “A promessa de Owari”.',time:'agora',icon:'new_releases'},
+      {id:2,k:2,day:'Hoje',c:C.rap,t:'Download concluído',b:'Raposa de Nove Luas · 40 capítulos prontos offline.',time:'12 min',icon:'download_done'},
+      {id:3,k:1,day:'Hoje',c:C.alq,t:'O Último Alquimista de Kyoto',b:'Cap. 216 sai hoje às 18h.',time:'2 h',icon:'alarm'},
+      {id:4,k:3,day:'Esta semana',c:C.lam,t:'Lacuna encontrada',b:'Lâmina do Crepúsculo: caps. 139–140 faltando.',time:'qui',icon:'report'},
+      {id:5,k:1,day:'Esta semana',c:C.bib,t:'A Biblioteca Submersa',b:'Caps. 55–57 disponíveis.',time:'ter',icon:'new_releases'},
+      {id:6,k:3,day:'Esta semana',c:'oklch(0.36 0.04 260)',t:'Backup automático',b:'Backup semanal criado · 2,1 MB.',time:'dom',icon:'backup'}];
+    const vis=INB.filter(n=>S.inbF===0||n.k===S.inbF),unread=n=>n.id<=3&&!S.inbRead[n.id];
+    const inbRows=[];let lastDay='';
+    vis.forEach(n=>{if(n.day!==lastDay){inbRows.push({isHead:true,isItem:false,day:n.day});lastDay=n.day;}
+      const u=unread(n);inbRows.push({isHead:false,isItem:true,...n,dot:u?'#F0764F':'transparent',tw:u?'600':'500',bg:u?'rgba(240,118,79,.06)':'transparent',onClick:()=>this.setState(st=>({inbRead:{...st.inbRead,[n.id]:true}}))});});
+    const nU=INB.filter(unread).length;
+    const inv={
+      ibTf:S.ibShow?'translateY(0)':'translateY(-170%)',ibOp:S.ibShow?'1':'0',ibPe:S.ibShow?'auto':'none',ibKick:IB.kick,ibT:IB.t,ibSub:IB.sub,ibAct:IB.act,ibC:IB.c,ibClose:set({ibShow:false}),
+      snTf:S.sn?'translateY(0)':'translateY(24px)',snOp:S.sn?'1':'0',snPe:S.sn?'auto':'none',snClose:set({sn:false}),
+      fireCh:()=>this.fire(1),fireGap:()=>this.fire(2),fireSn:()=>this.fire('snack'),
+      inbFilters:['Tudo','Capítulos','Downloads','Sistema'].map((label,i)=>({label,...this.chip(i===S.inbF),onClick:set({inbF:i})})),
+      inbRows,inbUnread:nU?nU+(nU===1?' não lida':' não lidas'):'Tudo lido',inbAll:set({inbRead:{1:true,2:true,3:true}}),bellDot:nU?'#F0764F':'transparent'};
+    return {...inv,...bkv,...ap,...nf,...ob,...lib,...ex,...flt,...det,...manga,...novel,...dl,...pf,
+      navHome:this.pill(0),navLib:this.pill(1),navExp:this.pill(2),navDl:this.pill(3),navPf:this.pill(4),
+      cont:[{type:'MANGÁ · CAP. 128',title:'Lâmina do Crepúsculo',sub:'Página 14 de 42',pct:'33%',color:C.lam},{type:'NOVEL · CAP. 54',title:'A Biblioteca Submersa',sub:'38% · 12 min restantes',pct:'38%',color:C.bib}],
+      chaps:[{title:'Lâmina do Crepúsculo',sub:'Cap. 142 · Cinzas sobre o Portão Leste',time:'2 h',color:C.lam},{title:'O Último Alquimista de Kyoto',sub:'Cap. 215 · O sal da imortalidade',time:'5 h',color:C.alq},{title:'A Biblioteca Submersa',sub:'Cap. 57 · Correntes de tinta',time:'ontem',color:C.bib},{title:'Céu de Papel',sub:'Ep. 9 · Aviões de origami',time:'2 dias',color:C.ceu}]};
+  }
+}
+</script>
+</body>
+</html>

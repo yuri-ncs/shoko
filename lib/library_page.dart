@@ -1,22 +1,17 @@
-import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
-
+import 'package:google_fonts/google_fonts.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'add_page.dart';
 import 'battery_prompt.dart';
 import 'checker.dart';
 import 'db.dart';
-import 'browser_client.dart';
 import 'freewebnovel.dart' show httpClient;
-import 'gaps.dart' show detectGapsKey;
 import 'main.dart' show db;
 import 'novel_page.dart';
-import 'session.dart';
-import 'translator.dart';
+import 'shell.dart' show libraryChanged;
+import 'theme.dart';
 import 'verify_page.dart';
 
 /// Capas de resultados de busca, só em memória. As da biblioteca ficam no banco.
@@ -33,21 +28,26 @@ Future<Uint8List?> loadCover(String url) async {
 }
 
 Widget _image(Uint8List? bytes) => bytes == null
-    ? const Icon(Icons.menu_book)
-    : Image.memory(bytes, fit: BoxFit.cover, errorBuilder: (_, _, _) => const Icon(Icons.menu_book));
+    ? const ColoredBox(color: Color(0xFF2A2622), child: Center(child: Icon(Symbols.book_5_rounded, color: shokoFaint)))
+    : Image.memory(bytes,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF2A2622)));
 
-/// Capa pequena. Com [saved] (capa guardada no banco) não usa a rede.
-Widget cover(String url, [Uint8List? saved]) => SizedBox(
-      width: 40,
-      height: 56,
-      child: saved != null || url.isEmpty
-          ? _image(saved)
-          : FutureBuilder<Uint8List?>(
-              future: _covers[url] ??= loadCover(url),
-              builder: (_, snap) => _image(snap.data),
-            ),
+/// Imagem da capa, do tamanho que o pai der. Com [saved] não usa a rede.
+Widget coverImage(String url, [Uint8List? saved]) => saved != null || url.isEmpty
+    ? _image(saved)
+    : FutureBuilder<Uint8List?>(
+        future: _covers[url] ??= loadCover(url),
+        builder: (_, snap) => _image(snap.data),
+      );
+
+/// Capa pequena de lista (raio 5, como no design).
+Widget cover(String url, [Uint8List? saved]) => ClipRRect(
+      borderRadius: BorderRadius.circular(5),
+      child: SizedBox(width: 40, height: 60, child: coverImage(url, saved)),
     );
 
+/// Aba Biblioteca (tela 03): grade de capas com não lidos e progresso.
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key});
 
@@ -57,13 +57,21 @@ class LibraryPage extends StatefulWidget {
 
 class _LibraryPageState extends State<LibraryPage> {
   List<NovelRow>? _novels;
+  bool _grid = true;
   final _coverTried = <int>{}; // uma tentativa de baixar a capa por abertura do app
 
   @override
   void initState() {
     super.initState();
     _load();
+    libraryChanged.addListener(_load);
     WidgetsBinding.instance.addPostFrameCallback((_) => maybeShowBatteryPrompt(context, db));
+  }
+
+  @override
+  void dispose() {
+    libraryChanged.removeListener(_load);
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -114,204 +122,105 @@ class _LibraryPageState extends State<LibraryPage> {
     );
     if (ok == true) {
       await db.deleteNovel(n.id);
-      await _load();
+      libraryChanged.value++;
     }
   }
 
-  void _say(String text) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  Future<void> _open(NovelRow n) async {
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => NovelPage(novelId: n.id)));
+    await _load();
   }
 
-  Future<void> _exportBackup() async {
-    final bytes = utf8.encode(jsonEncode(await db.exportData()));
-    final saved = await FilePicker.saveFile(
-        fileName: 'shoko-backup.json', bytes: Uint8List.fromList(bytes), mimeType: 'application/json');
-    if (saved != null) _say('Backup salvo');
-  }
-
-  Future<void> _importBackup() async {
-    final file = await FilePicker.pickFile();
-    if (file == null) return;
-    try {
-      final bytes = await file.xFile.readAsBytes();
-      final added = await db.importData(jsonDecode(utf8.decode(bytes)), DateTime.now());
-      await _load();
-      _say('Backup restaurado: $added novel(s) adicionada(s)');
-    } on FormatException {
-      _say('Esse arquivo não é um backup do Shoko');
-    } on FileSystemException {
-      _say('Não deu para ler o arquivo');
-    }
-  }
-
-  Future<void> _translationSettings() async {
-    var mode = await db.getSetting(translatorKey) ?? 'off';
-    var auto = await db.getSetting(autoTranslateKey) == '1';
-    final url = TextEditingController(text: await db.getSetting(aiUrlKey) ?? 'http://192.168.1.10:11434/v1');
-    final model = TextEditingController(text: await db.getSetting(aiModelKey) ?? '');
-    final key = TextEditingController(text: await readAiKey());
-    if (!mounted) return;
-    final save = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Tradução (inglês → português)'),
-        content: StatefulBuilder(
-          builder: (ctx, setState) => SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: 'off', label: Text('Não')),
-                    ButtonSegment(value: 'device', label: Text('Aparelho')),
-                    ButtonSegment(value: 'ai', label: Text('IA')),
+  Widget _card(NovelRow n) {
+    final scheme = Theme.of(context).colorScheme;
+    final stale = staleLabel(n.checkedAt, DateTime.now());
+    return Semantics(
+      button: true,
+      label: '${n.title}${n.unread > 0 ? ', ${n.unread} capítulos não lidos' : ''}',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _open(n),
+        onLongPress: () => _remove(n),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: 2 / 3,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    coverImage(n.coverUrl, n.cover),
+                    if (n.unread > 0)
+                      Positioned(
+                        top: 6,
+                        right: 6,
+                        child: Container(
+                          constraints: const BoxConstraints(minWidth: 22),
+                          height: 22,
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          alignment: Alignment.center,
+                          decoration:
+                              BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(11)),
+                          child: Text('${n.unread}',
+                              style: TextStyle(
+                                  fontSize: 11.5, fontWeight: FontWeight.w700, color: scheme.onPrimary)),
+                        ),
+                      ),
+                    Positioned(
+                      left: 6,
+                      bottom: 9,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                        decoration: BoxDecoration(
+                            color: const Color(0xD1141210), borderRadius: BorderRadius.circular(4)),
+                        child: const Text('NOVEL',
+                            style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: .76)),
+                      ),
+                    ),
+                    // Progresso de leitura.
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      height: 3,
+                      child: ColoredBox(
+                        color: const Color(0x73000000),
+                        child: FractionallySizedBox(
+                          alignment: Alignment.centerLeft,
+                          widthFactor: n.total == 0 ? 0 : (n.pointerOrd / n.total).clamp(0, 1).toDouble(),
+                          child: ColoredBox(color: scheme.primary),
+                        ),
+                      ),
+                    ),
                   ],
-                  selected: {mode},
-                  onSelectionChanged: (s) => setState(() => mode = s.first),
                 ),
-                const SizedBox(height: 8),
-                if (mode == 'device')
-                  const Text('Tradutor offline do Google. Baixa o modelo de português (cerca de 30 MB) uma vez.'),
-                if (mode == 'ai') ...[
-                  TextField(
-                    controller: url,
-                    keyboardType: TextInputType.url,
-                    decoration: const InputDecoration(
-                        labelText: 'Endereço da API', helperText: 'Ollama: http://IP-do-computador:11434/v1'),
-                  ),
-                  TextField(controller: model, decoration: const InputDecoration(labelText: 'Modelo')),
-                  TextField(
-                    controller: key,
-                    obscureText: true,
-                    decoration: const InputDecoration(
-                        labelText: 'Chave da API', helperText: 'Deixe vazio para servidor próprio'),
-                  ),
-                ],
-                if (mode != 'off')
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Traduzir automaticamente'),
-                    subtitle: const Text('Ao abrir e ao baixar capítulos'),
-                    value: auto,
-                    onChanged: (v) => setState(() => auto = v),
-                  ),
-              ],
+              ),
             ),
-          ),
+            const SizedBox(height: 7),
+            Text(n.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, height: 1.25)),
+            if (stale != null) Text(stale, style: TextStyle(fontSize: 11.5, color: scheme.error)),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Salvar')),
-        ],
       ),
     );
-    if (save == true) {
-      await db.setSetting(translatorKey, mode);
-      await db.setSetting(autoTranslateKey, auto ? '1' : '0');
-      await db.setSetting(aiUrlKey, url.text.trim());
-      await db.setSetting(aiModelKey, model.text.trim());
-      await writeAiKey(key.text.trim());
-      if (mode == 'device') {
-        _say('Preparando o tradutor do aparelho…');
-        try {
-          await ensureDeviceModel();
-          _say('Tradutor do aparelho pronto');
-        } on Exception catch (e) {
-          _say('Não deu para preparar o tradutor: ${e is TranslateException ? e.message : e}');
-        }
-      }
-    }
-    url.dispose();
-    model.dispose();
-    key.dispose();
   }
 
-  Future<void> _settings() async {
-    final oldUa = await customUserAgent(db);
-    var detectGaps = await db.getSetting(detectGapsKey) == '1';
-    final text = TextEditingController(text: oldUa);
-    if (!mounted) return;
-    final save = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Configurações'),
-        content: StatefulBuilder(
-          builder: (ctx, setState) => Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Detectar capítulos faltando'),
-                subtitle: const Text('Avisa quando a numeração dos títulos pula'),
-                value: detectGaps,
-                onChanged: (v) => setState(() => detectGaps = v),
-              ),
-              // Navegador que o app anuncia ao site (User-Agent do WebView das requisições).
-              TextField(
-                controller: text,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Navegador anunciado (User-Agent)',
-                  helperText: 'Vazio = o do navegador do aparelho',
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextButton.icon(
-                  icon: const Icon(Icons.translate),
-                  label: const Text('Tradução dos capítulos'),
-                  onPressed: () {
-                    Navigator.pop(ctx, false);
-                    _translationSettings();
-                  }),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  TextButton(
-                      onPressed: () {
-                        Navigator.pop(ctx, false);
-                        _exportBackup();
-                      },
-                      child: const Text('Exportar backup')),
-                  TextButton(
-                      onPressed: () {
-                        Navigator.pop(ctx, false);
-                        _importBackup();
-                      },
-                      child: const Text('Importar backup')),
-                ],
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Salvar')),
-        ],
-      ),
-    );
-    if (save == true) {
-      await db.setSetting(detectGapsKey, detectGaps ? '1' : '0');
-      final ua = text.text.trim();
-      if (ua != oldUa) {
-        await setCustomUserAgent(db, ua);
-        httpClient = BrowserClient(ua);
-      }
-    }
-    text.dispose();
-  }
-
-  Widget _tile(NovelRow n) {
+  Widget _row(NovelRow n) {
+    final scheme = Theme.of(context).colorScheme;
     final stale = staleLabel(n.checkedAt, DateTime.now());
     return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 22),
       leading: cover(n.coverUrl, n.cover),
-      title: Text(n.title),
-      subtitle: stale == null ? null : Text(stale, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      title: Text(n.title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+      subtitle: Text(stale ?? 'Cap. ${n.pointerOrd} de ${n.total}',
+          style: TextStyle(fontSize: 12.5, color: stale == null ? scheme.onSurfaceVariant : scheme.error)),
       trailing: n.unread > 0 ? Badge(label: Text('${n.unread}')) : null,
-      onTap: () async {
-        await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => NovelPage(novelId: n.id)));
-        await _load();
-      },
+      onTap: () => _open(n),
       onLongPress: () => _remove(n),
     );
   }
@@ -319,32 +228,67 @@ class _LibraryPageState extends State<LibraryPage> {
   @override
   Widget build(BuildContext context) {
     final novels = _novels;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Shoko'), actions: [
-        IconButton(icon: const Icon(Icons.settings), tooltip: 'Configurações', onPressed: _settings),
-      ]),
-      floatingActionButton: FloatingActionButton(
-        tooltip: 'Adicionar novel',
-        onPressed: () async {
-          final added = await Navigator.push(context, MaterialPageRoute<bool>(builder: (_) => const AddPage()));
-          if (added == true) await _load();
-        },
-        child: const Icon(Icons.add),
-      ),
-      body: novels == null
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              onRefresh: _refresh,
-              child: novels.isEmpty
-                  // ListView para o gesto de puxar funcionar mesmo vazio.
-                  ? ListView(children: const [
-                      Padding(
-                        padding: EdgeInsets.all(32),
-                        child: Text('Nenhuma novel ainda. Toque em + para adicionar.', textAlign: TextAlign.center),
-                      ),
-                    ])
-                  : ListView(children: novels.map(_tile).toList()),
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final unread = novels?.fold<int>(0, (a, n) => a + n.unread) ?? 0;
+    return SafeArea(
+      bottom: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ScreenTitle('Biblioteca', actions: [
+            IconButton(
+              icon: Icon(_grid ? Symbols.view_list_rounded : Symbols.grid_view_rounded),
+              tooltip: _grid ? 'Ver em lista' : 'Ver em grade',
+              onPressed: () => setState(() => _grid = !_grid),
             ),
+          ]),
+          if (novels != null && novels.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 14, 22, 12),
+              child: Text(
+                '${novels.length} ${novels.length == 1 ? 'obra' : 'obras'} · $unread capítulos novos',
+                style: TextStyle(fontSize: 12.5, color: muted),
+              ),
+            ),
+          Expanded(
+            child: novels == null
+                ? const SizedBox.shrink()
+                : RefreshIndicator(
+                    onRefresh: _refresh,
+                    child: novels.isEmpty
+                        // ListView para o gesto de puxar funcionar mesmo vazio.
+                        ? ListView(
+                            padding: const EdgeInsets.fromLTRB(40, 60, 40, 130),
+                            children: [
+                              const Icon(Symbols.book_5_rounded, size: 36, color: shokoFaint),
+                              const SizedBox(height: 10),
+                              Text('Nada por aqui',
+                                  textAlign: TextAlign.center,
+                                  style: GoogleFonts.instrumentSerif(fontSize: 24)),
+                              const SizedBox(height: 10),
+                              Text('Adicione sua primeira obra pela aba Explorar.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(fontSize: 13.5, height: 1.5, color: muted)),
+                            ],
+                          )
+                        : _grid
+                            ? GridView.count(
+                                crossAxisCount: 3,
+                                mainAxisSpacing: 18,
+                                crossAxisSpacing: 12,
+                                // Capa 2:3 mais duas linhas de título e o aviso de checagem.
+                                childAspectRatio: .5,
+                                padding: const EdgeInsets.fromLTRB(22, 0, 22, 130),
+                                children: novels.map(_card).toList(),
+                              )
+                            : ListView(
+                                padding: const EdgeInsets.only(bottom: 130),
+                                children: novels.map(_row).toList(),
+                              ),
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }

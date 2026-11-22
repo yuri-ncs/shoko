@@ -214,5 +214,8 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     final again = (await db.chapter(id, 2))!;
     expect((again.content, again.translated), ('original', 'traduzido'));
     expect((await db.chapters(id)).every((e) => e.translated == null), isTrue);
+    expect((await db.chapters(id)).where((e) => e.downloaded).map((e) => e.ord), [2]);
+    final n = (await db.novel(id))!;
+    expect((n.total, n.downloaded), (5, 1));
   });
 }

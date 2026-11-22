@@ -13,6 +13,9 @@ class NovelRow {
   final DateTime? checkedAt;
   final int unread;
 
+  /// Total de capítulos e quantos já têm o texto guardado.
+  final int total, downloaded;
+
   /// Imagem da capa, baixada uma vez; null enquanto não foi.
   final Uint8List? cover;
 
@@ -28,6 +31,8 @@ class NovelRow {
             ? null
             : DateTime.fromMillisecondsSinceEpoch(m['checked_at'] as int),
         unread = m['unread'] as int,
+        total = m['total'] as int,
+        downloaded = m['downloaded'] as int,
         cover = m['cover'] as Uint8List?;
 }
 
@@ -39,6 +44,9 @@ class ChapterRow {
   /// Tradução do texto, quando já foi feita.
   final String? translated;
 
+  /// O texto já está guardado (vale também na listagem, que não traz o texto).
+  final bool downloaded;
+
   ChapterRow.fromMap(Map<String, Object?> m)
       : id = m['id'] as int,
         novelId = m['novel_id'] as int,
@@ -46,7 +54,8 @@ class ChapterRow {
         title = m['title'] as String,
         url = m['url'] as String,
         content = m['content'] as String?,
-        translated = m['translated'] as String?;
+        translated = m['translated'] as String?,
+        downloaded = m['downloaded'] == 1 || m['content'] != null;
 }
 
 class Db {
@@ -86,7 +95,9 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
   Future<void> close() => _db.close();
 
   static const _novelCols = '''
-n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.pointer_ord) AS unread''';
+n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.pointer_ord) AS unread,
+  (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id) AS total,
+  (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.content IS NOT NULL) AS downloaded''';
 
   /// Insere a novel e seus capítulos. Slug já existente: devolve o id sem alterar nada.
   Future<int> addNovel(NovelInfo info, List<ChapterRef> chapters, DateTime now) =>
@@ -135,7 +146,7 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
   /// Mais novo primeiro, sem o texto (pode ser grande).
   Future<List<ChapterRow>> chapters(int novelId) async {
     final rows = await _db.query('chapters',
-        columns: ['id', 'novel_id', 'ord', 'title', 'url'],
+        columns: ['id', 'novel_id', 'ord', 'title', 'url', 'content IS NOT NULL AS downloaded'],
         where: 'novel_id = ?',
         whereArgs: [novelId],
         orderBy: 'ord DESC');

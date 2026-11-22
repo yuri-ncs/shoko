@@ -6,7 +6,7 @@ import 'checker.dart';
 import 'browser_client.dart';
 import 'db.dart';
 import 'freewebnovel.dart' show httpClient;
-import 'library_page.dart';
+import 'shell.dart';
 import 'novel_page.dart';
 import 'session.dart';
 import 'theme.dart';
@@ -41,6 +41,6 @@ class ShokoApp extends StatelessWidget {
         title: 'Shoko',
         navigatorKey: navigatorKey,
         theme: shokoDark,
-        home: const LibraryPage(),
+        home: const Shell(),
       );
 }
