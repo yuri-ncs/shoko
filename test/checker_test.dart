@@ -173,4 +173,17 @@ void main() {
     final c = (await db.chapter(n.id, 6))!;
     expect((c.content, c.translated), ('texto de chapter-6', null));
   });
+
+  test('capítulos novos e downloads ficam registrados na central', () async {
+    site['a'] = 7;
+    final n = await add('a', 5);
+    await db.openChapter(n.id, 5);
+    await checkAll(db, client: client, gap: Duration.zero);
+    final events = await db.events();
+    expect(events.map((e) => (e.kind, e.body)).toSet(), {
+      ('chapters', '2 capítulos novos'),
+      ('download', '2 capítulos baixados'),
+    });
+    expect(events.every((e) => e.novelId == n.id && !e.read), isTrue);
+  });
 }

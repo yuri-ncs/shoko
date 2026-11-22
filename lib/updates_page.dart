@@ -2,6 +2,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'banner.dart';
 import 'checker.dart';
 import 'db.dart';
 import 'library_page.dart' show coverImage;
@@ -39,7 +40,7 @@ class _UpdatesPageState extends State<UpdatesPage> {
     });
     final result = await checkAll(
       db,
-      onNew: (n, c) => notifyIfAllowed(db, n, c),
+      onNew: announceNew,
       onProgress: (done, total) {
         if (mounted) {
           setState(() {

@@ -1,0 +1,284 @@
+import 'package:google_fonts/google_fonts.dart';
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'db.dart';
+import 'main.dart' show db;
+import 'notifications_page.dart';
+import 'novel_page.dart';
+import 'theme.dart';
+
+const _filters = [
+  ('Tudo', null),
+  ('Capítulos', 'chapters'),
+  ('Downloads', 'download'),
+];
+
+/// "Hoje", "Ontem" ou a data, para os cabeçalhos da central.
+String dayLabel(DateTime day, DateTime now) {
+  final days = DateTime(
+    now.year,
+    now.month,
+    now.day,
+  ).difference(DateTime(day.year, day.month, day.day)).inDays;
+  if (days == 0) return 'Hoje';
+  if (days == 1) return 'Ontem';
+  const months = [
+    'jan',
+    'fev',
+    'mar',
+    'abr',
+    'mai',
+    'jun',
+    'jul',
+    'ago',
+    'set',
+    'out',
+    'nov',
+    'dez',
+  ];
+  return '${day.day} de ${months[day.month - 1]}';
+}
+
+/// Tela 17: tudo o que o app avisou, aberta pelo sino da Início.
+class InboxPage extends StatefulWidget {
+  const InboxPage({super.key});
+
+  @override
+  State<InboxPage> createState() => _InboxPageState();
+}
+
+class _InboxPageState extends State<InboxPage> {
+  List<EventRow> _events = const [];
+  int _filter = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final events = await db.events();
+    if (mounted) setState(() => _events = events);
+  }
+
+  Future<void> _open(EventRow e) async {
+    await db.markEventRead(e.id);
+    final novelId = e.novelId;
+    if (novelId != null && await db.novel(novelId) != null && mounted) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(builder: (_) => NovelPage(novelId: novelId)),
+      );
+    }
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final now = DateTime.now();
+    final kind = _filters[_filter].$2;
+    final shown = _events.where((e) => kind == null || e.kind == kind).toList();
+    final unread = _events.where((e) => !e.read).length;
+    final rows = <Widget>[];
+    String? lastDay;
+    for (final e in shown) {
+      final day = dayLabel(e.createdAt, now);
+      if (day != lastDay) {
+        rows.add(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 18, 22, 6),
+            child: Text(day, style: GoogleFonts.instrumentSerif(fontSize: 22)),
+          ),
+        );
+        lastDay = day;
+      }
+      rows.add(
+        InkWell(
+          onTap: () => _open(e),
+          child: Container(
+            color: e.read ? null : palette.ink(.04),
+            padding: const EdgeInsets.fromLTRB(22, 12, 18, 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    e.kind == 'download'
+                        ? Symbols.download_done_rounded
+                        : Symbols.new_releases_rounded,
+                    size: 21,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              e.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              // Não lido = negrito e ponto, nunca só a cor.
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: e.read
+                                    ? FontWeight.w400
+                                    : FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '${e.createdAt.hour.toString().padLeft(2, '0')}:${e.createdAt.minute.toString().padLeft(2, '0')}',
+                            style: TextStyle(fontSize: 12, color: shokoDim),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        e.body,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.4,
+                          color: palette.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Container(
+                  width: 8,
+                  height: 8,
+                  margin: const EdgeInsets.only(top: 6),
+                  decoration: BoxDecoration(
+                    color: e.read ? Colors.transparent : accent,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PageHeader(
+              'Notificações',
+              actions: [
+                IconButton(
+                  icon: const Icon(Symbols.settings_rounded),
+                  tooltip: 'Ajustes de notificação',
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const NotificationsPage(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(22, 14, 22, 0),
+              child: Row(
+                children: [
+                  for (final (i, (label, _)) in _filters.indexed)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(
+                          label,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        selected: i == _filter,
+                        showCheckmark: false,
+                        shape: StadiumBorder(
+                          side: BorderSide(
+                            color: i == _filter ? palette.fg : palette.ink(.2),
+                          ),
+                        ),
+                        backgroundColor: Colors.transparent,
+                        selectedColor: palette.fg,
+                        labelStyle: TextStyle(
+                          color: i == _filter ? palette.bg : palette.fg,
+                        ),
+                        onSelected: (_) => setState(() => _filter = i),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 8, 10, 0),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    unread == 0
+                        ? 'Tudo lido'
+                        : unread == 1
+                        ? '1 não lida'
+                        : '$unread não lidas',
+                    style: TextStyle(fontSize: 12.5, color: palette.muted),
+                  ),
+                  TextButton(
+                    onPressed: unread == 0
+                        ? null
+                        : () async {
+                            await db.markAllEventsRead();
+                            await _load();
+                          },
+                    child: const Text('Marcar tudo como lido'),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: shown.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(40),
+                        child: Text(
+                          'Nada por aqui ainda. Capítulos novos e downloads concluídos aparecem nesta lista.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            height: 1.5,
+                            color: palette.muted,
+                          ),
+                        ),
+                      ),
+                    )
+                  : ListView(
+                      padding: const EdgeInsets.only(bottom: 40),
+                      children: rows,
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

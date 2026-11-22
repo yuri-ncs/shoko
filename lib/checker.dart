@@ -93,6 +93,15 @@ Future<int> downloadChapters(
   } finally {
     downloadStatus.value = null;
   }
+  if (done > 0) {
+    await db.addEvent(
+      novelId,
+      'download',
+      title,
+      done == 1 ? '1 capítulo baixado' : '$done capítulos baixados',
+      DateTime.now(),
+    );
+  }
   return done;
 }
 
@@ -124,6 +133,13 @@ Future<CheckResult> checkAll(
       final n = await checkNovel(db, novel, client: client);
       if (n > 0) {
         added[novel] = n;
+        await db.addEvent(
+          novel.id,
+          'chapters',
+          novel.title,
+          n == 1 ? '1 capítulo novo' : '$n capítulos novos',
+          DateTime.now(),
+        );
         await onNew?.call(novel, n);
         // Depois do aviso: deixa os próximos capítulos prontos para ler sem rede.
         await downloadChapters(

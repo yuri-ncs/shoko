@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'banner.dart';
 import 'battery_prompt.dart';
 import 'checker.dart';
 import 'db.dart';
@@ -105,10 +106,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _refresh() async {
-    final result = await checkAll(
-      db,
-      onNew: (n, c) => notifyIfAllowed(db, n, c),
-    );
+    final result = await checkAll(db, onNew: announceNew);
     await _load();
     if (result.failed > 0 && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

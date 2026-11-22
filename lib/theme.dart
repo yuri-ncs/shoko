@@ -238,7 +238,16 @@ ThemeData buildShokoTheme() {
       ),
     ),
     // Guia: snackbar flutuante.
-    snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: p.surfaceHigh,
+      contentTextStyle: TextStyle(fontSize: 13.5, height: 1.35, color: p.fg),
+      actionTextColor: accentText,
+      insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(16)),
+      ),
+    ),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: accent),
     // Guia: botão principal com 52 de altura, em pílula.
     filledButtonTheme: FilledButtonThemeData(
@@ -604,6 +613,30 @@ class GroupTitle extends StatelessWidget {
         Kicker(text),
         if (trailing != null)
           Text(trailing!, style: TextStyle(fontSize: 12, color: shokoDim)),
+      ],
+    ),
+  );
+}
+
+/// Linha de esqueleto no formato de um resultado de lista: capa e duas barras.
+class SkeletonRow extends StatelessWidget {
+  const SkeletonRow({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+    child: Row(
+      children: [
+        Container(
+          width: 56,
+          height: 80,
+          decoration: BoxDecoration(
+            color: palette.ink(.08),
+            borderRadius: BorderRadius.circular(6),
+          ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(child: Skeleton(color: palette.ink(.08), lines: 2)),
       ],
     ),
   );

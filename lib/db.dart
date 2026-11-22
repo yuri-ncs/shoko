@@ -23,6 +23,9 @@ class NovelRow {
   /// Avisar de capítulos novos desta obra (o sino da tela de notificações).
   final bool notify;
 
+  /// O capítulo do ponto de leitura já tem o texto guardado (dá para continuar sem rede).
+  final bool currentDownloaded;
+
   NovelRow.fromMap(Map<String, Object?> m)
     : id = m['id'] as int,
       slug = m['slug'] as String,
@@ -38,7 +41,8 @@ class NovelRow {
       total = m['total'] as int,
       downloaded = m['downloaded'] as int,
       cover = m['cover'] as Uint8List?,
-      notify = m['notify'] != 0;
+      notify = m['notify'] != 0,
+      currentDownloaded = m['current_downloaded'] == 1;
 }
 
 class ChapterRow {
@@ -63,6 +67,30 @@ class ChapterRow {
       downloaded = m['downloaded'] == 1 || m['content'] != null;
 }
 
+/// Um item da central de notificações.
+class EventRow {
+  final int id;
+  final int? novelId;
+  final String kind, title, body; // kind: 'chapters' | 'download'
+  final DateTime createdAt;
+  final bool read;
+
+  EventRow.fromMap(Map<String, Object?> m)
+    : id = m['id'] as int,
+      novelId = m['novel_id'] as int?,
+      kind = m['kind'] as String,
+      title = m['title'] as String,
+      body = m['body'] as String,
+      createdAt = DateTime.fromMillisecondsSinceEpoch(m['created_at'] as int),
+      read = m['read'] == 1;
+}
+
+// O índice atende a listagem por data e a limpeza dos antigos.
+const _eventsTable = '''
+CREATE TABLE events(id INTEGER PRIMARY KEY, novel_id INTEGER, kind TEXT NOT NULL,
+  title TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL,
+  read INTEGER NOT NULL DEFAULT 0)''';
+
 class Db {
   final Database _db;
   Db._(this._db);
@@ -72,7 +100,7 @@ class Db {
     final db = await f.openDatabase(
       path ?? p.join(await f.getDatabasesPath(), 'shoko.db'),
       options: OpenDatabaseOptions(
-        version: 4,
+        version: 5,
         // A tela e a tarefa diária abrem o mesmo arquivo; com instância única,
         // o close() de uma fecharia a conexão da outra.
         singleInstance: false,
@@ -88,6 +116,7 @@ class Db {
               'ALTER TABLE novels ADD COLUMN notify INTEGER NOT NULL DEFAULT 1',
             );
           }
+          if (from < 5) await db.execute(_eventsTable);
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -103,6 +132,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
           await db.execute(
             'CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)',
           );
+          await db.execute(_eventsTable);
         },
       ),
     );
@@ -114,7 +144,9 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
   static const _novelCols = '''
 n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.pointer_ord) AS unread,
   (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id) AS total,
-  (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.content IS NOT NULL) AS downloaded''';
+  (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.content IS NOT NULL) AS downloaded,
+  EXISTS(SELECT 1 FROM chapters c WHERE c.novel_id = n.id AND c.ord = MAX(n.pointer_ord, 1)
+    AND c.content IS NOT NULL) AS current_downloaded''';
 
   /// Insere a novel e seus capítulos. Slug já existente: devolve o id sem alterar nada.
   Future<int> addNovel(
@@ -417,6 +449,54 @@ WHERE novel_id = ? AND content IS NOT NULL
     );
     return rows.isEmpty ? null : rows.first['url'] as String;
   }
+
+  // ------------------------------------------------- central de notificações
+
+  /// Registra um aviso na central e descarta os de mais de 90 dias.
+  Future<void> addEvent(
+    int? novelId,
+    String kind,
+    String title,
+    String body,
+    DateTime now,
+  ) => _db.transaction((tx) async {
+    await tx.insert('events', {
+      'novel_id': novelId,
+      'kind': kind,
+      'title': title,
+      'body': body,
+      'created_at': now.millisecondsSinceEpoch,
+    });
+    await tx.delete(
+      'events',
+      where: 'created_at < ?',
+      whereArgs: [
+        now.subtract(const Duration(days: 90)).millisecondsSinceEpoch,
+      ],
+    );
+  });
+
+  Future<List<EventRow>> events() async {
+    final rows = await _db.query(
+      'events',
+      orderBy: 'created_at DESC, id DESC',
+      limit: 200,
+    );
+    return rows.map(EventRow.fromMap).toList();
+  }
+
+  Future<int> unreadEvents() async {
+    final rows = await _db.rawQuery(
+      'SELECT COUNT(*) AS n FROM events WHERE read = 0',
+    );
+    return rows.first['n'] as int;
+  }
+
+  Future<void> markEventRead(int id) =>
+      _db.update('events', {'read': 1}, where: 'id = ?', whereArgs: [id]);
+
+  Future<void> markAllEventsRead() =>
+      _db.update('events', {'read': 1}, where: 'read = 0');
 
   Future<void> setNotify(int novelId, bool notify) => _db.update(
     'novels',

@@ -242,16 +242,14 @@ class _ExplorePageState extends State<ExplorePage> {
               ),
             ),
           ),
-          if (_busy)
-            Padding(
-              padding: EdgeInsets.fromLTRB(22, 10, 22, 0),
-              child: LinearProgressIndicator(),
-            ),
           Expanded(
             child: ListView(
               padding: EdgeInsets.only(bottom: 130),
               children: [
-                if (results == null) ...[
+                // Esqueleto no formato dos resultados enquanto a busca roda.
+                if (_busy)
+                  for (var i = 0; i < 4; i++) const SkeletonRow()
+                else if (results == null) ...[
                   if (_recent.isNotEmpty) ...[
                     Padding(
                       padding: EdgeInsets.fromLTRB(22, 22, 22, 10),

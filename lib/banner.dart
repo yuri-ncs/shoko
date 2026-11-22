@@ -1,0 +1,208 @@
+import 'dart:async';
+import 'dart:ui';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'checker.dart' show notifyIfAllowed;
+import 'db.dart';
+import 'library_page.dart' show coverImage;
+import 'main.dart' show db, navigatorKey, openNovel;
+import 'theme.dart';
+
+/// Sem rede agora. As telas mostram só o que está baixado (tela 22).
+final offline = ValueNotifier<bool>(false);
+
+StreamSubscription<List<ConnectivityResult>>? _connectivity;
+
+Future<void> checkConnectivity() async {
+  final result = await Connectivity().checkConnectivity();
+  offline.value = result.every((r) => r == ConnectivityResult.none);
+}
+
+void watchConnectivity() {
+  checkConnectivity();
+  _connectivity ??= Connectivity().onConnectivityChanged.listen(
+    (result) =>
+        offline.value = result.every((r) => r == ConnectivityResult.none),
+  );
+}
+
+OverlayEntry? _banner;
+Timer? _bannerTimer;
+
+void _dismissBanner() {
+  _bannerTimer?.cancel();
+  _banner?.remove();
+  _banner = null;
+}
+
+/// Capítulos novos encontrados com o app aberto (tela 16): mostra o banner no
+/// topo em vez da notificação do sistema. Um por vez; o resto fica na central.
+/// Fora do primeiro plano, cai na notificação do sistema.
+Future<void> announceNew(NovelRow novel, int count) async {
+  final overlay = navigatorKey.currentState?.overlay;
+  final foreground =
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+  if (overlay == null || !foreground) return notifyIfAllowed(db, novel, count);
+  if (_banner != null) return;
+  _banner = OverlayEntry(
+    builder: (_) => _NewChaptersBanner(novel: novel, count: count),
+  );
+  overlay.insert(_banner!);
+  _bannerTimer = Timer(const Duration(seconds: 5), _dismissBanner);
+}
+
+class _NewChaptersBanner extends StatefulWidget {
+  final NovelRow novel;
+  final int count;
+  const _NewChaptersBanner({required this.novel, required this.count});
+
+  @override
+  State<_NewChaptersBanner> createState() => _NewChaptersBannerState();
+}
+
+class _NewChaptersBannerState extends State<_NewChaptersBanner> {
+  bool _shown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _shown = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final n = widget.novel;
+    return Positioned(
+      top: MediaQuery.paddingOf(context).top + 4,
+      left: 10,
+      right: 10,
+      child: AnimatedSlide(
+        // Desce com leve sobra (guia: 400 ms, easeOutBack).
+        offset: _shown || reduced ? Offset.zero : const Offset(0, -1.4),
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.easeOutBack,
+        child: AnimatedOpacity(
+          opacity: _shown ? 1 : 0,
+          duration: Duration(milliseconds: reduced ? 150 : 300),
+          child: Dismissible(
+            key: const ValueKey('banner'),
+            direction: DismissDirection.up,
+            onDismissed: (_) => _dismissBanner(),
+            child: Material(
+              color: Colors.transparent,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(22),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+                    decoration: BoxDecoration(
+                      color: palette.surfaceHigh.withValues(alpha: .94),
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: palette.ink(.08)),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: SizedBox(
+                                width: 40,
+                                height: 56,
+                                child: coverImage(n.coverUrl, n.cover),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    widget.count == 1
+                                        ? 'CAPÍTULO NOVO'
+                                        : 'CAPÍTULOS NOVOS',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 1.05,
+                                      color: accentText,
+                                    ),
+                                  ),
+                                  Text(
+                                    n.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: palette.fg,
+                                    ),
+                                  ),
+                                  Text(
+                                    widget.count == 1
+                                        ? '1 capítulo novo'
+                                        : '${widget.count} capítulos novos',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: palette.muted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 36),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                ),
+                                textStyle: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              onPressed: () {
+                                _dismissBanner();
+                                openNovel(n.id);
+                              },
+                              child: const Text('Abrir'),
+                            ),
+                            IconButton(
+                              icon: Icon(
+                                Icons.close_rounded,
+                                size: 19,
+                                color: palette.muted,
+                              ),
+                              tooltip: 'Dispensar',
+                              onPressed: _dismissBanner,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Container(
+                          width: 32,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: palette.ink(.22),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'checker.dart';
+import 'banner.dart';
 import 'browser_client.dart';
 import 'db.dart';
 import 'freewebnovel.dart' show httpClient;
@@ -33,6 +34,7 @@ Future<void> main() async {
   );
   await initNotifications(openNovel);
   final launchId = await launchNovelId();
+  watchConnectivity();
   runApp(const ShokoApp());
   unawaited(scheduleDaily());
   if (launchId != null) {

@@ -267,4 +267,27 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     expect(await db.readDownloadSize(), 0);
     expect((await db.chapter(id, 4))!.content, isNotNull);
   });
+
+  test('central de notificações: registra, conta não lidas e marca como lido', () async {
+    final old = t0.subtract(const Duration(days: 120));
+    await db.addEvent(id, 'chapters', 'X Novel', '2 capítulos novos', old);
+    await db.addEvent(id, 'chapters', 'X Novel', '1 capítulo novo', t0);
+    await db.addEvent(id, 'download', 'X Novel', '3 capítulos baixados', t1);
+    // Registrar um evento novo descarta os de mais de 90 dias.
+    final all = await db.events();
+    expect(all.map((e) => e.body), ['3 capítulos baixados', '1 capítulo novo']);
+    expect(await db.unreadEvents(), 2);
+    await db.markEventRead(all.first.id);
+    expect(await db.unreadEvents(), 1);
+    await db.markAllEventsRead();
+    expect(await db.unreadEvents(), 0);
+    expect((await db.events()).every((e) => e.read), isTrue);
+  });
+
+  test('obra sabe se o capítulo atual está baixado', () async {
+    await db.openChapter(id, 2);
+    expect((await db.novel(id))!.currentDownloaded, isFalse);
+    await db.saveContent((await db.chapter(id, 2))!.id, 'texto');
+    expect((await db.novel(id))!.currentDownloaded, isTrue);
+  });
 }

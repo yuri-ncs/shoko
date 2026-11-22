@@ -2,7 +2,9 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'banner.dart';
 import 'db.dart';
+import 'inbox_page.dart';
 import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
 import 'novel_page.dart';
@@ -21,23 +23,35 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   List<NovelRow> _novels = [];
+  int _unread = 0; // avisos não lidos na central
+
+  bool get _offline => offline.value;
+
+  void _onOffline() => setState(() {});
 
   @override
   void initState() {
     super.initState();
     _load();
     libraryChanged.addListener(_load);
+    offline.addListener(_onOffline);
   }
 
   @override
   void dispose() {
     libraryChanged.removeListener(_load);
+    offline.removeListener(_onOffline);
     super.dispose();
   }
 
   Future<void> _load() async {
     final novels = await db.novels();
-    if (mounted) setState(() => _novels = novels);
+    final unread = await db.unreadEvents();
+    if (!mounted) return;
+    setState(() {
+      _novels = novels;
+      _unread = unread;
+    });
   }
 
   Future<void> _push(Widget page) async {
@@ -73,89 +87,120 @@ class _HomePageState extends State<HomePage> {
       label: 'Continuar ${n.title}, capítulo ${n.pointerOrd}',
       child: GestureDetector(
         onTap: () => _push(ReaderPage(novelId: n.id, ord: n.pointerOrd)),
-        child: Container(
-          width: 290,
-          padding: EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainer,
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: SizedBox(
-                  width: 64,
-                  height: 92,
-                  child: coverImage(n.coverUrl, n.cover),
-                ),
-              ),
-              SizedBox(width: 14),
-              Expanded(
-                child: SizedBox(
-                  height: 92,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'NOVEL · CAP. ${n.pointerOrd}',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.05,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        n.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          height: 1.2,
-                        ),
-                      ),
-                      Spacer(),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(2),
-                              child: LinearProgressIndicator(
-                                value: n.total == 0
-                                    ? 0
-                                    : n.pointerOrd / n.total,
-                                minHeight: 4,
-                                backgroundColor: palette.ink(.12),
-                                color: scheme.primary,
-                              ),
-                            ),
-                          ),
-                          SizedBox(width: 10),
-                          Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              color: scheme.primary,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              Symbols.play_arrow_rounded,
-                              fill: 1,
-                              size: 22,
-                              color: scheme.onPrimary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+        child: Opacity(
+          opacity: _offline && !n.currentDownloaded ? .5 : 1,
+          child: Container(
+            width: 290,
+            padding: EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainer,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: SizedBox(
+                    width: 64,
+                    height: 92,
+                    child: coverImage(n.coverUrl, n.cover),
                   ),
                 ),
-              ),
-            ],
+                SizedBox(width: 14),
+                Expanded(
+                  child: SizedBox(
+                    height: 92,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'NOVEL · CAP. ${n.pointerOrd}',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.05,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          n.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            height: 1.2,
+                          ),
+                        ),
+                        if (_offline) ...[
+                          SizedBox(height: 4),
+                          Row(
+                            children: [
+                              Icon(
+                                n.currentDownloaded
+                                    ? Symbols.download_done_rounded
+                                    : Symbols.cloud_off_rounded,
+                                size: 16,
+                                color: n.currentDownloaded
+                                    ? shokoSuccess
+                                    : scheme.onSurfaceVariant,
+                              ),
+                              SizedBox(width: 4),
+                              Text(
+                                n.currentDownloaded
+                                    ? 'Baixado'
+                                    : 'Precisa de internet',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: n.currentDownloaded
+                                      ? shokoSuccess
+                                      : scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                        Spacer(),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(2),
+                                child: LinearProgressIndicator(
+                                  value: n.total == 0
+                                      ? 0
+                                      : n.pointerOrd / n.total,
+                                  minHeight: 4,
+                                  backgroundColor: palette.ink(.12),
+                                  color: scheme.primary,
+                                ),
+                              ),
+                            ),
+                            SizedBox(width: 10),
+                            Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: scheme.primary,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                Symbols.play_arrow_rounded,
+                                fill: 1,
+                                size: 22,
+                                color: scheme.onPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -251,9 +296,77 @@ class _HomePageState extends State<HomePage> {
                   tooltip: 'Buscar',
                   onPressed: () => shellTab.value = 2,
                 ),
+                // Sino: abre a central; o ponto só aparece com itens não lidos.
+                Stack(
+                  children: [
+                    IconButton(
+                      icon: Icon(Symbols.notifications_rounded),
+                      tooltip: _unread == 0
+                          ? 'Notificações'
+                          : 'Notificações, $_unread não lidas',
+                      onPressed: () => _push(const InboxPage()),
+                    ),
+                    if (_unread > 0)
+                      Positioned(
+                        top: 11,
+                        right: 12,
+                        child: IgnorePointer(
+                          child: Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: accent,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: palette.bg, width: 2),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ],
             ),
           ),
+          if (_offline)
+            Container(
+              margin: EdgeInsets.fromLTRB(16, 12, 16, 0),
+              padding: EdgeInsets.fromLTRB(14, 10, 10, 10),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  Icon(Symbols.cloud_off_rounded, color: shokoSoft),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Sem internet',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          'Mostrando só o que está baixado',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: checkConnectivity,
+                    child: Text('Tentar'),
+                  ),
+                ],
+              ),
+            ),
           SizedBox(height: 14),
           _sectionHeader('Continuar lendo'),
           SizedBox(height: 4),
@@ -281,7 +394,26 @@ class _HomePageState extends State<HomePage> {
             ),
           SizedBox(height: 26),
           _sectionHeader('Novos capítulos'),
-          if (fresh.isEmpty)
+          if (_offline)
+            Padding(
+              padding: EdgeInsets.fromLTRB(22, 8, 22, 0),
+              child: CustomPaint(
+                painter: DashedBorder(palette.ink(.16)),
+                child: Padding(
+                  padding: EdgeInsets.all(18),
+                  child: Text(
+                    'As novidades aparecem quando você voltar a ficar online.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      height: 1.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            )
+          else if (fresh.isEmpty)
             Padding(
               padding: EdgeInsets.symmetric(horizontal: 22, vertical: 8),
               child: Text(
@@ -292,7 +424,8 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             ),
-          for (final n in fresh) _newRow(n),
+          if (!_offline)
+            for (final n in fresh) _newRow(n),
         ],
       ),
     );
