@@ -31,6 +31,10 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+            // Sem R8: a ofuscação quebra o registro do plugin google_mlkit_translation
+            // (NullPointerException em onAttachedToEngine). O custo é só um APK maior.
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 }
