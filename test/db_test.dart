@@ -30,12 +30,16 @@ void main() {
     expect(n.unread, 1);
     expect(n.isRead(4), isTrue);
     expect(n.isRead(5), isFalse);
+    expect(n.stoppedAt, ''); // abriu e ainda não rolou
+    await db.saveScroll(id, 5, .38);
+    expect((await db.novels()).single.stoppedAt, '38%');
     await db.finishChapter(id, 4); // fim de outro capítulo não conta
     expect((await db.novels()).single.unread, 1);
     await db.finishChapter(id, 5);
     n = (await db.novels()).single;
     expect(n.unread, 0);
     expect(n.isRead(5), isTrue);
+    expect(n.stoppedAt, 'Lido');
   });
 
   test('trocar de tradutor apaga as traduções guardadas', () async {

@@ -33,6 +33,16 @@ class NovelRow {
   /// conta como lido: continua nos "não lidos".
   final bool pointerDone;
 
+  /// Onde você parou no capítulo do ponteiro: "38%", "Lido" ou vazio se ainda
+  /// não começou (ou se a posição guardada é antiga, em pixels).
+  String get stoppedAt => pointerOrd == 0
+      ? ''
+      : pointerDone
+      ? 'Lido'
+      : pointerOffset > 0 && pointerOffset <= 1
+      ? '${(pointerOffset * 100).round()}%'
+      : '';
+
   /// O capítulo [ord] já foi lido até o fim?
   bool isRead(int ord) =>
       ord < pointerOrd || (ord == pointerOrd && pointerDone);

@@ -127,7 +127,8 @@ class _HomePageState extends State<HomePage> {
                           SizedBox(height: 4),
                           Text(
                             n.title,
-                            maxLines: 2,
+                            // Com a linha de progresso embaixo, o título cabe em uma linha.
+                            maxLines: n.stoppedAt.isEmpty && !_offline ? 2 : 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 16,
@@ -135,6 +136,19 @@ class _HomePageState extends State<HomePage> {
                               height: 1.2,
                             ),
                           ),
+                          // Onde parou no capítulo (tela 02: "38% · …").
+                          if (!_offline && n.stoppedAt.isNotEmpty) ...[
+                            SizedBox(height: 4),
+                            Text(
+                              n.stoppedAt == 'Lido'
+                                  ? 'Capítulo lido'
+                                  : '${n.stoppedAt} do capítulo',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
                           if (_offline) ...[
                             SizedBox(height: 4),
                             Row(

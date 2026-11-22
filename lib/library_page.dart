@@ -576,7 +576,8 @@ class _LibraryPageState extends State<LibraryPage> {
         style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
       ),
       subtitle: Text(
-        stale ?? 'Cap. ${n.pointerOrd} de ${n.total}',
+        stale ??
+            'Cap. ${n.pointerOrd} de ${n.total}${n.stoppedAt.isEmpty ? '' : ' · ${n.stoppedAt}'}',
         style: TextStyle(
           fontSize: 12.5,
           color: stale == null ? scheme.onSurfaceVariant : scheme.error,
