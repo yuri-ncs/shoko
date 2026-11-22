@@ -13,7 +13,9 @@ const onboardedKey = 'onboarded';
 /// de leitura de novels. Os passos de tipos, gêneros e direção do mangá do
 /// design não teriam efeito nenhum ainda.
 class OnboardingPage extends StatefulWidget {
-  const OnboardingPage({super.key});
+  /// Só para rever: percorre as telas sem gravar nenhuma escolha.
+  final bool preview;
+  const OnboardingPage({super.key, this.preview = false});
 
   @override
   State<OnboardingPage> createState() => _OnboardingPageState();
@@ -25,6 +27,10 @@ class _OnboardingPageState extends State<OnboardingPage> {
   bool _translate = false;
 
   Future<void> _finish({bool skipped = false}) async {
+    if (widget.preview) {
+      if (mounted) Navigator.pop(context);
+      return;
+    }
     if (!skipped) {
       await db.setSetting(readerThemeKey, readerPalettes[_theme].label);
       if (_translate) {

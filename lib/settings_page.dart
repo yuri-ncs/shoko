@@ -649,6 +649,17 @@ class _AdvancedState extends State<AdvancedPage> {
                 },
               ),
               _row(
+                Symbols.waving_hand_rounded,
+                'Rever a apresentação',
+                'As telas de boas-vindas; não muda nenhum ajuste',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => const OnboardingPage(preview: true),
+                  ),
+                ),
+              ),
+              _row(
                 Symbols.ios_share_rounded,
                 'Exportar diagnóstico',
                 'Abre o compartilhar do sistema',
