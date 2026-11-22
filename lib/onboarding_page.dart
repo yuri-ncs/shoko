@@ -15,14 +15,18 @@ const onboardedKey = 'onboarded';
 class OnboardingPage extends StatefulWidget {
   /// Só para rever: percorre as telas sem gravar nenhuma escolha.
   final bool preview;
-  const OnboardingPage({super.key, this.preview = false});
+
+  /// Passo em que a tela abre (0 boas-vindas, 1 preferências); usado para
+  /// desenhar cada passo na conferência visual.
+  final int initialStep;
+  const OnboardingPage({super.key, this.preview = false, this.initialStep = 0});
 
   @override
   State<OnboardingPage> createState() => _OnboardingPageState();
 }
 
 class _OnboardingPageState extends State<OnboardingPage> {
-  int _step = 0;
+  late int _step = widget.initialStep;
   int _theme = 2; // índice em readerPalettes; Escuro
   bool _translate = false;
 
@@ -122,53 +126,49 @@ class _OnboardingPageState extends State<OnboardingPage> {
             ),
           ),
         ),
-        Positioned(
-          left: 26,
-          right: 26,
-          bottom: 130,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text.rich(
-                TextSpan(
-                  text: 'shoko',
-                  children: [
-                    TextSpan(
-                      text: '.',
-                      style: TextStyle(color: accentText),
-                    ),
-                  ],
-                ),
-                style: GoogleFonts.instrumentSerif(fontSize: 24, height: 1),
-              ),
-              const SizedBox(height: 14),
-              Text.rich(
-                const TextSpan(
-                  text: 'Toda leitura,\n',
-                  children: [
-                    TextSpan(
-                      text: 'num só lugar.',
-                      style: TextStyle(fontStyle: FontStyle.italic),
-                    ),
-                  ],
-                ),
-                style: GoogleFonts.instrumentSerif(fontSize: 52, height: .96),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'Suas novels com aviso de capítulo novo, tradução e leitura sem internet.',
-                style: TextStyle(
-                  fontSize: 15.5,
-                  height: 1.5,
-                  color: palette.muted,
-                ),
-              ),
-            ],
-          ),
-        ),
       ],
     );
   }
+
+  /// Marca, título e frase da primeira tela. Fica na mesma coluna do botão
+  /// (ver build): assim nunca encosta nele, com qualquer barra de gestos ou
+  /// tamanho de letra.
+  Widget _heroText() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text.rich(
+        TextSpan(
+          text: 'shoko',
+          children: [
+            TextSpan(
+              text: '.',
+              style: TextStyle(color: accent),
+            ),
+          ],
+        ),
+        style: GoogleFonts.instrumentSerif(fontSize: 24, height: 1),
+      ),
+      const SizedBox(height: 16),
+      Text.rich(
+        const TextSpan(
+          text: 'Toda leitura,\n',
+          children: [
+            TextSpan(
+              text: 'num só lugar.',
+              style: TextStyle(fontStyle: FontStyle.italic),
+            ),
+          ],
+        ),
+        // Altura 1.0: com menos, a perna do "g" encosta na frase de baixo.
+        style: GoogleFonts.instrumentSerif(fontSize: 50, height: 1),
+      ),
+      const SizedBox(height: 16),
+      Text(
+        'Suas novels com aviso de capítulo novo, tradução e leitura sem internet.',
+        style: TextStyle(fontSize: 15.5, height: 1.5, color: palette.muted),
+      ),
+    ],
+  );
 
   Widget _preferences() => SafeArea(
     child: Column(
@@ -368,7 +368,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
             child: Container(
               padding: EdgeInsets.fromLTRB(
                 24,
-                28,
+                _step == 0 ? 48 : 28,
                 24,
                 (_step == 0 ? 12 : 34) + MediaQuery.paddingOf(context).bottom,
               ),
@@ -382,13 +382,15 @@ class _OnboardingPageState extends State<OnboardingPage> {
                     palette.bg,
                     palette.bg.withValues(alpha: 0),
                   ],
-                  stops: const [0, .72, 1],
+                  // Na primeira tela o degradê cobre também o texto.
+                  stops: [0, _step == 0 ? .86 : .72, 1],
                 ),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (_step == 0) ...[_heroText(), const SizedBox(height: 28)],
                   FilledButton(
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(56),

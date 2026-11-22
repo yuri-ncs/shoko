@@ -268,6 +268,7 @@ void main() {
 
   final pages = <String, Widget Function()>{
     '01-onboarding': () => const OnboardingPage(),
+    '01-onboarding-2': () => const OnboardingPage(initialStep: 1),
     '06-obra': () => NovelPage(novelId: novelId),
     '08-leitor': () => ReaderPage(novelId: novelId, ord: 38),
     '11-aparencia': () => const AppearancePage(),
