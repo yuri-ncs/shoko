@@ -43,6 +43,9 @@ lida, baixada e checada em segundo plano pelo script.
 
 ## Escrevendo a sua
 
+O guia completo, com as regras e as boas práticas, está em
+[`docs/fontes.md`](../../docs/fontes.md). Em resumo:
+
 ```js
 registerSource({
   async search(query)           { return [{ key, title, coverUrl }] },

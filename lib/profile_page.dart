@@ -5,16 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import 'about_page.dart';
 import 'appearance_page.dart';
 import 'backup_page.dart';
-import 'browser_client.dart';
-import 'freewebnovel.dart' show httpClient;
-import 'gaps.dart' show detectGapsKey;
 import 'history_page.dart';
-import 'language_page.dart';
 import 'main.dart' show db;
 import 'notifications_page.dart';
-import 'privacy_page.dart';
-import 'session.dart';
 import 'shell.dart' show libraryChanged;
+import 'sources_page.dart';
 import 'storage_page.dart';
 import 'settings_page.dart';
 import 'settings_pages.dart';
@@ -25,9 +20,10 @@ import 'translator.dart';
 const _nameKey = 'profile_name';
 const _translatorLabels = {'device': 'No aparelho', 'ai': 'Por IA'};
 
-/// Aba Perfil (tela 10): perfil local, sem conta, e os grupos de ajustes.
-/// Só aparecem as linhas que já funcionam; as demais do design (tema do app,
-/// ícone, notificações, fontes, importar arquivos) entram com as telas delas.
+/// Aba Perfil (tela 10): perfil local, sem conta, a porta para "Todas as
+/// configurações" (tela 42) e poucos atalhos — um por tela, nunca dois para
+/// o mesmo lugar. Todo ajuste mora numa tela de Configurações; aqui não há
+/// chave nem ajuste que só exista no Perfil.
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
 
@@ -36,11 +32,8 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  String _name = 'Leitor',
-      _theme = 'Escuro',
-      _translator = 'off',
-      _userAgent = '';
-  bool _serif = true, _keepOn = true, _detectGaps = false;
+  String _name = 'Leitor', _theme = 'Escuro', _translator = 'off';
+  bool _serif = true;
   bool _notifications = true;
   int _font = 18;
 
@@ -58,24 +51,17 @@ class _ProfilePageState extends State<ProfilePage> {
     super.dispose();
   }
 
-  String _appIcon = 'Editorial';
-  String _defaultUa = ''; // o User-Agent do WebView do aparelho
+  int _sources = 0; // fontes adicionadas pelo dono
 
   Future<void> _loadPrefs() async {
-    if (_defaultUa.isEmpty) _defaultUa = await deviceUserAgent();
-    final icon = await db.getSetting(appIconKey);
-    _appIcon =
-        appIcons.where((i) => i.$2 == icon).firstOrNull?.$1 ?? 'Editorial';
+    final sources = (await db.sources()).where((s) => !s.builtin).length;
     final name = await db.getSetting(_nameKey);
     final theme = await db.getSetting(readerThemeKey);
     final translator = await db.getSetting(translatorKey);
     final serif = await db.getSetting(readerSerifKey) != '0';
-    final keepOn = await db.getSetting(keepScreenOnKey) != '0';
-    final detect = await db.getSetting(detectGapsKey) == '1';
     final font =
         double.tryParse(await db.getSetting(readerFontKey) ?? '')?.round() ??
         18;
-    final ua = await customUserAgent(db);
     final notifications = await db.getSetting(notificationsEnabledKey) != '0';
     if (!mounted) return;
     setState(() {
@@ -83,11 +69,9 @@ class _ProfilePageState extends State<ProfilePage> {
       _theme = readerPalettes.any((p) => p.label == theme) ? theme! : 'Escuro';
       _translator = translator ?? 'off';
       _serif = serif;
-      _keepOn = keepOn;
-      _detectGaps = detect;
       _font = font;
-      _userAgent = ua;
       _notifications = notifications;
+      _sources = sources;
     });
   }
 
@@ -147,25 +131,6 @@ class _ProfilePageState extends State<ProfilePage> {
       label: 'Nome',
     );
     if (name != null) await _set(_nameKey, name);
-  }
-
-  /// Navegador que o app anuncia ao site (User-Agent do WebView das requisições).
-  Future<void> _editUserAgent() async {
-    var ua = await _ask(
-      'Navegador anunciado',
-      // Sem escolha própria, mostra o padrão em uso para ver e editar.
-      _userAgent.isEmpty ? _defaultUa : _userAgent,
-      label: 'User-Agent',
-      helper: 'Vazio = volta ao padrão do aparelho',
-      lines: 4,
-    );
-    if (ua == null) return;
-    // Igual ao padrão não é personalizar: continua acompanhando o aparelho.
-    if (ua.trim() == _defaultUa) ua = '';
-    if (ua == _userAgent) return;
-    await setCustomUserAgent(db, ua);
-    httpClient = BrowserClient(ua);
-    await _loadPrefs();
   }
 
   Widget _group(String title, List<Widget> rows) => Column(
@@ -301,57 +266,28 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
             ),
           ),
-          _group('APARÊNCIA', [
+          // Um atalho por tela, sem repetir destino: o que não está aqui
+          // está em "Todas as configurações".
+          _group('ATALHOS', [
             SettingRow(
-              Symbols.contrast_rounded,
-              'Tema do app',
+              Symbols.palette_rounded,
+              'Aparência',
               value:
                   '${appThemes.firstWhere((t) => t.$1 == appThemeId).$2} · $accentName',
               onTap: () async {
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(builder: (_) => AppearancePage()),
-                );
+                await _open(const AppearancePage());
                 if (mounted) setState(() {});
               },
             ),
             SettingRow(
-              Symbols.apps_rounded,
-              'Ícone do app',
-              value: _appIcon,
-              onTap: () async {
-                await _open(const AppearancePage());
-                await _loadPrefs();
-              },
-            ),
-            SettingRow(
-              Symbols.language_rounded,
-              'Idioma do app',
-              value: 'Português (Brasil)',
-              onTap: () => _open(const LanguagePage()),
-            ),
-          ]),
-          _group('LEITURA', [
-            SettingRow(
-              Symbols.brightness_high_rounded,
-              'Manter tela ligada',
-              toggle: _keepOn,
-              onToggle: (v) => _set(keepScreenOnKey, v ? '1' : '0'),
-            ),
-          ]),
-          _group('NOVELS', [
-            SettingRow(
-              Symbols.palette_rounded,
-              'Tema de leitura',
-              value: _theme,
-              onTap: () async {
-                await _open(const NovelReaderSettingsPage());
-                await _loadPrefs();
-              },
+              Symbols.menu_book_rounded,
+              'Leitor de novel',
+              value: '$_theme · ${_serif ? 'Serifada' : 'Sem serifa'} $_font',
+              onTap: () => _open(const NovelReaderSettingsPage()),
             ),
             SettingRow(
               Symbols.translate_rounded,
-              'Tradução dos capítulos',
+              'Tradução',
               value: _translatorLabels[_translator] ?? 'Desligada',
               onTap: () async {
                 await showTranslationSettings(context);
@@ -359,45 +295,21 @@ class _ProfilePageState extends State<ProfilePage> {
               },
             ),
             SettingRow(
-              Symbols.text_fields_rounded,
-              'Fonte',
-              value: '${_serif ? 'Literata' : 'Schibsted Grotesk'} · $_font',
-              onTap: () async {
-                await _open(const NovelReaderSettingsPage());
-                await _loadPrefs();
-              },
-            ),
-          ]),
-          _group('CONTEÚDO', [
-            SettingRow(
               Symbols.notifications_rounded,
               'Notificações',
               value: _notifications ? 'Ligadas' : 'Desligadas',
               onTap: () => _open(const NotificationsPage()),
             ),
             SettingRow(
-              Symbols.report_rounded,
-              'Detectar capítulos faltando',
-              subtitle: 'Avisa quando a numeração pula',
-              toggle: _detectGaps,
-              onToggle: (v) => _set(detectGapsKey, v ? '1' : '0'),
-            ),
-            SettingRow(
-              Symbols.public_rounded,
-              'Navegador anunciado',
-              subtitle: _userAgent.isEmpty
-                  ? (_defaultUa.isEmpty ? null : _defaultUa)
-                  : _userAgent,
-              value: _userAgent.isEmpty ? 'Padrão' : 'Personalizado',
-              onTap: _editUserAgent,
+              Symbols.extension_rounded,
+              'Fontes',
+              value: _sources == 0
+                  ? 'Só a do app'
+                  : '$_sources ${_sources == 1 ? 'adicionada' : 'adicionadas'}',
+              onTap: () => _open(const SourcesPage()),
             ),
           ]),
-          _group('DADOS', [
-            SettingRow(
-              Symbols.shield_rounded,
-              'Privacidade',
-              onTap: () => _open(const PrivacyPage()),
-            ),
+          _group('SEUS DADOS', [
             SettingRow(
               Symbols.history_rounded,
               'Histórico',

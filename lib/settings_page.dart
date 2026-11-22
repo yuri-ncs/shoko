@@ -10,6 +10,10 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'about_page.dart';
 import 'appearance_page.dart';
 import 'backup_page.dart';
+import 'browser_client.dart';
+import 'freewebnovel.dart' show httpClient;
+import 'session.dart';
+import 'sources.dart' show loadSources;
 import 'checker.dart' show runBackgroundCheckNow, scheduleDaily;
 import 'db.dart';
 import 'downloads_page.dart' show formatBytes;
@@ -186,7 +190,7 @@ class _SettingsState extends State<SettingsPage> {
       'DADOS',
       Symbols.build_rounded,
       'Avançado',
-      'Registros, redefinir',
+      'Registros, navegador, redefinir',
       () => const AdvancedPage(),
     ),
     (
@@ -361,6 +365,9 @@ class _AdvancedState extends State<AdvancedPage> {
   int _novels = 0, _errorsToday = 0;
   bool _scanning = false;
 
+  /// User-Agent escolhido (vazio = o do aparelho) e o padrão do aparelho.
+  String _userAgent = '', _defaultUa = '';
+
   @override
   void initState() {
     super.initState();
@@ -371,11 +378,57 @@ class _AdvancedState extends State<AdvancedPage> {
     final novels = await db.novels();
     final now = DateTime.now();
     final errors = await db.errorsSince(DateTime(now.year, now.month, now.day));
+    final ua = await customUserAgent(db);
+    if (_defaultUa.isEmpty) _defaultUa = await deviceUserAgent();
     if (!mounted) return;
     setState(() {
       _novels = novels.length;
       _errorsToday = errors;
+      _userAgent = ua;
     });
+  }
+
+  /// Navegador que o app anuncia aos sites (User-Agent do WebView interno).
+  Future<void> _editUserAgent() async {
+    // Sem escolha própria, mostra o padrão em uso para ver e editar.
+    final text = TextEditingController(
+      text: _userAgent.isEmpty ? _defaultUa : _userAgent,
+    );
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Navegador anunciado'),
+        content: TextField(
+          controller: text,
+          autofocus: true,
+          maxLines: 4,
+          decoration: const InputDecoration(
+            labelText: 'User-Agent',
+            helperText: 'Vazio = volta ao padrão do aparelho',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Salvar'),
+          ),
+        ],
+      ),
+    );
+    var ua = text.text.trim();
+    text.dispose();
+    if (ok != true) return;
+    // Igual ao padrão não é personalizar: continua acompanhando o aparelho.
+    if (ua == _defaultUa) ua = '';
+    if (ua == _userAgent) return;
+    await setCustomUserAgent(db, ua);
+    httpClient = BrowserClient(ua);
+    await loadSources(db); // as fontes de script usam o mesmo navegador
+    await _load();
   }
 
   void _say(String text) {
@@ -642,6 +695,15 @@ class _AdvancedState extends State<AdvancedPage> {
                   await runBackgroundCheckNow();
                   _say('Checagem pedida — veja os registros em um minuto');
                 },
+              ),
+              SettingRow(
+                Symbols.public_rounded,
+                'Navegador anunciado',
+                subtitle: _userAgent.isEmpty
+                    ? (_defaultUa.isEmpty ? null : _defaultUa)
+                    : _userAgent,
+                value: _userAgent.isEmpty ? 'Padrão' : 'Personalizado',
+                onTap: _editUserAgent,
               ),
               SettingRow(
                 Symbols.receipt_long_rounded,

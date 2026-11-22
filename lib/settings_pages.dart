@@ -5,6 +5,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'checker.dart';
+import 'gaps.dart' show detectGapsKey;
 import 'main.dart' show db;
 import 'settings_widgets.dart';
 import 'shell.dart' show libraryChanged;
@@ -378,6 +379,7 @@ class _LibrarySettingsState extends State<LibrarySettingsPage> with Prefs {
   @override
   List<String> get prefKeys => const [
     checkEveryKey,
+    detectGapsKey,
     checkWifiKey,
     checkReadingOnlyKey,
     checkSkipDoneKey,
@@ -450,6 +452,13 @@ class _LibrarySettingsState extends State<LibrarySettingsPage> with Prefs {
             'Pular obras concluídas',
             toggle: isOn(checkSkipDoneKey, fallback: true),
             onToggle: (v) => setPref(checkSkipDoneKey, v ? '1' : '0'),
+          ),
+          SettingRow(
+            Symbols.report_rounded,
+            'Detectar capítulos faltando',
+            subtitle: 'Avisa quando a numeração pula',
+            toggle: isOn(detectGapsKey),
+            onToggle: (v) => setPref(detectGapsKey, v ? '1' : '0'),
           ),
         ],
       ),
