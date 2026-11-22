@@ -11,6 +11,7 @@ import 'freewebnovel.dart' show httpClient;
 import 'shell.dart';
 import 'shelves.dart';
 import 'novel_page.dart';
+import 'onboarding_page.dart';
 import 'session.dart';
 import 'theme.dart';
 
@@ -40,7 +41,20 @@ Future<void> main() async {
   watchConnectivity();
   await applyWindowSecure();
   runApp(const ShokoApp());
-  WidgetsBinding.instance.addPostFrameCallback((_) => lockIfNeeded());
+  final firstRun =
+      await db.getSetting(onboardedKey) != '1' && (await db.novels()).isEmpty;
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    // Primeiro uso: apresentação antes de tudo. Quem já tem biblioteca não vê.
+    if (firstRun) {
+      await navigatorKey.currentState?.push(
+        PageRouteBuilder<void>(
+          pageBuilder: (_, _, _) => const OnboardingPage(),
+          transitionDuration: Duration.zero,
+        ),
+      );
+    }
+    await lockIfNeeded();
+  });
   unawaited(scheduleDaily());
   if (launchId != null) {
     WidgetsBinding.instance.addPostFrameCallback((_) => openNovel(launchId));
@@ -90,6 +104,9 @@ class _ShokoAppState extends State<ShokoApp> with WidgetsBindingObserver {
     valueListenable: appearance,
     builder: (_, _, _) => MaterialApp(
       title: 'Shoko',
+      locale: const Locale('pt', 'BR'),
+      supportedLocales: const [Locale('pt', 'BR')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       navigatorKey: navigatorKey,
       theme: buildShokoTheme(),
       home: const Shell(),
