@@ -595,6 +595,15 @@ void callbackDispatcher() {
         summary,
       );
       debugPrint('shoko: checagem automática: $summary');
+      if (r.failed > 0) {
+        await db.addEvent(
+          null,
+          'system',
+          'Atualização',
+          '${r.failed} ${r.failed == 1 ? 'obra não pôde' : 'obras não puderam'} ser checada${r.failed == 1 ? '' : 's'}',
+          DateTime.now(),
+        );
+      }
     } on Object catch (e) {
       await db.addLog('ERRO', 'Checagem automática', 'não rodou: $e');
       debugPrint('shoko: checagem automática falhou: $e');

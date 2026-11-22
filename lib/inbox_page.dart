@@ -12,7 +12,22 @@ const _filters = [
   ('Tudo', null),
   ('Capítulos', 'chapters'),
   ('Downloads', 'download'),
+  ('Sistema', 'system'),
 ];
+
+/// Cabeçalhos da central: "Hoje", "Esta semana" e "Antes".
+String _bucket(DateTime at, DateTime now) {
+  final days = DateTime(
+    now.year,
+    now.month,
+    now.day,
+  ).difference(DateTime(at.year, at.month, at.day)).inDays;
+  return days == 0
+      ? 'Hoje'
+      : days < 7
+      ? 'Esta semana'
+      : 'Antes';
+}
 
 /// Hora relativa da linha: "agora", "12 min", "2 h" ou o dia da semana.
 String _ago(DateTime at) {
@@ -98,7 +113,7 @@ class _InboxPageState extends State<InboxPage> {
     final rows = <Widget>[];
     String? lastDay;
     for (final e in shown) {
-      final day = dayLabel(e.createdAt, now);
+      final day = _bucket(e.createdAt, now);
       if (day != lastDay) {
         rows.add(
           Padding(
@@ -124,12 +139,14 @@ class _InboxPageState extends State<InboxPage> {
                     color: scheme.surfaceContainerHigh,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Icon(
-                    e.kind == 'download'
-                        ? Symbols.download_done_rounded
-                        : Symbols.new_releases_rounded,
-                    size: 21,
-                  ),
+                  child: Icon(switch (e.kind) {
+                    'download' => Symbols.download_done_rounded,
+                    'system' =>
+                      e.title.startsWith('Backup')
+                          ? Symbols.backup_rounded
+                          : Symbols.report_rounded,
+                    _ => Symbols.new_releases_rounded,
+                  }, size: 21),
                 ),
                 const SizedBox(width: 12),
                 Expanded(

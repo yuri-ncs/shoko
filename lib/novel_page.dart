@@ -112,12 +112,29 @@ class _NovelPageState extends State<NovelPage> {
     setState(() => _downloading = false);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-          !allowed
-              ? 'Sem Wi-Fi: o ajuste "Baixar só no Wi-Fi" está ligado'
-              : n == 0
-              ? 'Nenhum capítulo baixado'
-              : '$n capítulo(s) prontos para ler sem internet',
+        content: Row(
+          children: [
+            if (allowed && n > 0) ...[
+              Icon(
+                Symbols.download_done_rounded,
+                fill: 1,
+                size: 20,
+                color: shokoSuccess,
+              ),
+              SizedBox(width: 10),
+            ],
+            Expanded(
+              child: Text(
+                !allowed
+                    ? 'Sem Wi-Fi: o ajuste "Baixar só no Wi-Fi" está ligado'
+                    : n == 0
+                    ? 'Nenhum capítulo baixado'
+                    : '${novel.title} · $n ${n == 1 ? 'capítulo baixado' : 'capítulos baixados'}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
         ),
       ),
     );

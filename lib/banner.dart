@@ -46,8 +46,13 @@ Future<void> announceNew(NovelRow novel, int count) async {
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
   if (overlay == null || !foreground) return notifyIfAllowed(db, novel, count);
   if (_banner != null) return;
+  // O capítulo mais novo dá o título do banner ("Obra · Cap. N").
+  final chapters = await db.chapters(novel.id);
+  final latest = chapters.isEmpty ? null : chapters.first;
+  if (_banner != null) return;
   _banner = OverlayEntry(
-    builder: (_) => _NewChaptersBanner(novel: novel, count: count),
+    builder: (_) =>
+        _NewChaptersBanner(novel: novel, count: count, latest: latest),
   );
   overlay.insert(_banner!);
   _bannerTimer = Timer(const Duration(seconds: 5), _dismissBanner);
@@ -56,7 +61,12 @@ Future<void> announceNew(NovelRow novel, int count) async {
 class _NewChaptersBanner extends StatefulWidget {
   final NovelRow novel;
   final int count;
-  const _NewChaptersBanner({required this.novel, required this.count});
+  final ChapterRow? latest;
+  const _NewChaptersBanner({
+    required this.novel,
+    required this.count,
+    this.latest,
+  });
 
   @override
   State<_NewChaptersBanner> createState() => _NewChaptersBannerState();
@@ -105,6 +115,14 @@ class _NewChaptersBannerState extends State<_NewChaptersBanner> {
                       color: palette.surfaceHigh.withValues(alpha: .94),
                       borderRadius: BorderRadius.circular(22),
                       border: Border.all(color: palette.ink(.08)),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0xB3000000),
+                          blurRadius: 40,
+                          offset: Offset(0, 18),
+                          spreadRadius: -10,
+                        ),
+                      ],
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -136,7 +154,9 @@ class _NewChaptersBannerState extends State<_NewChaptersBanner> {
                                     ),
                                   ),
                                   Text(
-                                    n.title,
+                                    widget.latest == null
+                                        ? n.title
+                                        : '${n.title} · Cap. ${widget.latest!.ord}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
@@ -146,9 +166,15 @@ class _NewChaptersBannerState extends State<_NewChaptersBanner> {
                                     ),
                                   ),
                                   Text(
-                                    widget.count == 1
-                                        ? '1 capítulo novo'
-                                        : '${widget.count} capítulos novos',
+                                    widget.latest == null
+                                        ? (widget.count == 1
+                                              ? '1 capítulo novo'
+                                              : '${widget.count} capítulos novos')
+                                        : widget.count == 1
+                                        ? widget.latest!.title
+                                        : '${widget.count} capítulos novos · ${widget.latest!.title}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 12.5,
                                       color: palette.muted,

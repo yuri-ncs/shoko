@@ -85,6 +85,13 @@ Future<void> maybeAutoBackup(Db db) async {
       'Backup',
       'Backup automático criado em Downloads/Shoko',
     );
+    await db.addEvent(
+      null,
+      'system',
+      'Backup automático',
+      'Guardado em Downloads/Shoko',
+      now,
+    );
   } else {
     await db.addLog('ERRO', 'Backup', 'Backup automático não pôde ser gravado');
   }
