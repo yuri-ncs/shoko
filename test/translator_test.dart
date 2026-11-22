@@ -87,6 +87,19 @@ void main() {
           throwsA(isA<TranslateException>()));
     });
 
+    test('Google: pede pouco raciocínio e segue sem o pedido se o servidor recusar', () async {
+      final bodies = <Map<String, dynamic>>[];
+      const google = AiConfig(
+          url: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'm', key: 'k');
+      final out = await aiTranslate(google, 'a', client: MockClient((r) async {
+        bodies.add(jsonDecode(r.body) as Map<String, dynamic>);
+        return bodies.length == 1 ? http.Response('{"error":{"message":"bad field"}}', 400) : reply('b');
+      }));
+      expect(out, 'b');
+      expect(bodies[0]['reasoning_effort'], 'low');
+      expect(bodies[1].containsKey('reasoning_effort'), isFalse);
+    });
+
     test('servidor lotado: tenta de novo e traduz; o erro traz o motivo do servidor', () async {
       var calls = 0;
       final out = await aiTranslate(cfg, 'a',

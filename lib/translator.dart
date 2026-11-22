@@ -109,6 +109,11 @@ Future<String> aiTranslate(
   if (url == null || url.host.isEmpty) {
     throw TranslateException('endereço da IA inválido: ${cfg.url.trim()}');
   }
+  // Os modelos do Google "pensam" antes de responder, o que deixa a tradução
+  // bem mais lenta sem melhorá-la; pede o mínimo. Só para o Google: outros
+  // servidores podem recusar o campo.
+  // ponytail: decide pelo endereço; vira ajuste se outro servidor precisar.
+  String? effort = url.host.endsWith('googleapis.com') ? 'low' : null;
   final c = client ?? http.Client();
   try {
     final out = <String>[];
@@ -127,6 +132,7 @@ Future<String> aiTranslate(
                 body: jsonEncode({
                   'model': cfg.model.trim(),
                   'stream': false,
+                  'reasoning_effort': ?effort,
                   'messages': [
                     {'role': 'system', 'content': _systemPrompt},
                     {'role': 'user', 'content': chunk},
@@ -139,6 +145,12 @@ Future<String> aiTranslate(
           // Error e, sem isto, o pedido ficava pendurado sem resposta.
         } on Object catch (e) {
           throw TranslateException('servidor de IA não respondeu: $e');
+        }
+        // O servidor não aceitou pedir menos raciocínio: segue sem o pedido.
+        if (r.statusCode == 400 && effort != null) {
+          effort = null;
+          attempt--;
+          continue;
         }
         if (attempt >= retryWaits.length ||
             !const {429, 500, 503}.contains(r.statusCode)) {
