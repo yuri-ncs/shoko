@@ -12,6 +12,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shoko/about_page.dart';
 import 'package:shoko/appearance_page.dart';
@@ -30,6 +32,7 @@ import 'package:shoko/reader_page.dart';
 import 'package:shoko/settings_page.dart';
 import 'package:shoko/settings_pages.dart';
 import 'package:shoko/shell.dart';
+import 'package:shoko/sources_page.dart';
 import 'package:shoko/storage_page.dart';
 import 'package:shoko/theme.dart';
 import 'package:shoko/translation_settings.dart';
@@ -300,6 +303,82 @@ void main() {
       skip: !autoUpdateGoldenFiles,
     );
   }
+
+  // Tela 18: sem nenhuma fonte adicionada, com duas, e a folha de adicionar.
+  testWidgets(
+    '18-fontes-vazia',
+    (t) => shot(t, '18-fontes-vazia', const SourcesPage()),
+  );
+  testWidgets('18-fontes', (t) async {
+    const rows = [
+      SourceRow(
+        id: 'teste/vale',
+        name: 'Vale das Novels',
+        lang: 'pt-BR',
+        origins: ['https://vale.example'],
+        version: 3,
+        repoUrl: 'https://repo.example/shoko.json',
+      ),
+      SourceRow(
+        id: 'teste/harbor',
+        name: 'Harbor Reads',
+        lang: 'en',
+        origins: ['https://harbor.example'],
+        version: 1,
+        repoUrl: 'https://repo.example/shoko.json',
+      ),
+    ];
+    await t.runAsync(() async {
+      for (final r in rows) {
+        await app.db.saveSource(r, 'registerSource({})');
+      }
+      await app.db.setSourceEnabled('teste/harbor', false);
+    });
+    await shot(t, '18-fontes', const SourcesPage());
+    await shot(
+      t,
+      '18-fontes-adicionar',
+      Scaffold(
+        body: Align(
+          alignment: Alignment.bottomCenter,
+          child: Material(
+            color: palette.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            child: AddSourceSheet(
+              initialUrl: 'https://repo.exemplo.dev/shoko.json',
+              client: MockClient(
+                (_) async => http.Response.bytes(
+                  utf8.encode(
+                    jsonEncode({
+                      'name': 'Repositório de teste',
+                      'sources': [
+                        for (final r in rows)
+                          {
+                            'id': r.id,
+                            'name': r.name,
+                            'lang': r.lang,
+                            'version': r.version,
+                            'origins': r.origins,
+                            'script': 'https://repo.exemplo.dev/x.js',
+                            'sha256': 'a' * 64,
+                          },
+                      ],
+                    }),
+                  ),
+                  200,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.runAsync(() async {
+      for (final r in rows) {
+        await app.db.deleteSource(r.id);
+      }
+    });
+  });
 
   // Tema claro (telas 40 e 41).
   testWidgets(

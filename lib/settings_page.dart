@@ -22,6 +22,7 @@ import 'onboarding_page.dart';
 import 'privacy_page.dart';
 import 'settings_pages.dart';
 import 'settings_widgets.dart';
+import 'sources_page.dart';
 import 'shell.dart' show libraryChanged, shellTab;
 import 'shelves.dart';
 import 'storage_page.dart';
@@ -146,7 +147,13 @@ class _SettingsState extends State<SettingsPage> {
       'Wi-Fi e automático',
       () => const DownloadSettingsPage(),
     ),
-    ('BIBLIOTECA', Symbols.extension_rounded, 'Fontes', 'freewebnovel', null),
+    (
+      'BIBLIOTECA',
+      Symbols.extension_rounded,
+      'Fontes',
+      'De onde as obras vêm',
+      () => const SourcesPage(),
+    ),
     (
       'CONTEÚDO E PRIVACIDADE',
       Symbols.tune_rounded,
