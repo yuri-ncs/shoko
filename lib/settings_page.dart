@@ -306,8 +306,9 @@ class _SettingsState extends State<SettingsPage> {
                   filled: true,
                   fillColor: palette.surface,
                   isDense: true,
-                  constraints: const BoxConstraints(maxHeight: 46),
-                  contentPadding: EdgeInsets.zero,
+                  // 46 de altura, como no design: a linha do texto mais 14 em cima e embaixo.
+                  constraints: const BoxConstraints.tightFor(height: 46),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(23),
                     borderSide: BorderSide.none,
@@ -516,10 +517,7 @@ class _AdvancedState extends State<AdvancedPage> {
                   minimumSize: const Size.fromHeight(52),
                   backgroundColor: shokoDanger,
                   foregroundColor: palette.light ? Colors.white : shokoOnAccent,
-                  textStyle: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  textStyle: uiText(fontSize: 15, fontWeight: FontWeight.w600),
                 ),
                 onPressed: () => Navigator.pop(ctx, 'wipe'),
                 child: const Text('Apagar tudo'),
@@ -529,10 +527,7 @@ class _AdvancedState extends State<AdvancedPage> {
                   minimumSize: const Size.fromHeight(52),
                   foregroundColor: palette.fg,
                   side: BorderSide(color: palette.ink(.22)),
-                  textStyle: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  textStyle: uiText(fontSize: 15, fontWeight: FontWeight.w600),
                 ),
                 onPressed: () => Navigator.pop(ctx, 'backup'),
                 child: const Text('Fazer backup antes'),
@@ -890,7 +885,7 @@ class _LogsState extends State<LogsPage> {
                                 minimumSize: const Size.fromHeight(52),
                                 foregroundColor: palette.fg,
                                 side: BorderSide(color: palette.ink(.22)),
-                                textStyle: const TextStyle(
+                                textStyle: uiText(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -916,7 +911,7 @@ class _LogsState extends State<LogsPage> {
                                 minimumSize: const Size.fromHeight(52),
                                 backgroundColor: accent,
                                 foregroundColor: shokoOnAccent,
-                                textStyle: const TextStyle(
+                                textStyle: uiText(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -1169,10 +1164,7 @@ class _ChangePinState extends State<ChangePinPage> {
                   padding: const EdgeInsets.symmetric(horizontal: 26),
                   backgroundColor: accent,
                   foregroundColor: shokoOnAccent,
-                  textStyle: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  textStyle: uiText(fontSize: 15, fontWeight: FontWeight.w600),
                 ),
                 onPressed: () => Navigator.pop(context),
                 child: const Text('Concluir'),

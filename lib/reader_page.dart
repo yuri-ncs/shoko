@@ -113,13 +113,34 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   /// Leva a rolagem para a fração [f] depois que o texto novo for desenhado.
+  double? _anchor; // fração a manter até você rolar por conta própria
+
   void _restore(double? f) {
     if (f == null || f <= 0) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    _anchor = f;
+    void jump() => WidgetsBinding.instance.addPostFrameCallback((_) {
       final s = _scroll;
-      if (s == null || !s.hasClients) return;
-      s.jumpTo(f * s.position.maxScrollExtent);
+      final at = _anchor;
+      if (s == null || !s.hasClients || at == null) return;
+      s.jumpTo(at * s.position.maxScrollExtent);
     });
+    jump();
+  }
+
+  /// A altura do capítulo mudou (a fonte terminou de carregar, a tradução
+  /// chegou): enquanto você não rolar, volta ao mesmo ponto do texto. Sem isso
+  /// a posição em pixels fica e a porcentagem deriva.
+  bool _onMetrics(ScrollMetricsNotification n) {
+    final at = _anchor;
+    if (at != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final s = _scroll;
+        if (s == null || !s.hasClients || _anchor == null) return;
+        final target = at * s.position.maxScrollExtent;
+        if ((target - s.offset).abs() > 1) s.jumpTo(target);
+      });
+    }
+    return false;
   }
 
   void _onScrolled() {
@@ -399,6 +420,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   bool _onScroll(ScrollNotification n) {
+    // Rolou com o dedo: a partir daqui vale a posição dele, não a guardada.
+    if (n is UserScrollNotification) _anchor = null;
     if (n is OverscrollNotification &&
         n.overscroll > 0 &&
         _hasNext &&
@@ -1073,7 +1096,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             shape: StadiumBorder(),
             foregroundColor: p.fg,
             side: BorderSide(color: p.line),
-            textStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            textStyle: uiText(fontSize: 15, fontWeight: FontWeight.w600),
           ),
           onPressed: () => Navigator.pop(context),
           child: Text('Voltar à obra'),
@@ -1136,74 +1159,77 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     ).copyWith(fontSize: _font, height: readerLineHeights[_line], color: p.fg);
     return Stack(
       children: [
-        NotificationListener<ScrollNotification>(
-          onNotification: _onScroll,
-          child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            // Segurar mostra o original enquanto o dedo estiver na tela.
-            onLongPressStart: _translated && _hold
-                ? (_) => setState(() => _peek = true)
-                : null,
-            onLongPressEnd: _translated && _hold
-                ? (_) => setState(() => _peek = false)
-                : null,
-            onLongPressCancel: _translated && _hold
-                ? () => setState(() => _peek = false)
-                : null,
-            // Modo Páginas: lado direito avança uma tela, lado esquerdo volta.
-            onTapUp: _pages ? _turnPage : null,
-            child: SingleChildScrollView(
-              controller: _scroll,
-              // Rolável mesmo com capítulo curto, para o gesto de avançar existir.
-              physics: AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(
-                readerMargins[_margin],
-                26,
-                readerMargins[_margin],
-                120,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'CAPÍTULO ${widget.ord}',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.54,
-                      color: p.mute,
+        NotificationListener<ScrollMetricsNotification>(
+          onNotification: _onMetrics,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _onScroll,
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              // Segurar mostra o original enquanto o dedo estiver na tela.
+              onLongPressStart: _translated && _hold
+                  ? (_) => setState(() => _peek = true)
+                  : null,
+              onLongPressEnd: _translated && _hold
+                  ? (_) => setState(() => _peek = false)
+                  : null,
+              onLongPressCancel: _translated && _hold
+                  ? () => setState(() => _peek = false)
+                  : null,
+              // Modo Páginas: lado direito avança uma tela, lado esquerdo volta.
+              onTapUp: _pages ? _turnPage : null,
+              child: SingleChildScrollView(
+                controller: _scroll,
+                // Rolável mesmo com capítulo curto, para o gesto de avançar existir.
+                physics: AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(
+                  readerMargins[_margin],
+                  26,
+                  readerMargins[_margin],
+                  120,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'CAPÍTULO ${widget.ord}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.54,
+                        color: p.mute,
+                      ),
                     ),
-                  ),
-                  SizedBox(height: 8),
-                  Text(
-                    chapter.title,
-                    style: GoogleFonts.instrumentSerif(
-                      fontSize: 38,
-                      height: 1,
-                      color: p.fg,
+                    SizedBox(height: 8),
+                    Text(
+                      chapter.title,
+                      style: GoogleFonts.instrumentSerif(
+                        fontSize: 38,
+                        height: 1,
+                        color: p.fg,
+                      ),
                     ),
-                  ),
-                  SizedBox(height: 22),
-                  SelectionArea(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (final paragraph in text.split('\n\n'))
-                          Padding(
-                            padding: EdgeInsets.only(bottom: _font * .9),
-                            child: Text(
-                              paragraph,
-                              style: style,
-                              textAlign: _justify
-                                  ? TextAlign.justify
-                                  : TextAlign.start,
+                    SizedBox(height: 22),
+                    SelectionArea(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final paragraph in text.split('\n\n'))
+                            Padding(
+                              padding: EdgeInsets.only(bottom: _font * .9),
+                              child: Text(
+                                paragraph,
+                                style: style,
+                                textAlign: _justify
+                                    ? TextAlign.justify
+                                    : TextAlign.start,
+                              ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  _chapterEnd(p, chapter),
-                ],
+                    _chapterEnd(p, chapter),
+                  ],
+                ),
               ),
             ),
           ),

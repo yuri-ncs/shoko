@@ -252,7 +252,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     padding: EdgeInsets.symmetric(horizontal: 14),
                     foregroundColor: scheme.onSurface,
                     side: BorderSide(color: palette.ink(.22)),
-                    textStyle: TextStyle(
+                    textStyle: uiText(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w600,
                     ),

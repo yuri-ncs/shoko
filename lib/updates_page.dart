@@ -203,7 +203,7 @@ class _UpdatesPageState extends State<UpdatesPage> {
                       style: FilledButton.styleFrom(
                         minimumSize: Size(0, 36),
                         padding: EdgeInsets.symmetric(horizontal: 14),
-                        textStyle: TextStyle(
+                        textStyle: uiText(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w600,
                         ),
@@ -301,7 +301,7 @@ class _UpdatesPageState extends State<UpdatesPage> {
             Padding(
               padding: EdgeInsets.fromLTRB(22, 20, 22, 0),
               child: Text(
-                'Na Biblioteca, arraste para baixo para atualizar. A checagem automática roda uma vez por dia.',
+                'Na Biblioteca, arraste para baixo para atualizar. A checagem automática roda sozinha; o intervalo fica em Configurações → Biblioteca.',
                 style: TextStyle(fontSize: 12.5, height: 1.5, color: shokoDim),
               ),
             ),

@@ -44,3 +44,6 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 .superpowers/
+
+# Imagens das telas geradas por test/screens_test.dart
+test/telas/

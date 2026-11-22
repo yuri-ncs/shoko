@@ -390,7 +390,7 @@ class _NovelPageState extends State<NovelPage> {
                       child: FilledButton.icon(
                         style: FilledButton.styleFrom(
                           minimumSize: Size(0, 54),
-                          textStyle: TextStyle(
+                          textStyle: uiText(
                             fontSize: 15.5,
                             fontWeight: FontWeight.w600,
                           ),
@@ -559,7 +559,7 @@ class _NovelPageState extends State<NovelPage> {
                     TextButton.icon(
                       style: TextButton.styleFrom(
                         foregroundColor: shokoSoft,
-                        textStyle: TextStyle(
+                        textStyle: uiText(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),

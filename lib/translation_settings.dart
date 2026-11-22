@@ -423,7 +423,7 @@ class _TranslationState extends State<TranslationPage> {
                         style: FilledButton.styleFrom(
                           minimumSize: const Size(0, 44),
                           padding: const EdgeInsets.symmetric(horizontal: 16),
-                          textStyle: const TextStyle(
+                          textStyle: uiText(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
                           ),
@@ -564,7 +564,7 @@ class _TranslationState extends State<TranslationPage> {
                   minimumSize: const Size.fromHeight(48),
                   foregroundColor: palette.fg,
                   side: BorderSide(color: palette.ink(.22)),
-                  textStyle: const TextStyle(
+                  textStyle: uiText(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w600,
                   ),

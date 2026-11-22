@@ -75,7 +75,7 @@ class _HomePageState extends State<HomePage> {
           TextButton(
             style: TextButton.styleFrom(
               foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
-              textStyle: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+              textStyle: uiText(fontSize: 13, fontWeight: FontWeight.w500),
             ),
             onPressed: () => shellTab.value = 1,
             child: Text('Ver tudo'),
@@ -133,6 +133,7 @@ class _HomePageState extends State<HomePage> {
                             'NOVEL · CAP. ${n.pointerOrd}',
                             style: TextStyle(
                               fontSize: 10.5,
+                              height: 1.2,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 1.05,
                               color: scheme.onSurfaceVariant,
@@ -159,6 +160,7 @@ class _HomePageState extends State<HomePage> {
                                   : '${n.stoppedAt} do capítulo',
                               style: TextStyle(
                                 fontSize: 12.5,
+                                height: 1.2,
                                 color: scheme.onSurfaceVariant,
                               ),
                             ),

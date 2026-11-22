@@ -32,7 +32,12 @@ const _offKey = 'battery_prompt_off';
 
 Future<void> maybeShowBatteryPrompt(BuildContext context, Db db) async {
   if (await db.getSetting(_offKey) == '1') return;
-  final maker = (await DeviceInfoPlugin().androidInfo).manufacturer;
+  final String maker;
+  try {
+    maker = (await DeviceInfoPlugin().androidInfo).manufacturer;
+  } on Object {
+    return; // sem saber o fabricante, não há o que avisar
+  }
   if (!isAggressiveOem(maker)) return;
   if (await Permission.ignoreBatteryOptimizations.isGranted) return;
   if (!context.mounted) return;

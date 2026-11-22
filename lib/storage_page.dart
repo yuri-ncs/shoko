@@ -206,7 +206,7 @@ class _StoragePageState extends State<StoragePage> {
                             padding: const EdgeInsets.symmetric(horizontal: 14),
                             foregroundColor: accentText,
                             side: BorderSide(color: palette.ink(.2)),
-                            textStyle: const TextStyle(
+                            textStyle: uiText(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w600,
                             ),
@@ -268,7 +268,7 @@ class _StoragePageState extends State<StoragePage> {
                           padding: const EdgeInsets.symmetric(horizontal: 14),
                           foregroundColor: accentText,
                           side: BorderSide(color: palette.ink(.2)),
-                          textStyle: const TextStyle(
+                          textStyle: uiText(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w600,
                           ),

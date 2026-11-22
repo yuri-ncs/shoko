@@ -151,9 +151,11 @@ class _PrivacyPageState extends State<PrivacyPage> {
                             Icon(Symbols.timer_rounded, color: shokoSoft),
                             const SizedBox(width: 12),
                             const SizedBox(
-                              width: 92,
+                              width: 104,
                               child: Text(
                                 'Bloquear após',
+                                maxLines: 1,
+                                softWrap: false,
                                 style: TextStyle(fontSize: 14.5),
                               ),
                             ),

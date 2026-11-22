@@ -263,7 +263,7 @@ ThemeData buildShokoTheme() {
         shape: const StadiumBorder(),
         backgroundBuilder: _pressFx,
         foregroundBuilder: _pressFx,
-        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        textStyle: uiText(fontSize: 15, fontWeight: FontWeight.w600),
       ),
     ),
     iconButtonTheme: IconButtonThemeData(
@@ -279,7 +279,7 @@ ThemeData buildShokoTheme() {
       style: TextButton.styleFrom(
         foregroundBuilder: _pressFx,
         foregroundColor: accentText,
-        textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+        textStyle: uiText(fontSize: 13.5, fontWeight: FontWeight.w600),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
@@ -410,6 +410,23 @@ class Kicker extends StatelessWidget {
     ),
   );
 }
+
+/// Estilo de texto para botões. Um `TextStyle` solto no `textStyle` de um
+/// botão não herda a fonte do tema e cai na fonte do sistema; este traz a
+/// Schibsted Grotesk junto.
+TextStyle uiText({
+  double? fontSize,
+  FontWeight? fontWeight,
+  double? height,
+  double? letterSpacing,
+  Color? color,
+}) => GoogleFonts.schibstedGrotesk(
+  fontSize: fontSize,
+  fontWeight: fontWeight,
+  height: height,
+  letterSpacing: letterSpacing,
+  color: color,
+);
 
 // ------------------------------------------------------------- movimento
 

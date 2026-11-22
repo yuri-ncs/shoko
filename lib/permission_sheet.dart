@@ -92,10 +92,7 @@ Future<void> maybeAskNotifications(BuildContext context) async {
               style: TextButton.styleFrom(
                 minimumSize: Size(0, 44),
                 foregroundColor: shokoSoft,
-                textStyle: TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w600,
-                ),
+                textStyle: uiText(fontSize: 14.5, fontWeight: FontWeight.w600),
               ),
               onPressed: () => Navigator.pop(ctx, false),
               child: Text('Agora não'),

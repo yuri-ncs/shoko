@@ -69,19 +69,30 @@ class _OnboardingPageState extends State<OnboardingPage> {
                       padding: const EdgeInsets.symmetric(horizontal: 6),
                       child: Transform.translate(
                         offset: Offset(0, offset),
-                        child: Column(
-                          children: [
-                            for (var i = 0; i < 4; i++)
-                              Container(
-                                width: 118,
-                                height: 174,
-                                margin: const EdgeInsets.only(bottom: 12),
-                                decoration: BoxDecoration(
-                                  color: tones[(c + i) % tones.length],
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                          ],
+                        // A parede de capas é mais alta que a tela de propósito:
+                        // sem a OverflowBox o Flutter acusa estouro de layout.
+                        child: SizedBox(
+                          width: 118,
+                          child: OverflowBox(
+                            alignment: Alignment.topCenter,
+                            minHeight: 0,
+                            maxHeight: double.infinity,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (var i = 0; i < 4; i++)
+                                  Container(
+                                    width: 118,
+                                    height: 174,
+                                    margin: const EdgeInsets.only(bottom: 12),
+                                    decoration: BoxDecoration(
+                                      color: tones[(c + i) % tones.length],
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -375,7 +386,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                   FilledButton(
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(56),
-                      textStyle: const TextStyle(
+                      textStyle: uiText(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                       ),
@@ -396,7 +407,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                       style: TextButton.styleFrom(
                         minimumSize: const Size.fromHeight(46),
                         foregroundColor: shokoSoft,
-                        textStyle: const TextStyle(
+                        textStyle: uiText(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w500,
                         ),

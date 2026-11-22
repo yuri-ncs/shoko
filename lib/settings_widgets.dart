@@ -332,10 +332,7 @@ Future<Set<String>?> pickMany(
               minimumSize: const Size.fromHeight(52),
               backgroundColor: accent,
               foregroundColor: shokoOnAccent,
-              textStyle: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-              ),
+              textStyle: uiText(fontSize: 15, fontWeight: FontWeight.w600),
             ),
             onPressed: () => Navigator.pop(ctx, chosen),
             child: const Text('Concluído'),

@@ -189,7 +189,7 @@ class _NewChaptersBannerState extends State<_NewChaptersBanner> {
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 14,
                                 ),
-                                textStyle: const TextStyle(
+                                textStyle: uiText(
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.w600,
                                 ),
