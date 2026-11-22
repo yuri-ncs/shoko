@@ -1,0 +1,241 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shoko/source_repo.dart';
+
+final _from = Uri.parse('https://repo.example/shoko.json');
+const _sha =
+    'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'; // de ''
+
+Map<String, Object?> _source([Map<String, Object?> over = const {}]) => {
+  'id': 'fulano/site-x',
+  'name': 'Site X',
+  'lang': 'en',
+  'version': 3,
+  'origins': ['https://site-x.example'],
+  'script': 'https://repo.example/site-x.js',
+  'sha256': _sha,
+  ...over,
+};
+
+String _repo(List<Map<String, Object?>> sources) =>
+    jsonEncode({'name': 'Fontes do Fulano', 'sources': sources});
+
+void main() {
+  group('parseRepo', () {
+    test('repositório válido', () {
+      final repo = parseRepo(_repo([_source()]), _from);
+      expect(repo.name, 'Fontes do Fulano');
+      final s = repo.sources.single;
+      expect(
+        [s.id, s.name, s.lang, s.version],
+        ['fulano/site-x', 'Site X', 'en', 3],
+      );
+      expect(s.origins, ['https://site-x.example']);
+      expect(s.scriptUrl.toString(), 'https://repo.example/site-x.js');
+      expect(s.sha256, _sha);
+    });
+
+    test('recusa com o motivo', () {
+      String why(String json, [Uri? from]) {
+        try {
+          parseRepo(json, from ?? _from);
+        } on RepoException catch (e) {
+          return e.message;
+        }
+        return 'aceitou';
+      }
+
+      expect(
+        why(_repo([_source()]), Uri.parse('http://repo.example/shoko.json')),
+        contains('HTTPS'),
+      );
+      expect(why('<html>'), contains('JSON'));
+      expect(why('{"name":"x","sources":[]}'), contains('nenhuma fonte'));
+      expect(
+        why(
+          _repo([
+            _source({'id': ''}),
+          ]),
+        ),
+        contains('id'),
+      );
+      expect(
+        why(
+          _repo([
+            _source({'id': 'freewebnovel'}),
+          ]),
+        ),
+        contains('reservado'),
+      );
+      expect(why(_repo([_source(), _source()])), contains('repetido'));
+      expect(
+        why(
+          _repo([
+            _source({'origins': <String>[]}),
+          ]),
+        ),
+        contains('origins'),
+      );
+      expect(
+        why(
+          _repo([
+            _source({
+              'origins': ['http://site-x.example'],
+            }),
+          ]),
+        ),
+        contains('HTTPS'),
+      );
+      expect(
+        why(
+          _repo([
+            _source({'script': 'http://repo.example/x.js'}),
+          ]),
+        ),
+        contains('HTTPS'),
+      );
+      expect(
+        why(
+          _repo([
+            _source({'sha256': 'abc'}),
+          ]),
+        ),
+        contains('sha256'),
+      );
+      expect(
+        why(
+          _repo([
+            _source({'version': 'três'}),
+          ]),
+        ),
+        contains('formato'),
+      );
+    });
+  });
+
+  test('scriptMatches confere o sha256 do script', () {
+    expect(scriptMatches('', _sha), isTrue);
+    expect(scriptMatches('', _sha.toUpperCase()), isTrue);
+    expect(scriptMatches('outro', _sha), isFalse);
+  });
+
+  group('resultado de script', () {
+    const origins = ['https://site-x.example'];
+    String url(String path) => 'https://site-x.example$path';
+    Matcher refuses(String field) => throwsA(
+      isA<SourceResultException>().having(
+        (e) => e.message,
+        'message',
+        contains(field),
+      ),
+    );
+
+    test('busca', () {
+      final r = checkSearch(
+        [
+          {'key': 'obra', 'title': 'Obra', 'coverUrl': url('/c.jpg')},
+          {'key': 'sem-capa', 'title': 'Sem capa'},
+        ],
+        'fulano/site-x',
+        origins,
+      );
+      expect(r.map((x) => x.slug), ['obra', 'sem-capa']);
+      expect(r.first.sourceId, 'fulano/site-x');
+      expect(r.last.coverUrl, '');
+      expect(() => checkSearch({'key': 'x'}, 's', origins), refuses('lista'));
+      expect(
+        () => checkSearch(
+          [
+            {'title': 'x'},
+          ],
+          's',
+          origins,
+        ),
+        refuses('key'),
+      );
+      expect(
+        () => checkSearch(
+          List.filled(201, {'key': 'k', 'title': 't'}),
+          's',
+          origins,
+        ),
+        refuses('200'),
+      );
+    });
+
+    test('obra', () {
+      final n = checkNovelInfo(
+        {
+          'title': 'Obra',
+          'coverUrl':
+              'https://outro.example/c.jpg', // fora das origens: fica sem capa
+          'latestChapterUrl': url('/obra/2'),
+          'author': 'Autora',
+          'url': url('/obra'),
+        },
+        'obra',
+        origins,
+      );
+      expect(
+        [n.slug, n.title, n.coverUrl, n.author, n.url],
+        ['obra', 'Obra', '', 'Autora', url('/obra')],
+      );
+      expect(
+        () => checkNovelInfo({'latestChapterUrl': url('/1')}, 'k', origins),
+        refuses('title'),
+      );
+      expect(
+        () => checkNovelInfo(
+          {'title': 't', 'latestChapterUrl': 'https://outro.example/1'},
+          'k',
+          origins,
+        ),
+        refuses('latestChapterUrl'),
+      );
+      expect(() => checkNovelInfo('texto', 'k', origins), refuses('objeto'));
+    });
+
+    test('capítulos', () {
+      final list = checkChapters([
+        {'title': 'C1', 'url': url('/obra/1')},
+        {'title': 'C2', 'url': url('/obra/2')},
+      ], origins);
+      expect(list.map((c) => c.url), [url('/obra/1'), url('/obra/2')]);
+      expect(
+        () => checkChapters([
+          {'title': 'C1', 'url': '/obra/1'},
+        ], origins),
+        refuses('url'),
+      );
+      expect(
+        () => checkChapters([
+          {'title': 'C1', 'url': 'https://outro.example/1'},
+        ], origins),
+        refuses('url'),
+      );
+      expect(
+        () => checkChapters([
+          {'title': 'C1', 'url': url('/obra/1')},
+          {'title': 'de novo', 'url': url('/obra/1')},
+        ], origins),
+        refuses('repetida'),
+      );
+    });
+
+    test('capítulo', () {
+      final c = checkChapter({'title': 'C1', 'text': 'Um.\n\nDois.'});
+      expect([c.title, c.text], ['C1', 'Um.\n\nDois.']);
+      expect(() => checkChapter({'title': 'C1'}), refuses('text'));
+      expect(
+        () => checkChapter({'title': 'C1', 'text': '  '}),
+        refuses('vazio'),
+      );
+      expect(
+        () =>
+            checkChapter({'title': 'C1', 'text': 'x' * (2 * 1024 * 1024 + 1)}),
+        refuses('grande'),
+      );
+    });
+  });
+}

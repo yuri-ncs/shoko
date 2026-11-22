@@ -1,0 +1,221 @@
+/// Repositório de fontes e validação do que um script devolve. Tudo aqui é
+/// dado vindo de fora: nada é aceito sem conferir formato, tamanho e origem.
+library;
+
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+
+import 'models.dart';
+import 'sources.dart' show builtinSourceId;
+
+class RepoException implements Exception {
+  final String message;
+  const RepoException(this.message);
+  @override
+  String toString() => 'RepoException: $message';
+}
+
+/// Uma fonte anunciada por um repositório (ainda não instalada).
+class RepoSource {
+  final String id, name, lang, sha256;
+  final int version;
+  final List<String> origins;
+  final Uri scriptUrl;
+  const RepoSource({
+    required this.id,
+    required this.name,
+    required this.lang,
+    required this.version,
+    required this.origins,
+    required this.scriptUrl,
+    required this.sha256,
+  });
+}
+
+class Repo {
+  final String name;
+  final List<RepoSource> sources;
+  const Repo(this.name, this.sources);
+}
+
+bool _https(Uri? u) => u != null && u.scheme == 'https' && u.host.isNotEmpty;
+
+/// Lê o `.json` de um repositório baixado de [from]. Recusa, dizendo o motivo,
+/// tudo o que não for exatamente o formato esperado.
+Repo parseRepo(String json, Uri from) {
+  if (!_https(from)) {
+    throw const RepoException('o endereço do repositório precisa ser HTTPS');
+  }
+  final Object? root;
+  try {
+    root = jsonDecode(json);
+  } on FormatException {
+    throw const RepoException('o endereço não devolveu um JSON de repositório');
+  }
+  try {
+    final map = root as Map;
+    final list = (map['sources'] as List).cast<Map>();
+    if (list.isEmpty) {
+      throw const RepoException('o repositório não tem nenhuma fonte');
+    }
+    final seen = <String>{};
+    final sources = <RepoSource>[];
+    for (final s in list) {
+      final id = (s['id'] as String).trim();
+      if (id.isEmpty) throw const RepoException('fonte sem id');
+      if (id == builtinSourceId) {
+        throw RepoException('o id "$id" é reservado ao app');
+      }
+      if (!seen.add(id)) throw RepoException('id repetido no repositório: $id');
+      final origins = (s['origins'] as List).cast<String>();
+      if (origins.isEmpty) {
+        throw RepoException('fonte $id sem origins (os sites que ela usa)');
+      }
+      for (final o in origins) {
+        if (!_https(Uri.tryParse(o))) {
+          throw RepoException('fonte $id: a origem $o precisa ser HTTPS');
+        }
+      }
+      final script = Uri.tryParse(s['script'] as String);
+      if (!_https(script)) {
+        throw RepoException('fonte $id: o script precisa vir por HTTPS');
+      }
+      final sha = (s['sha256'] as String).toLowerCase();
+      if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(sha)) {
+        throw RepoException('fonte $id: sha256 fora do formato');
+      }
+      sources.add(
+        RepoSource(
+          id: id,
+          name: (s['name'] as String).trim(),
+          lang: (s['lang'] as String).trim(),
+          version: s['version'] as int,
+          // Só a origem (esquema e domínio), sem caminho nem barra no fim.
+          origins: [for (final o in origins) Uri.parse(o).origin],
+          scriptUrl: script!,
+          sha256: sha,
+        ),
+      );
+    }
+    return Repo((map['name'] as String?)?.trim() ?? from.host, sources);
+  } on TypeError {
+    throw const RepoException('repositório com formato inesperado');
+  }
+}
+
+/// O script baixado é o mesmo que o repositório anunciou?
+bool scriptMatches(String script, String sha256Hex) =>
+    sha256.convert(utf8.encode(script)).toString() == sha256Hex.toLowerCase();
+
+// ------------------------------------------------------ resultado de script
+
+/// O script devolveu algo que o app não aceita; [message] diz o campo.
+class SourceResultException implements Exception {
+  final String message;
+  const SourceResultException(this.message);
+  @override
+  String toString() => 'SourceResultException: $message';
+}
+
+const maxSearchResults = 200, maxChapters = 20000;
+const maxChapterBytes = 2 * 1024 * 1024;
+
+bool _inOrigins(String url, List<String> origins) {
+  final u = Uri.tryParse(url);
+  return _https(u) && origins.contains(u!.origin);
+}
+
+String _text(Map m, String field, {bool required = true}) {
+  final v = m[field];
+  if (v is String && v.trim().isNotEmpty) return v.trim();
+  if (!required && (v == null || v is String)) return '';
+  throw SourceResultException('campo "$field" ausente ou não é texto');
+}
+
+Map _object(Object? raw) => raw is Map
+    ? raw
+    : (throw const SourceResultException('esperava um objeto'));
+
+List<Map> _list(Object? raw, int max) {
+  if (raw is! List) throw const SourceResultException('esperava uma lista');
+  if (raw.length > max) {
+    throw SourceResultException('lista com mais de $max itens');
+  }
+  return [for (final item in raw) _object(item)];
+}
+
+/// Capa só vale se vier de uma origem declarada; senão a obra fica sem capa.
+String _cover(Map m, List<String> origins) {
+  final url = _text(m, 'coverUrl', required: false);
+  return _inOrigins(url, origins) ? url : '';
+}
+
+List<SearchResult> checkSearch(
+  Object? raw,
+  String sourceId,
+  List<String> origins,
+) => [
+  for (final m in _list(raw, maxSearchResults))
+    SearchResult(
+      _text(m, 'key'),
+      _text(m, 'title'),
+      _cover(m, origins),
+      sourceId: sourceId,
+    ),
+];
+
+NovelInfo checkNovelInfo(Object? raw, String key, List<String> origins) {
+  final m = _object(raw);
+  final title = _text(m, 'title');
+  final latest = _text(m, 'latestChapterUrl');
+  if (!_inOrigins(latest, origins)) {
+    throw const SourceResultException(
+      'latestChapterUrl fora das origens da fonte',
+    );
+  }
+  final url = _text(m, 'url', required: false);
+  return NovelInfo(
+    key,
+    title,
+    _cover(m, origins),
+    latest,
+    author: _text(m, 'author', required: false),
+    status: _text(m, 'status', required: false),
+    synopsis: _text(m, 'synopsis', required: false),
+    url: _inOrigins(url, origins) ? url : '',
+  );
+}
+
+/// Capítulos em ordem crescente, com URL absoluta, estável e da própria fonte.
+List<ChapterRef> checkChapters(Object? raw, List<String> origins) {
+  final seen = <String>{};
+  return [
+    for (final m in _list(raw, maxChapters))
+      () {
+        final url = _text(m, 'url');
+        if (!_inOrigins(url, origins)) {
+          throw SourceResultException('url de capítulo fora das origens: $url');
+        }
+        if (!seen.add(url)) {
+          throw SourceResultException('url de capítulo repetida: $url');
+        }
+        return ChapterRef(_text(m, 'title'), url);
+      }(),
+  ];
+}
+
+ChapterContent checkChapter(Object? raw) {
+  final m = _object(raw);
+  final text = m['text'];
+  if (text is! String) {
+    throw const SourceResultException('campo "text" ausente ou não é texto');
+  }
+  if (text.trim().isEmpty) {
+    throw const SourceResultException('capítulo veio vazio');
+  }
+  if (utf8.encode(text).length > maxChapterBytes) {
+    throw const SourceResultException('capítulo grande demais (mais de 2 MB)');
+  }
+  return ChapterContent(_text(m, 'title', required: false), text.trim());
+}
