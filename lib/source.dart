@@ -35,3 +35,13 @@ class SourceMissing implements Exception {
   @override
   String toString() => 'SourceMissing: $sourceId';
 }
+
+/// Listas que uma fonte pode oferecer além da busca.
+const sourceLists = {'popular': 'Populares', 'latest': 'Recentes'};
+
+/// Fonte que sabe listar obras sem busca. É opcional: o Explorar só mostra as
+/// listas das fontes que implementam isto.
+abstract interface class ListingSource {
+  /// [kind] é uma chave de [sourceLists]. Null = a fonte não tem essa lista.
+  Future<List<SearchResult>?> list(String kind);
+}

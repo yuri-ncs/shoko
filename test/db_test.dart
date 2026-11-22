@@ -804,4 +804,78 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     expect((await db.duplicateOf(other))!.id, id);
     expect(await db.duplicateOf(id), isNull);
   });
+
+  test(
+    'trocar de fonte: mesma obra, capítulos novos, progresso e lugar mantidos',
+    () async {
+      await db.setShelf([id], 'Planejo');
+      await db.openChapter(id, 4);
+      await db.saveScroll(id, 4, .5);
+      await db.addHistory(id, 4, 'C4', t0);
+      await db.saveContent(
+        (await db.chapter(id, 2))!.id,
+        'texto da fonte antiga',
+      );
+
+      List<ChapterRef> other(int n) => [
+        for (var i = 1; i <= n; i++)
+          ChapterRef('N$i', 'https://nova.example/o/$i'),
+      ];
+      await db.migrateNovel(
+        id,
+        'teste/nova',
+        const NovelInfo(
+          'o',
+          'Obra na Nova',
+          'https://nova.example/c.jpg',
+          'https://nova.example/o/9',
+          url: 'https://nova.example/o',
+        ),
+        other(9),
+      );
+      final n = (await db.novel(id))!;
+      expect(
+        [n.source, n.slug, n.title, n.url],
+        ['teste/nova', 'o', 'Obra na Nova', 'https://nova.example/o'],
+      );
+      expect(
+        [n.shelf, n.pointerOrd, n.pointerOffset, n.total],
+        ['Planejo', 4, .5, 9],
+      );
+      expect(n.downloaded, 0); // o texto era da fonte antiga
+      expect((await db.chapter(id, 4))!.url, 'https://nova.example/o/4');
+      expect((await db.history()).single.novelId, id);
+
+      // Fonte nova com menos capítulos: o ponto de leitura recua para o último.
+      await db.migrateNovel(
+        id,
+        'teste/curta',
+        const NovelInfo('c', 'Curta', '', 'https://curta.example/2'),
+        [
+          const ChapterRef('A', 'https://curta.example/1'),
+          const ChapterRef('B', 'https://curta.example/2'),
+        ],
+      );
+      expect((await db.novel(id))!.pointerOrd, 2);
+
+      // Destino que já é outra obra da biblioteca: recusa e não mexe em nada.
+      final taken = await db.addNovel(
+        const NovelInfo('ocupada', 'Ocupada', '', 'https://x.example/1'),
+        const [ChapterRef('C1', 'https://x.example/1')],
+        t0,
+        source: 'teste/x',
+      );
+      await expectLater(
+        db.migrateNovel(
+          id,
+          'teste/x',
+          const NovelInfo('ocupada', 'Ocupada', '', 'https://x.example/1'),
+          const [ChapterRef('C1', 'https://x.example/1')],
+        ),
+        throwsStateError,
+      );
+      expect((await db.novel(id))!.source, 'teste/curta');
+      expect(await db.novel(taken), isNotNull);
+    },
+  );
 }

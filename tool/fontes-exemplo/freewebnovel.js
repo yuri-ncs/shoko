@@ -2,7 +2,7 @@
 // @id      exemplo/freewebnovel
 // @name    freewebnovel (script de exemplo)
 // @lang    en
-// @version 3
+// @version 4
 // @origin  https://freewebnovel.com
 // ==/ShokoSource==
 //
@@ -51,7 +51,25 @@ async function indexPage(key, page) {
   return { chapters, totalPage: parseInt(data.totalPage, 10) || 1 };
 }
 
+// Lê as linhas de uma página de lista do site (busca, populares, recentes).
+function rows(doc) {
+  const out = [];
+  for (const row of doc.querySelectorAll('div.li-row')) {
+    const a = row.querySelector('h3.tit a');
+    const key = /\/novel\/([^/?#\s]+)/.exec(a?.getAttribute('href') || '')?.[1];
+    const title = a?.textContent.trim();
+    if (!key || !title) continue;
+    const cover = row.querySelector('div.pic img')?.getAttribute('src');
+    out.push({ key, title, coverUrl: cover ? abs(cover) : '' });
+  }
+  return out;
+}
+
 registerSource({
+  // Opcionais: listas para o Explorar. Mesmo formato do search.
+  async popular() { return rows(html(await get(`${BASE}/sort/most-popular`))); },
+  async latest() { return rows(html(await get(`${BASE}/sort/latest-release`))); },
+
   // -> [{ key, title, coverUrl }]
   async search(query) {
     const post = async () => html(await get(`${BASE}/search`, {
@@ -68,16 +86,7 @@ registerSource({
       doc = await post();
       if (throttled(doc)) throw new Error('o site pede alguns segundos entre uma busca e outra');
     }
-    const out = [];
-    for (const row of doc.querySelectorAll('div.li-row')) {
-      const a = row.querySelector('h3.tit a');
-      const key = /\/novel\/([^/?#\s]+)/.exec(a?.getAttribute('href') || '')?.[1];
-      const title = a?.textContent.trim();
-      if (!key || !title) continue;
-      const cover = row.querySelector('div.pic img')?.getAttribute('src');
-      out.push({ key, title, coverUrl: cover ? abs(cover) : '' });
-    }
-    return out;
+    return rows(doc);
   },
 
   // -> { title, coverUrl, latestChapterUrl, author, status, synopsis, url }

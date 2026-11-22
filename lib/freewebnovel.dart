@@ -253,3 +253,20 @@ Future<List<ChapterRef>> fetchNewChapters(
     'último capítulo conhecido não está mais no índice',
   );
 }
+
+/// Listas do site (mesma marcação dos resultados da busca).
+const _listPaths = {
+  'popular': '/sort/most-popular',
+  'latest': '/sort/latest-release',
+};
+
+Future<List<SearchResult>?> fetchList(
+  String kind, {
+  http.Client? client,
+}) async {
+  final path = _listPaths[kind];
+  if (path == null) return null;
+  return parseSearch(
+    await fetchHtml(Uri.parse('$baseUrl$path'), client: client),
+  );
+}

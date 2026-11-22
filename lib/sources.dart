@@ -14,7 +14,7 @@ import 'source.dart';
 const builtinSourceId = 'freewebnovel';
 
 /// A fonte de fábrica: o código que o app sempre teve, atrás do contrato.
-class FreewebnovelSource implements Source {
+class FreewebnovelSource implements Source, ListingSource {
   /// Só os testes passam um cliente; no app vale o `httpClient` global.
   final http.Client? client;
   const FreewebnovelSource({this.client});
@@ -29,6 +29,10 @@ class FreewebnovelSource implements Source {
   @override
   Future<List<SearchResult>> search(String query) =>
       fwn.search(query, client: client);
+
+  @override
+  Future<List<SearchResult>?> list(String kind) =>
+      fwn.fetchList(kind, client: client);
 
   @override
   Future<NovelInfo> novel(String key) => fwn.fetchNovel(key, client: client);

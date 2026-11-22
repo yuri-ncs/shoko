@@ -12,6 +12,7 @@ import 'sources.dart' show builtinSourceId, sourceRegistry;
 import 'gaps.dart';
 import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
+import 'migrate_page.dart';
 import 'permission_sheet.dart';
 import 'reader_page.dart';
 import 'settings_pages.dart' show addShelfKey;
@@ -818,7 +819,7 @@ class _NovelPageState extends State<NovelPage> {
                           ),
                           if (source == null)
                             Padding(
-                              padding: EdgeInsets.only(top: 4),
+                              padding: EdgeInsets.only(top: 4, right: 4),
                               child: Text(
                                 'A fonte desta obra foi removida ou desligada por travar o app. O que já foi baixado continua abrindo; ela volta a atualizar e baixar quando a fonte voltar em Configurações → Fontes.',
                                 style: TextStyle(
@@ -831,6 +832,20 @@ class _NovelPageState extends State<NovelPage> {
                         ],
                       ),
                     ),
+                    if (novel.inLibrary)
+                      IconButton(
+                        icon: Icon(Symbols.swap_horiz_rounded),
+                        tooltip: 'Trocar de fonte',
+                        onPressed: () async {
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => MigratePage(novelId: novel.id),
+                            ),
+                          );
+                          await _load();
+                        },
+                      ),
                   ],
                 ),
               ),

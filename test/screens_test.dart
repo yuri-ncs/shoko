@@ -25,6 +25,7 @@ import 'package:shoko/history_page.dart';
 import 'package:shoko/inbox_page.dart';
 import 'package:shoko/language_page.dart';
 import 'package:shoko/main.dart' as app;
+import 'package:shoko/migrate_page.dart';
 import 'package:shoko/models.dart';
 import 'package:shoko/notifications_page.dart';
 import 'package:shoko/novel_page.dart';
@@ -470,6 +471,61 @@ $js
     ),
   );
 
+  // Tela 32: trocar de fonte, com um destino achado noutra fonte.
+  testWidgets('32-migrar', (t) async {
+    sourceRegistry.set(
+      [
+        const FreewebnovelSource(),
+        _FakeSource('teste/vale', 'Vale das Novels', [
+          'O Farol de Vidro',
+          'O Farol de Vidro (edição revista)',
+        ]),
+      ],
+      {'teste/vale'},
+    );
+    await shot(
+      t,
+      '32-migrar',
+      MigratePage(novelId: novelId),
+      act: (t) => t.tap(find.text('O Farol de Vidro').last),
+    );
+    sourceRegistry.set([const FreewebnovelSource()], {builtinSourceId});
+  });
+  // Explorar com as listas de uma fonte (populares).
+  testWidgets('04-explorar-listas', (t) async {
+    sourceRegistry.set(
+      [
+        _ListFake('teste/vale', 'Vale das Novels', [
+          'O Farol de Vidro',
+          'Crônicas do Vale Cinzento',
+          'A Ponte de Cordas',
+        ]),
+      ],
+      {'teste/vale'},
+    );
+    await shot(
+      t,
+      '04-explorar-listas',
+      const Shell(),
+      before: () => shellTab.value = 2,
+    );
+    sourceRegistry.set([const FreewebnovelSource()], {builtinSourceId});
+  });
+  testWidgets(
+    '03-biblioteca-busca',
+    (t) => shot(
+      t,
+      '03-biblioteca-busca',
+      const Shell(),
+      before: () => shellTab.value = 1,
+      act: (t) async {
+        await t.tap(find.byTooltip('Buscar'));
+        await t.pump(const Duration(milliseconds: 300));
+        await t.enterText(find.byType(TextField), 'vale');
+      },
+    ),
+  );
+
   // Tela 24: seleção na biblioteca, com a barra de ações no lugar da ilha.
   testWidgets(
     '24-selecao',
@@ -617,4 +673,11 @@ class _FakeSource implements Source {
   Future<ChapterContent> chapter(String url) => throw UnimplementedError();
   @override
   Future<Uint8List?> cover(String url) async => null;
+}
+
+/// Fonte de mentira que também lista (populares e recentes).
+class _ListFake extends _FakeSource implements ListingSource {
+  _ListFake(super.id, super.name, super.titles);
+  @override
+  Future<List<SearchResult>?> list(String kind) => search(kind);
 }

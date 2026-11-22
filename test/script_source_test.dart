@@ -170,4 +170,22 @@ void main() {
       expect([runner.calls.length, told], [1, 1]);
     },
   );
+
+  test('listas da fonte (populares, recentes) são opcionais', () async {
+    final source = ScriptSource(
+      _row,
+      _Runner(
+        (op, _) async => op == 'popular'
+            ? [
+                {'key': 'obra', 'title': 'Obra'},
+              ]
+            : throw const ScriptError('sem latest', missing: true),
+      ),
+    );
+    expect((await source.list('popular'))!.single.sourceId, 'fulano/site-x');
+    // A fonte não tem a lista: não é erro, só não aparece.
+    expect(await source.list('latest'), isNull);
+    // Nome de lista que o app não conhece nem chega ao script.
+    expect(await source.list('qualquer'), isNull);
+  });
 }

@@ -11,6 +11,7 @@ import 'main.dart' show db;
 import 'models.dart';
 import 'novel_page.dart';
 import 'permission_sheet.dart';
+import 'settings_widgets.dart' show SegBar;
 import 'shell.dart' show libraryChanged, shellTab;
 import 'sources_page.dart';
 import 'theme.dart';
@@ -35,14 +36,54 @@ class _ExplorePageState extends State<ExplorePage> {
   List<SourceResults>? _results; // um grupo por fonte ligada
   List<String> _recent = [];
 
+  /// Listas das fontes (populares, recentes): carregadas quando a aba abre.
+  String _kind = 'popular';
+  final _listed = <String, List<SourceResults>>{};
+  final _listing = <String>{};
+
   @override
   void initState() {
     super.initState();
     _loadRecent();
+    shellTab.addListener(_onTab);
+    _onTab();
+  }
+
+  /// Só busca as listas quando o Explorar está na frente: nada de requisição
+  /// na abertura do app para uma aba que talvez nem seja vista.
+  void _onTab() {
+    if (shellTab.value == 2) _loadList(_kind);
+  }
+
+  Future<void> _loadList(String kind, {bool again = false}) async {
+    if (_listing.contains(kind) || (_listed.containsKey(kind) && !again)) {
+      return;
+    }
+    _listing.add(kind);
+    if (mounted) setState(() {});
+    final groups = <SourceResults>[];
+    for (final source in sourceRegistry.enabled) {
+      if (source is! ListingSource) continue;
+      try {
+        final list = await (source as ListingSource).list(kind);
+        if (list != null) groups.add(SourceResults(source, results: list));
+      } on Object catch (e) {
+        groups.add(
+          SourceResults(
+            source,
+            error: e is FetchException ? e.message : '$e',
+            blocked: e is FetchException && e.blocked,
+          ),
+        );
+      }
+    }
+    _listing.remove(kind);
+    if (mounted) setState(() => _listed[kind] = groups);
   }
 
   @override
   void dispose() {
+    shellTab.removeListener(_onTab);
     _text.dispose();
     super.dispose();
   }
@@ -385,6 +426,56 @@ class _ExplorePageState extends State<ExplorePage> {
                       ),
                     ),
                   ),
+                  // Para descobrir sem saber o nome: o que as fontes listam.
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(22, 26, 22, 4),
+                    child: SegBar(
+                      [for (final label in sourceLists.values) label],
+                      sourceLists.keys.toList().indexOf(_kind),
+                      (i) {
+                        setState(() => _kind = sourceLists.keys.elementAt(i));
+                        _loadList(_kind);
+                      },
+                    ),
+                  ),
+                  if (_listing.contains(_kind) || !_listed.containsKey(_kind))
+                    for (var i = 0; i < 4; i++) const SkeletonRow()
+                  else if (_listed[_kind]!.isEmpty)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(22, 16, 22, 0),
+                      child: Text(
+                        'Nenhuma fonte ligada oferece esta lista.',
+                        style: TextStyle(fontSize: 13.5, color: shokoSoft),
+                      ),
+                    )
+                  else
+                    for (final g in _listed[_kind]!) ...[
+                      if (_listed[_kind]!.length > 1)
+                        GroupTitle(g.source.name.toUpperCase()),
+                      if (g.error != null)
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(22, 12, 10, 0),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${g.source.name} não respondeu',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    color: shokoSoft,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () => _loadList(_kind, again: true),
+                                child: Text('Tentar de novo'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      for (final r in g.results.take(15))
+                        _result(r, g.source.name),
+                    ],
                 ] else ...[
                   Padding(
                     padding: EdgeInsets.fromLTRB(22, 16, 22, 4),

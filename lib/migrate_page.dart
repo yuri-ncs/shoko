@@ -1,0 +1,239 @@
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'db.dart';
+import 'main.dart' show db;
+import 'models.dart';
+import 'settings_widgets.dart';
+import 'shell.dart' show libraryChanged;
+import 'sources.dart';
+import 'theme.dart';
+
+/// Tela 32: trocar a fonte de uma obra sem perder o lugar dela na biblioteca.
+/// Busca o título em todas as fontes ligadas; o dono escolhe o resultado e o
+/// app troca a lista de capítulos. Do design ficaram de fora "manter na fonte
+/// antiga também" e "desfazer": a obra continua a mesma, só muda de onde vem.
+class MigratePage extends StatefulWidget {
+  final int novelId;
+  const MigratePage({super.key, required this.novelId});
+
+  @override
+  State<MigratePage> createState() => _MigrateState();
+}
+
+class _MigrateState extends State<MigratePage> {
+  NovelRow? _novel;
+  List<SourceResults>? _groups;
+  SearchResult? _choice;
+  bool _moving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _search();
+  }
+
+  Future<void> _search() async {
+    final novel = await db.novel(widget.novelId);
+    if (novel == null || !mounted) return;
+    setState(() {
+      _novel = novel;
+      _groups = null;
+      _error = null;
+    });
+    final groups = await searchAll(novel.title);
+    if (!mounted) return;
+    setState(
+      () => _groups = [
+        for (final g in groups)
+          SourceResults(
+            g.source,
+            // A própria obra, na fonte atual, não é destino.
+            results: [
+              for (final r in g.results)
+                if (!(r.sourceId == novel.source && r.slug == novel.slug)) r,
+            ],
+            error: g.error,
+            blocked: g.blocked,
+          ),
+      ],
+    );
+  }
+
+  Future<void> _migrate() async {
+    final to = _choice;
+    final source = to == null ? null : sourceRegistry.byId(to.sourceId);
+    if (to == null || source == null) return;
+    setState(() {
+      _moving = true;
+      _error = null;
+    });
+    try {
+      final info = await source.novel(to.slug);
+      final chapters = await source.chapters(to.slug);
+      await db.migrateNovel(widget.novelId, to.sourceId, info, chapters);
+      final image = await source.cover(info.coverUrl);
+      if (image != null) await db.saveCover(widget.novelId, image);
+      libraryChanged.value++;
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Agora vem de ${source.name}: ${chapters.length} capítulos',
+          ),
+        ),
+      );
+      Navigator.pop(context, true);
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _moving = false;
+        _error = switch (e) {
+          FetchException(:final message) => message,
+          ParseException(:final message) => message,
+          StateError(:final message) => message,
+          _ => '$e',
+        };
+      });
+    }
+  }
+
+  Widget _option(SearchResult r) {
+    final on = identical(r, _choice);
+    return InkWell(
+      onTap: _moving ? null : () => setState(() => _choice = r),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 56),
+        padding: const EdgeInsets.fromLTRB(14, 8, 16, 8),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: palette.ink(.05))),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              on
+                  ? Symbols.radio_button_checked_rounded
+                  : Symbols.radio_button_unchecked_rounded,
+              color: on ? accent : shokoFaint,
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                r.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 15),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final novel = _novel;
+    final groups = _groups;
+    final current = novel == null ? null : sourceRegistry.byId(novel.source);
+    final any = groups?.any((g) => g.results.isNotEmpty) ?? false;
+    return Scaffold(
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 44),
+          children: [
+            const PageHeader('Migrar obra', size: 32),
+            if (novel != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 10, 22, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      novel.title,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Icon(
+                          current == null
+                              ? Symbols.error_rounded
+                              : Symbols.public_rounded,
+                          size: 16,
+                          color: current == null ? accentText : palette.muted,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          current == null
+                              ? 'Sem fonte · a atual foi removida'
+                              : 'Hoje vem de ${current.name}',
+                          style: TextStyle(fontSize: 13, color: palette.muted),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            const GroupTitle(
+              'PARA ONDE',
+              trailing: 'buscado em todas as fontes',
+            ),
+            if (groups == null)
+              for (var i = 0; i < 3; i++) const SkeletonRow()
+            else if (!any)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 6, 22, 0),
+                child: Text(
+                  groups.isEmpty
+                      ? 'Nenhuma fonte ligada para buscar.'
+                      : 'Nenhuma outra fonte tem esta obra com este título.',
+                  style: TextStyle(fontSize: 14, color: shokoSoft),
+                ),
+              )
+            else
+              for (final g in groups)
+                if (g.results.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 8, 22, 6),
+                    child: Text(
+                      '${g.source.name} · ${g.source.lang.toUpperCase()}',
+                      style: TextStyle(fontSize: 12.5, color: palette.muted),
+                    ),
+                  ),
+                  GroupCard(
+                    children: [for (final r in g.results.take(6)) _option(r)],
+                  ),
+                ],
+            for (final g in groups ?? const <SourceResults>[])
+              if (g.error != null)
+                SettingNote(
+                  '${g.source.name} ${g.blocked ? 'pediu verificação de navegador' : 'não respondeu'}.',
+                ),
+            const SettingNote(
+              'Vão junto: categoria, avisos, histórico e o ponto de leitura (pela posição do capítulo). Os capítulos baixados eram da fonte antiga e são apagados; baixe de novo pela nova.',
+            ),
+            if (_error != null) SettingNote('Não deu para migrar: $_error'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 20, 22, 0),
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                ),
+                onPressed: _choice == null || _moving ? null : _migrate,
+                icon: const Icon(Symbols.swap_horiz_rounded, size: 20),
+                label: Text(
+                  _moving ? 'Migrando e conferindo capítulos…' : 'Migrar',
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -14,7 +14,10 @@ import 'source_repo.dart';
 class ScriptError implements Exception {
   final String message;
   final bool blocked;
-  const ScriptError(this.message, {this.blocked = false});
+
+  /// O script não registrou a operação pedida (as listas são opcionais).
+  final bool missing;
+  const ScriptError(this.message, {this.blocked = false, this.missing = false});
   @override
   String toString() => 'ScriptError: $message';
 }
@@ -36,7 +39,7 @@ abstract class ScriptRunner {
 /// Uma fonte instalada pelo dono. O script só recebe o termo buscado, a chave
 /// da obra e URLs; tudo o que ele devolve passa pela validação antes de ser
 /// usado, e é tratado como texto.
-class ScriptSource implements Source {
+class ScriptSource implements Source, ListingSource {
   final SourceRow row;
   final ScriptRunner runner;
   final Duration timeout;
@@ -99,6 +102,27 @@ class ScriptSource implements Source {
   @override
   Future<List<SearchResult>> search(String query) =>
       _run('search', [query], (raw) => checkSearch(raw, id, row.origins));
+
+  @override
+  Future<List<SearchResult>?> list(String kind) async {
+    if (_dead || !sourceLists.containsKey(kind)) return null;
+    try {
+      return checkSearch(
+        await runner.call(kind, const []).timeout(timeout),
+        id,
+        row.origins,
+      );
+    } on ScriptError catch (e) {
+      if (e.missing) return null;
+      throw FetchException('$name: ${e.message}', blocked: e.blocked);
+    } on TimeoutException {
+      throw FetchException('$name: a fonte não respondeu a tempo');
+    } on http.ClientException catch (e) {
+      throw FetchException('$name: ${e.message}');
+    } on SourceResultException catch (e) {
+      throw ParseException('$name: ${e.message}');
+    }
+  }
 
   @override
   Future<NovelInfo> novel(String key) =>
@@ -198,7 +222,9 @@ class WebScriptRunner extends ScriptRunner {
   const send = (m) => Shoko.postMessage(JSON.stringify({id: $id, ...m}));
   try {
     if (!st || !st.ops) throw new Error('o script não registrou a fonte');
-    if (typeof st.ops[${jsonEncode(op)}] !== 'function') throw new Error('a fonte não tem a operação ' + ${jsonEncode(op)});
+    if (typeof st.ops[${jsonEncode(op)}] !== 'function') {
+      return send({ok: false, missing: true, error: 'a fonte não tem a operação ' + ${jsonEncode(op)}});
+    }
     st.blocked = false;
     const data = await st.ops[${jsonEncode(op)}](...${jsonEncode(args)});
     send({ok: true, data: data === undefined ? null : data});
@@ -208,6 +234,10 @@ class WebScriptRunner extends ScriptRunner {
 })();''',
     );
     if (r['ok'] == true) return r['data'];
-    throw ScriptError('${r['error']}', blocked: r['blocked'] == true);
+    throw ScriptError(
+      '${r['error']}',
+      blocked: r['blocked'] == true,
+      missing: r['missing'] == true,
+    );
   }
 }

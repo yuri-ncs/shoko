@@ -473,6 +473,53 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
     return rows.map(NovelRow.fromMap).toList();
   }
 
+  /// Troca a fonte da obra [id]: a lista de capítulos passa a ser a da fonte
+  /// nova; categoria, avisos, histórico e ponto de leitura ficam (o ponto, pela
+  /// posição do capítulo, recuando se a fonte nova tiver menos). O texto
+  /// baixado e a capa eram da fonte antiga e saem.
+  ///
+  /// Lança [StateError] se o destino já é outra obra guardada.
+  Future<void> migrateNovel(
+    int id,
+    String source,
+    NovelInfo info,
+    List<ChapterRef> chapters,
+  ) => _db.transaction((tx) async {
+    final taken = await tx.query(
+      'novels',
+      columns: ['id'],
+      where: 'source = ? AND slug = ? AND id != ?',
+      whereArgs: [source, info.slug, id],
+    );
+    if (taken.isNotEmpty) {
+      throw StateError('essa obra, nessa fonte, já está na biblioteca');
+    }
+    await tx.delete('chapters', where: 'novel_id = ?', whereArgs: [id]);
+    final count = await _insertChapters(tx, id, chapters, 0);
+    await tx.rawUpdate(
+      '''
+UPDATE novels SET source = ?, slug = ?, title = ?, cover_url = ?, cover = NULL,
+  latest_url = ?, url = ?, author = ?, status = ?, synopsis = ?,
+  pointer_offset = CASE WHEN pointer_ord > ? THEN 0 ELSE pointer_offset END,
+  pointer_ord = MIN(pointer_ord, ?)
+WHERE id = ?''',
+      [
+        source,
+        info.slug,
+        info.title,
+        info.coverUrl,
+        info.latestChapterUrl,
+        info.url,
+        info.author,
+        info.status,
+        info.synopsis,
+        count,
+        count,
+        id,
+      ],
+    );
+  });
+
   /// Outra obra da biblioteca com o mesmo título que [id] (a mesma obra vinda
   /// de outra fonte, quase sempre). Null se não houver.
   Future<NovelRow?> duplicateOf(int id) async {

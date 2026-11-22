@@ -43,6 +43,13 @@ O app só passa ao script o que está na tabela: o termo buscado, a chave da
 obra e URLs. Ele não tem acesso à biblioteca, ao histórico nem a nenhum outro
 dado do app.
 
+### Listas opcionais
+
+Além das quatro funções, a fonte pode registrar `popular()` e `latest()`, sem
+argumentos, devolvendo o mesmo formato de `search`. O Explorar mostra
+"Populares" e "Recentes" das fontes que tiverem; quem não registrar
+simplesmente não aparece ali.
+
 ## O repositório
 
 ```json
