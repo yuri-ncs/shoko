@@ -13,10 +13,31 @@ import 'freewebnovel.dart';
 import 'browser_client.dart';
 import 'models.dart';
 import 'session.dart';
+import 'source.dart';
+import 'sources.dart';
 import 'theme.dart' show notificationsEnabledKey;
 import 'translator.dart';
 
 const _dailyTask = 'daily-check';
+
+/// A fonte de [novel]. Lança [SourceMissing] se ela não está mais instalada.
+/// [client] só existe para os testes da fonte de fábrica.
+Source sourceOf(
+  NovelRow novel, {
+  http.Client? client,
+  SourceRegistry? registry,
+}) {
+  if (client != null && novel.source == builtinSourceId) {
+    return FreewebnovelSource(client: client);
+  }
+  return (registry ?? sourceRegistry).byId(novel.source) ??
+      (throw SourceMissing(novel.source));
+}
+
+/// Obras de fonte em português já estão no idioma de leitura: a tradução
+/// automática não roda para elas.
+bool translatesSource(Source source) =>
+    !source.lang.toLowerCase().startsWith('pt');
 
 /// Devolve quantos capítulos novos entraram. Em qualquer falha, propaga a
 /// exceção sem ter tocado no banco.
@@ -25,17 +46,17 @@ Future<int> checkNovel(
   NovelRow novel, {
   http.Client? client,
   DateTime? now,
+  Source? source,
 }) async {
-  final info = await fetchNovel(novel.slug, client: client);
+  final src = source ?? sourceOf(novel, client: client);
+  final info = await src.novel(novel.slug);
   await db.saveMeta(novel.id, info);
   if (info.latestChapterUrl == novel.latestUrl) {
     await db.markChecked(novel.id, now ?? DateTime.now());
     return 0;
   }
   final last = await db.lastChapterUrl(novel.id);
-  final fresh = last == null
-      ? await fetchAllChapters(novel.slug, client: client)
-      : await fetchNewChapters(novel.slug, last, client: client);
+  final fresh = await src.chapters(novel.slug, afterUrl: last);
   // Só dá a página por alcançada quando o índice já traz o capítulo anunciado;
   // senão a próxima checagem tenta de novo.
   final caughtUp = fresh.isNotEmpty && fresh.last.url == info.latestChapterUrl;
@@ -101,11 +122,21 @@ Future<int> downloadChapters(
   http.Client? client,
   Duration gap = const Duration(seconds: 1),
   Future<String> Function(String text)? translate,
+  SourceRegistry? registry,
 }) async {
   if (!await downloadAllowed(db)) return 0;
+  final novel = await db.novel(novelId);
+  if (novel == null) return 0;
+  final Source src;
+  try {
+    src = sourceOf(novel, client: client, registry: registry);
+  } on SourceMissing {
+    return 0; // obra "sem fonte": não há de onde baixar
+  }
+  if (!translatesSource(src)) translate = null;
   final pending = await db.chaptersToDownload(novelId, afterOrd, limit);
   if (pending.isEmpty) return 0;
-  final title = (await db.novel(novelId))?.title ?? '';
+  final title = novel.title;
   var done = 0;
   try {
     for (final c in pending) {
@@ -120,7 +151,7 @@ Future<int> downloadChapters(
       }
       if (done > 0) await Future<void>.delayed(gap); // não martelar o site
       try {
-        final text = (await fetchChapter(c.url, client: client)).text;
+        final text = (await src.chapter(c.url)).text;
         await db.saveContent(c.id, text);
         if (translate != null) {
           try {
@@ -160,9 +191,19 @@ class CheckResult {
   final Map<NovelRow, int> added;
   final int failed;
 
-  /// Alguma falha foi verificação de navegador: a tela pode oferecer resolvê-la.
-  final bool blocked;
-  const CheckResult(this.added, this.failed, this.blocked);
+  /// Fontes que pediram verificação de navegador: a tela pode oferecer resolvê-la.
+  final Set<String> blockedSources;
+
+  /// Obras puladas porque a fonte delas não está mais instalada.
+  final int missing;
+  const CheckResult(
+    this.added,
+    this.failed,
+    this.blockedSources, {
+    this.missing = 0,
+  });
+
+  bool get blocked => blockedSources.isNotEmpty;
 }
 
 /// [onNew] é chamado logo que uma novel ganha capítulos, antes de seguir para
@@ -174,9 +215,13 @@ Future<CheckResult> checkAll(
   Future<void> Function(NovelRow novel, int count)? onNew,
   void Function(int done, int total)? onProgress,
   bool announceDownloads = false,
+  SourceRegistry? registry,
 }) async {
   final added = <NovelRow, int>{};
-  var failed = 0, blocked = false;
+  var failed = 0, missing = 0;
+  final blocked = <String>{};
+  // Falhas seguidas por fonte nesta rodada: com duas, o resto dela é pulado.
+  final streak = <String, int>{};
   final readingOnly = await db.getSetting(checkReadingOnlyKey) == '1';
   final skipDone = await db.getSetting(checkSkipDoneKey) != '0';
   final novels = (await db.novels())
@@ -193,9 +238,24 @@ Future<CheckResult> checkAll(
       : (jsonDecode(rawShelves) as List).cast<String>();
   onProgress?.call(0, novels.length);
   for (final (i, novel) in novels.indexed) {
+    final Source src;
+    try {
+      src = sourceOf(novel, client: client, registry: registry);
+    } on SourceMissing {
+      missing++;
+      onProgress?.call(i + 1, novels.length);
+      continue;
+    }
+    if ((streak[src.id] ?? 0) >= 2) {
+      // A fonte já falhou duas vezes seguidas: não gasta tempo com o resto dela.
+      failed++;
+      onProgress?.call(i + 1, novels.length);
+      continue;
+    }
     if (i > 0) await Future<void>.delayed(gap); // não martelar o site
     try {
-      final n = await checkNovel(db, novel, client: client);
+      final n = await checkNovel(db, novel, source: src);
+      streak[src.id] = 0;
       if (n > 0) {
         added[novel] = n;
         await db.addEvent(
@@ -217,6 +277,7 @@ Future<CheckResult> checkAll(
             client: client,
             gap: gap,
             translate: await autoTranslator(db),
+            registry: registry,
           );
           if (announceDownloads && got > 0) {
             await notifyDownloaded(db, novel.title, got);
@@ -225,16 +286,26 @@ Future<CheckResult> checkAll(
       }
     } on FetchException catch (e) {
       failed++;
-      blocked = blocked || e.blocked;
-      await db.addLog('ERRO', 'Atualização', '${novel.title}: ${e.message}');
+      streak[src.id] = (streak[src.id] ?? 0) + 1;
+      if (e.blocked) blocked.add(src.id);
+      await db.addLog(
+        'ERRO',
+        'Atualização',
+        '${novel.title} (${src.name}): ${e.message}',
+      );
     } on Exception catch (e) {
       // Qualquer falha numa novel não pode impedir as outras.
       failed++;
-      await db.addLog('ERRO', 'Atualização', '${novel.title}: $e');
+      streak[src.id] = (streak[src.id] ?? 0) + 1;
+      await db.addLog(
+        'ERRO',
+        'Atualização',
+        '${novel.title} (${src.name}): $e',
+      );
     }
     onProgress?.call(i + 1, novels.length);
   }
-  return CheckResult(added, failed, blocked);
+  return CheckResult(added, failed, blocked, missing: missing);
 }
 
 String notificationText(String title, int count) =>
@@ -304,6 +375,7 @@ Future<void> notificationAction(NotificationResponse r) async {
   if (id == null) return;
   WidgetsFlutterBinding.ensureInitialized();
   final db = await Db.open();
+  await loadSources(db);
   try {
     if (r.actionId == 'mute') {
       await db.setNotifyLevel(id, 0);
@@ -576,6 +648,8 @@ void callbackDispatcher() {
   Workmanager().executeTask((task, inputData) async {
     WidgetsFlutterBinding.ensureInitialized();
     final db = await Db.open();
+    await loadSources(db);
+    await loadSources(db);
     try {
       await initNotifications();
       httpClient = BrowserClient(await customUserAgent(db));

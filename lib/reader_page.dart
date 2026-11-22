@@ -5,8 +5,8 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import 'checker.dart' show sourceOf;
 import 'db.dart';
-import 'freewebnovel.dart';
 import 'gaps.dart';
 import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
@@ -168,7 +168,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       var chapter = await db.chapter(widget.novelId, widget.ord);
       if (chapter == null) throw ParseException('capítulo removido');
       if (chapter.content == null) {
-        final content = await fetchChapter(chapter.url);
+        final owner = await db.novel(widget.novelId);
+        if (owner == null) throw ParseException('obra removida');
+        final content = await sourceOf(owner).chapter(chapter.url);
         await db.saveContent(chapter.id, content.text);
         chapter = await db.chapter(widget.novelId, widget.ord);
       }
@@ -375,7 +377,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       try {
         var content = row.content;
         if (content == null) {
-          content = (await fetchChapter(row.url)).text;
+          final owner = await db.novel(widget.novelId);
+          if (owner == null) return;
+          content = (await sourceOf(owner).chapter(row.url)).text;
           await db.saveContent(row.id, content);
         }
         await db.saveTranslation(row.id, await translate(content));

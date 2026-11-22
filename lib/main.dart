@@ -12,6 +12,7 @@ import 'db.dart';
 import 'lock.dart';
 import 'freewebnovel.dart' show httpClient;
 import 'shell.dart';
+import 'sources.dart';
 import 'shelves.dart';
 import 'novel_page.dart';
 import 'onboarding_page.dart';
@@ -47,6 +48,7 @@ Future<void> openNovel(int novelId, [bool read = false]) async {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   db = await Db.open();
+  await loadSources(db);
   httpClient = BrowserClient(await customUserAgent(db));
   applyAppearance(
     theme: await db.getSetting(appThemeKey) ?? 'dark',

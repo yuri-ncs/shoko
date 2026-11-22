@@ -4,7 +4,9 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'freewebnovel.dart';
-import 'library_page.dart' show coverImage, loadCover;
+import 'source.dart';
+import 'sources.dart';
+import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
 import 'models.dart';
 import 'permission_sheet.dart';
@@ -103,7 +105,9 @@ class _ExplorePageState extends State<ExplorePage> {
       _add(slug);
     } else {
       _run(() async {
-        final results = await search(input);
+        final results = await sourceRegistry
+            .byId(builtinSourceId)!
+            .search(input);
         await _remember(input);
         if (mounted) {
           setState(() {
@@ -120,11 +124,18 @@ class _ExplorePageState extends State<ExplorePage> {
     setState(() => _results = null);
   }
 
-  void _add(String slug) => _run(() async {
-    final info = await fetchNovel(slug);
-    final chapters = await fetchAllChapters(slug);
-    final id = await db.addNovel(info, chapters, DateTime.now());
-    final image = await loadCover(info.coverUrl);
+  void _add(String slug, {String source = builtinSourceId}) => _run(() async {
+    final src = sourceRegistry.byId(source);
+    if (src == null) throw SourceMissing(source);
+    final info = await src.novel(slug);
+    final chapters = await src.chapters(slug);
+    final id = await db.addNovel(
+      info,
+      chapters,
+      DateTime.now(),
+      source: source,
+    );
+    final image = await src.cover(info.coverUrl);
     if (image != null) await db.saveCover(id, image);
     // "Ao adicionar uma obra": categoria fixa ou perguntar a cada vez.
     var shelf = await db.getSetting(addShelfKey) ?? 'Lendo';

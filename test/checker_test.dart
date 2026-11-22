@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -8,6 +9,8 @@ import 'package:shoko/backup_page.dart' show autoBackupDue;
 import 'package:shoko/checker.dart';
 import 'package:shoko/db.dart';
 import 'package:shoko/models.dart';
+import 'package:shoko/source.dart';
+import 'package:shoko/sources.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 String ch(String slug, int n) => 'https://freewebnovel.com/novel/$slug/chapter-$n';
@@ -218,4 +221,100 @@ void main() {
     expect(autoBackupDue(now, ago(const Duration(days: 6)), 7), isFalse);
     expect(autoBackupDue(now, ago(const Duration(days: 30)), 30), isTrue);
   });
+
+  test('checagem por fonte: outra fonte, fonte removida e fonte que falha', () async {
+    Future<NovelRow> addTo(String source, String slug) async {
+      final id = await db.addNovel(
+        NovelInfo(slug, slug, '', 'https://x.example/$slug/1'),
+        [ChapterRef('C1', 'https://x.example/$slug/1')],
+        t0,
+        source: source,
+      );
+      return (await db.novel(id))!;
+    }
+
+    final ok = _FakeSource('boa', chapters: 3);
+    final bad = _FakeSource('ruim', fails: true);
+    final registry = SourceRegistry()..set([ok, bad], {'boa', 'ruim'});
+    await addTo('boa', 'a');
+    await addTo('sumiu', 'orfa'); // fonte que não está mais instalada
+    await addTo('ruim', 'r1');
+    await addTo('ruim', 'r2');
+    await addTo('ruim', 'r3');
+
+    final r = await checkAll(db, registry: registry, gap: Duration.zero);
+    expect(r.added.keys.single.slug, 'a');
+    expect(r.added.values.single, 2); // capítulos 2 e 3 da fonte "boa"
+    expect(r.missing, 1); // a órfã foi pulada, sem contar como falha
+    expect(r.failed, 3); // as três da fonte ruim
+    expect(bad.calls, 2); // depois de duas falhas seguidas, a terceira nem é tentada
+    expect(r.blocked, isFalse);
+    // O capítulo novo já veio baixado pela mesma fonte.
+    final novel = (await db.novels()).firstWhere((n) => n.slug == 'a');
+    expect(novel.downloaded, greaterThan(0));
+  });
+
+  test('fonte bloqueada entra na lista das que pedem verificação', () async {
+    final id = await db.addNovel(
+      const NovelInfo('b', 'b', '', 'https://y.example/b/1'),
+      const [ChapterRef('C1', 'https://y.example/b/1')],
+      t0,
+      source: 'travada',
+    );
+    expect(id, isPositive);
+    final registry = SourceRegistry()
+      ..set([_FakeSource('travada', blocked: true)], {'travada'});
+    final r = await checkAll(db, registry: registry, gap: Duration.zero);
+    expect(r.blockedSources, {'travada'});
+    expect(r.blocked, isTrue);
+  });
+
+  test('fonte em português não passa pela tradução automática', () {
+    expect(translatesSource(_FakeSource('x')), isTrue); // "en"
+    expect(translatesSource(_FakeSource('x', lang: 'pt-BR')), isFalse);
+    expect(translatesSource(_FakeSource('x', lang: 'PT')), isFalse);
+  });
+}
+
+class _FakeSource implements Source {
+  @override
+  final String id, lang;
+  final int total;
+  final bool fails, isBlocked;
+  int calls = 0;
+  _FakeSource(
+    this.id, {
+    int chapters = 1,
+    this.fails = false,
+    bool blocked = false,
+    this.lang = 'en',
+  }) : total = chapters,
+       isBlocked = blocked;
+
+  @override
+  String get name => id;
+
+  String _url(String key, int n) => 'https://x.example/$key/$n';
+
+  @override
+  Future<NovelInfo> novel(String key) async {
+    calls++;
+    if (isBlocked) throw const FetchException('verificação', blocked: true);
+    if (fails) throw const FetchException('fora do ar');
+    return NovelInfo(key, key, '', _url(key, total));
+  }
+
+  @override
+  Future<List<ChapterRef>> chapters(String key, {String? afterUrl}) async {
+    final all = [for (var n = 1; n <= total; n++) ChapterRef('C$n', _url(key, n))];
+    final i = all.indexWhere((c) => c.url == afterUrl);
+    return i < 0 ? all : all.sublist(i + 1);
+  }
+
+  @override
+  Future<ChapterContent> chapter(String url) async => ChapterContent('C', 'texto de $url');
+  @override
+  Future<List<SearchResult>> search(String query) async => const [];
+  @override
+  Future<Uint8List?> cover(String url) async => null;
 }

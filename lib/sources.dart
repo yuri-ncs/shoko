@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import 'db.dart';
 import 'freewebnovel.dart' as fwn;
 import 'models.dart';
 import 'source.dart';
@@ -77,3 +78,23 @@ class SourceRegistry {
 }
 
 final sourceRegistry = SourceRegistry();
+
+/// Monta o registro a partir do banco: na abertura do app, na tarefa de
+/// segundo plano e sempre que as fontes mudam.
+Future<void> loadSources(Db db) async {
+  final rows = await db.sources();
+  final all = <Source>[];
+  for (final row in rows) {
+    final source = await _build(db, row);
+    if (source != null) all.add(source);
+  }
+  sourceRegistry.set(all, {
+    for (final row in rows)
+      if (row.enabled) row.id,
+  });
+}
+
+Future<Source?> _build(Db db, SourceRow row) async {
+  if (row.builtin) return const FreewebnovelSource();
+  return null; // fontes de script: ver script_source.dart
+}

@@ -8,7 +8,7 @@ import 'banner.dart';
 import 'battery_prompt.dart';
 import 'checker.dart';
 import 'db.dart';
-import 'freewebnovel.dart' show httpClient;
+import 'sources.dart';
 import 'lock.dart' show confirmPin;
 import 'main.dart' show db;
 import 'novel_page.dart';
@@ -24,11 +24,14 @@ import 'verify_page.dart';
 /// Capas de resultados de busca, só em memória. As da biblioteca ficam no banco.
 final _covers = <String, Future<Uint8List?>>{};
 
-Future<Uint8List?> loadCover(String url) async {
+/// A capa vem pela fonte da obra (cada fonte busca no próprio site).
+Future<Uint8List?> loadCover(
+  String url, {
+  String source = builtinSourceId,
+}) async {
   if (url.isEmpty) return null;
   try {
-    final r = await httpClient.get(Uri.parse(url));
-    return r.statusCode == 200 ? r.bodyBytes : null;
+    return await sourceRegistry.byId(source)?.cover(url);
   } on Exception {
     return null;
   }
@@ -170,7 +173,7 @@ class _LibraryPageState extends State<LibraryPage> {
       (n) => n.cover == null && n.coverUrl.isNotEmpty,
     )) {
       if (!_coverTried.add(n.id)) continue;
-      final image = await loadCover(n.coverUrl);
+      final image = await loadCover(n.coverUrl, source: n.source);
       if (image == null) continue;
       await db.saveCover(n.id, image);
       saved = true;
