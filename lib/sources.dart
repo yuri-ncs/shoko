@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 import 'db.dart';
 import 'freewebnovel.dart' as fwn;
 import 'models.dart';
+import 'script_source.dart';
+import 'session.dart' show customUserAgent;
 import 'source.dart';
 
 /// Id da fonte de fábrica; reservado (nenhum repositório pode usá-lo).
@@ -96,5 +98,18 @@ Future<void> loadSources(Db db) async {
 
 Future<Source?> _build(Db db, SourceRow row) async {
   if (row.builtin) return const FreewebnovelSource();
-  return null; // fontes de script: ver script_source.dart
+  final script = await db.sourceScript(row.id);
+  if (script == null || row.origins.isEmpty) return null;
+  return ScriptSource(
+    row,
+    WebScriptRunner(row.origins, script, await customUserAgent(db)),
+  );
+}
+
+/// Onde resolver a verificação de navegador de uma fonte.
+String sourceOrigin(String? sourceId, {SourceRegistry? registry}) {
+  final source = sourceId == null
+      ? null
+      : (registry ?? sourceRegistry).byId(sourceId);
+  return source is ScriptSource ? source.origin : fwn.baseUrl;
 }

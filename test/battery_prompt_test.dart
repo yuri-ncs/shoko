@@ -13,6 +13,9 @@ void main() {
     final now = DateTime(2026, 11, 21, 12);
     expect(staleLabel(null, now), isNull);
     expect(staleLabel(now.subtract(const Duration(days: 2)), now), isNull);
-    expect(staleLabel(now.subtract(const Duration(days: 3)), now), 'checado há 3 dias');
+    expect(
+      staleLabel(now.subtract(const Duration(days: 3)), now),
+      'checado há 3 dias',
+    );
   });
 }

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'checker.dart' show sourceOf;
+import 'sources.dart' show sourceOrigin;
 import 'db.dart';
 import 'gaps.dart';
 import 'library_page.dart' show coverImage;
@@ -254,13 +255,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (auto && chapter?.translated == null) _toggleTranslation();
       if (auto && chapter?.translated != null) _warmNext();
     } on Exception catch (e) {
-      if (!mounted) return;
-      if (e is FetchException &&
-          e.blocked &&
-          !retried &&
-          await verifySite(context)) {
-        return _load(retried: true);
+      if (e is FetchException && e.blocked && !retried) {
+        final origin = sourceOrigin((await db.novel(widget.novelId))?.source);
+        if (!mounted) return;
+        if (await verifySite(context, origin: origin)) {
+          return _load(retried: true);
+        }
       }
+      if (!mounted) return;
       if (mounted) {
         setState(() {
           _retrying = false;

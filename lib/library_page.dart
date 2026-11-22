@@ -195,7 +195,12 @@ class _LibraryPageState extends State<LibraryPage> {
               ? SnackBarAction(
                   label: 'Verificar',
                   onPressed: () async {
-                    if (await verifySite(context)) await _refresh();
+                    if (await verifySite(
+                      context,
+                      origin: sourceOrigin(result.blockedSources.first),
+                    )) {
+                      await _refresh();
+                    }
                   },
                 )
               : null,

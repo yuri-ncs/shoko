@@ -6,17 +6,19 @@ import 'main.dart' show db;
 import 'session.dart';
 
 /// Abre a verificação e devolve true se o dono a concluiu.
-Future<bool> verifySite(BuildContext context) async =>
+/// [origin] é o site a verificar; sem ele, o da fonte de fábrica.
+Future<bool> verifySite(BuildContext context, {String? origin}) async =>
     await Navigator.push(
       context,
-      MaterialPageRoute<bool>(builder: (_) => VerifyPage()),
+      MaterialPageRoute<bool>(builder: (_) => VerifyPage(origin: origin)),
     ) ==
     true;
 
 /// O site abre num WebView visível para o dono resolver o desafio. Os cookies
 /// ficam no WebView do aparelho, o mesmo que o BrowserClient usa.
 class VerifyPage extends StatefulWidget {
-  const VerifyPage({super.key});
+  final String? origin;
+  const VerifyPage({super.key, this.origin});
 
   @override
   State<VerifyPage> createState() => _VerifyPageState();
@@ -36,7 +38,7 @@ class _VerifyPageState extends State<VerifyPage> {
     final web = WebViewController();
     await web.setJavaScriptMode(JavaScriptMode.unrestricted);
     if (customUa.isNotEmpty) await web.setUserAgent(customUa);
-    await web.loadRequest(Uri.parse(baseUrl));
+    await web.loadRequest(Uri.parse(widget.origin ?? baseUrl));
     if (mounted) setState(() => _web = web);
   }
 

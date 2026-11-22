@@ -14,13 +14,13 @@ String ch(int n) => 'https://freewebnovel.com/novel/x/chapter-$n';
 
 /// Site sintético: 6 capítulos, 2 por página.
 String indexJson(int page) => jsonEncode({
-      'code': 200,
-      'html': [page * 2 - 1, page * 2]
-          .map((n) => '<li><a href="/novel/x/chapter-$n" title="C$n">C$n</a></li>')
-          .join(),
-      'page': page,
-      'totalPage': 3,
-    });
+  'code': 200,
+  'html': [page * 2 - 1, page * 2]
+      .map((n) => '<li><a href="/novel/x/chapter-$n" title="C$n">C$n</a></li>')
+      .join(),
+  'page': page,
+  'totalPage': 3,
+});
 
 void main() {
   final throwsParse = throwsA(isA<ParseException>());
@@ -28,8 +28,14 @@ void main() {
 
   group('extrator', () {
     test('slugFromInput', () {
-      expect(slugFromInput('https://freewebnovel.com/novel/bollywoods-king'), 'bollywoods-king');
-      expect(slugFromInput('freewebnovel.com/novel/bollywoods-king/chapter-3'), 'bollywoods-king');
+      expect(
+        slugFromInput('https://freewebnovel.com/novel/bollywoods-king'),
+        'bollywoods-king',
+      );
+      expect(
+        slugFromInput('freewebnovel.com/novel/bollywoods-king/chapter-3'),
+        'bollywoods-king',
+      );
       expect(slugFromInput('bollywoods king'), isNull);
     });
 
@@ -37,7 +43,10 @@ void main() {
       final n = parseNovel(fx('novel.html'), 'bollywoods-king');
       expect(n.title, 'Bollywoods King');
       expect(n.coverUrl, startsWith('https://freewebnovel.com/'));
-      expect(n.latestChapterUrl, startsWith('https://freewebnovel.com/novel/bollywoods-king/chapter-'));
+      expect(
+        n.latestChapterUrl,
+        startsWith('https://freewebnovel.com/novel/bollywoods-king/chapter-'),
+      );
       // Dados da página da obra (tela 06): autor, situação e sinopse.
       expect(n.author, isNotEmpty);
       expect(n.status, isNotEmpty);
@@ -49,7 +58,10 @@ void main() {
       final p = parseIndexJson(fx('index_all.json'));
       final n = parseNovel(fx('novel.html'), 'bollywoods-king');
       expect(p.totalPage, 1);
-      expect(p.chapters.first.url, 'https://freewebnovel.com/novel/bollywoods-king/chapter-1');
+      expect(
+        p.chapters.first.url,
+        'https://freewebnovel.com/novel/bollywoods-king/chapter-1',
+      );
       expect(p.chapters.first.title, startsWith('Chapter 1'));
       expect(p.chapters.last.url, n.latestChapterUrl);
     });
@@ -79,13 +91,18 @@ void main() {
       expect(() => parseChapter('<div id="article"></div>'), throwsParse);
       expect(() => parseIndexJson('<html></html>'), throwsParse);
       expect(() => parseIndexJson('{"code":500}'), throwsParse);
-      expect(() => parseIndexJson('{"code":200,"html":"","totalPage":1}'), throwsParse);
+      expect(
+        () => parseIndexJson('{"code":200,"html":"","totalPage":1}'),
+        throwsParse,
+      );
     });
   });
 
   group('rede', () {
     test('página de desafio com 200 vira FetchException', () {
-      final c = MockClient((_) async => http.Response(fx('challenge.html'), 200));
+      final c = MockClient(
+        (_) async => http.Response(fx('challenge.html'), 200),
+      );
       expect(fetchHtml(Uri.parse(baseUrl), client: c), throwsFetch);
     });
 
@@ -95,9 +112,20 @@ void main() {
     });
 
     test('páginas reais não são confundidas com desafio', () async {
-      for (final f in ['novel.html', 'chapter.html', 'chapter_last.html', 'search.html']) {
-        final c = MockClient((_) async => http.Response.bytes(utf8.encode(fx(f)), 200));
-        expect(await fetchHtml(Uri.parse(baseUrl), client: c), isNotEmpty, reason: f);
+      for (final f in [
+        'novel.html',
+        'chapter.html',
+        'chapter_last.html',
+        'search.html',
+      ]) {
+        final c = MockClient(
+          (_) async => http.Response.bytes(utf8.encode(fx(f)), 200),
+        );
+        expect(
+          await fetchHtml(Uri.parse(baseUrl), client: c),
+          isNotEmpty,
+          reason: f,
+        );
       }
     });
 
@@ -151,10 +179,16 @@ void main() {
         expect(pages, ['1', '3']);
       });
 
-      test('último conhecido sumiu: ParseException após ver tudo uma vez', () async {
-        await expectLater(fetchNewChapters('x', ch(99), client: c), throwsParse);
-        expect(pages, ['1', '3', '2']);
-      });
+      test(
+        'último conhecido sumiu: ParseException após ver tudo uma vez',
+        () async {
+          await expectLater(
+            fetchNewChapters('x', ch(99), client: c),
+            throwsParse,
+          );
+          expect(pages, ['1', '3', '2']);
+        },
+      );
     });
   });
 }

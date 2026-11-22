@@ -13,8 +13,11 @@ import 'package:shoko/source.dart';
 import 'package:shoko/sources.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-String ch(String slug, int n) => 'https://freewebnovel.com/novel/$slug/chapter-$n';
-List<ChapterRef> refs(String slug, int to) => [for (var n = 1; n <= to; n++) ChapterRef('C$n', ch(slug, n))];
+String ch(String slug, int n) =>
+    'https://freewebnovel.com/novel/$slug/chapter-$n';
+List<ChapterRef> refs(String slug, int to) => [
+  for (var n = 1; n <= to; n++) ChapterRef('C$n', ch(slug, n)),
+];
 
 void main() {
   sqfliteFfiInit();
@@ -28,7 +31,11 @@ void main() {
   final t1 = DateTime.fromMillisecondsSinceEpoch(2000000);
 
   Future<NovelRow> add(String slug, int known) async {
-    final id = await db.addNovel(NovelInfo(slug, slug, '', ch(slug, known)), refs(slug, known), t0);
+    final id = await db.addNovel(
+      NovelInfo(slug, slug, '', ch(slug, known)),
+      refs(slug, known),
+      t0,
+    );
     return (await db.novel(id))!;
   }
 
@@ -43,27 +50,38 @@ void main() {
       requests++;
       final slug = r.url.pathSegments[1];
       if (blocked.contains(slug)) {
-        return http.Response(File('test/fixtures/challenge.html').readAsStringSync(), 200);
+        return http.Response(
+          File('test/fixtures/challenge.html').readAsStringSync(),
+          200,
+        );
       }
       if (crash.contains(slug)) throw Exception('boom');
       if (r.url.pathSegments.length == 3) {
-        return http.Response('<span class="chapter">C</span><div id="article"><p>texto de ${r.url.pathSegments[2]}</p></div>', 200);
+        return http.Response(
+          '<span class="chapter">C</span><div id="article"><p>texto de ${r.url.pathSegments[2]}</p></div>',
+          200,
+        );
       }
       final total = site[slug]!;
       if (r.url.queryParameters['ajax'] == 'chapters') {
         final indexed = total - (lag[slug] ?? 0);
         return http.Response(
-            jsonEncode({
-              'code': 200,
-              'totalPage': 1,
-              'html': [for (var n = 1; n <= indexed; n++) '<li><a href="/novel/$slug/chapter-$n">C$n</a></li>'].join(),
-            }),
-            200);
+          jsonEncode({
+            'code': 200,
+            'totalPage': 1,
+            'html': [
+              for (var n = 1; n <= indexed; n++)
+                '<li><a href="/novel/$slug/chapter-$n">C$n</a></li>',
+            ].join(),
+          }),
+          200,
+        );
       }
       return http.Response(
-          '<h1 class="tit">$slug</h1>'
-          '<meta property="og:novel:lastest_chapter_url" content="${ch(slug, total)}">',
-          200);
+        '<h1 class="tit">$slug</h1>'
+        '<meta property="og:novel:lastest_chapter_url" content="${ch(slug, total)}">',
+        200,
+      );
     });
   });
   tearDown(() => db.close());
@@ -83,14 +101,20 @@ void main() {
     expect((await db.novel(n.id))!.unread, 7);
     // Segunda checagem com a linha antiga (corrida entre manual e diária).
     expect(await checkNovel(db, n, client: client, now: t1), 0);
-    expect(await checkNovel(db, (await db.novel(n.id))!, client: client, now: t1), 0);
+    expect(
+      await checkNovel(db, (await db.novel(n.id))!, client: client, now: t1),
+      0,
+    );
   });
 
   test('bloqueio não altera nada guardado', () async {
     site['a'] = 7;
     blocked.add('a');
     final n = await add('a', 5);
-    await expectLater(checkNovel(db, n, client: client, now: t1), throwsA(isA<FetchException>()));
+    await expectLater(
+      checkNovel(db, n, client: client, now: t1),
+      throwsA(isA<FetchException>()),
+    );
     final after = (await db.novel(n.id))!;
     expect(after.latestUrl, ch('a', 5));
     expect(after.unread, 5);
@@ -109,8 +133,14 @@ void main() {
   });
 
   test('notificationText', () {
-    expect(notificationText('Bollywoods King', 1), 'Bollywoods King: 1 capítulo novo');
-    expect(notificationText('Bollywoods King', 2), 'Bollywoods King: 2 capítulos novos');
+    expect(
+      notificationText('Bollywoods King', 1),
+      'Bollywoods King: 1 capítulo novo',
+    );
+    expect(
+      notificationText('Bollywoods King', 2),
+      'Bollywoods King: 2 capítulos novos',
+    );
   });
 
   test('avisa de cada novel na hora, mesmo se outra quebrar depois', () async {
@@ -120,21 +150,32 @@ void main() {
     await add('a', 5);
     await add('b', 5);
     final told = <String, int>{};
-    final r = await checkAll(db, client: client, gap: Duration.zero, onNew: (n, c) async => told[n.slug] = c);
+    final r = await checkAll(
+      db,
+      client: client,
+      gap: Duration.zero,
+      onNew: (n, c) async => told[n.slug] = c,
+    );
     expect(told, {'a': 2});
     expect(r.failed, 1);
   });
 
-  test('índice atrasado em relação à página: tenta de novo na próxima', () async {
-    site['a'] = 7;
-    lag['a'] = 1;
-    final n = await add('a', 5);
-    expect(await checkNovel(db, n, client: client, now: t1), 1);
-    expect((await db.novel(n.id))!.latestUrl, ch('a', 5));
-    lag['a'] = 0;
-    expect(await checkNovel(db, (await db.novel(n.id))!, client: client, now: t1), 1);
-    expect((await db.novel(n.id))!.latestUrl, ch('a', 7));
-  });
+  test(
+    'índice atrasado em relação à página: tenta de novo na próxima',
+    () async {
+      site['a'] = 7;
+      lag['a'] = 1;
+      final n = await add('a', 5);
+      expect(await checkNovel(db, n, client: client, now: t1), 1);
+      expect((await db.novel(n.id))!.latestUrl, ch('a', 5));
+      lag['a'] = 0;
+      expect(
+        await checkNovel(db, (await db.novel(n.id))!, client: client, now: t1),
+        1,
+      );
+      expect((await db.novel(n.id))!.latestUrl, ch('a', 7));
+    },
+  );
 
   test('capítulo novo já vem com o texto baixado', () async {
     site['a'] = 7;
@@ -149,31 +190,72 @@ void main() {
   test('downloadChapters respeita o limite e para na primeira falha', () async {
     site['a'] = 9;
     final n = await add('a', 9);
-    expect(await downloadChapters(db, n.id, afterOrd: 0, limit: 3, client: client, gap: Duration.zero), 3);
+    expect(
+      await downloadChapters(
+        db,
+        n.id,
+        afterOrd: 0,
+        limit: 3,
+        client: client,
+        gap: Duration.zero,
+      ),
+      3,
+    );
     expect((await db.chapter(n.id, 4))!.content, isNull);
     blocked.add('a');
-    expect(await downloadChapters(db, n.id, afterOrd: 0, limit: 3, client: client, gap: Duration.zero), 0);
+    expect(
+      await downloadChapters(
+        db,
+        n.id,
+        afterOrd: 0,
+        limit: 3,
+        client: client,
+        gap: Duration.zero,
+      ),
+      0,
+    );
   });
 
-  test('com tradução automática, o capítulo baixado já fica traduzido', () async {
-    site['a'] = 6;
-    final n = await add('a', 6);
-    var calls = 0;
-    Future<String> fake(String text) async {
-      calls++;
-      return 'PT: $text';
-    }
+  test(
+    'com tradução automática, o capítulo baixado já fica traduzido',
+    () async {
+      site['a'] = 6;
+      final n = await add('a', 6);
+      var calls = 0;
+      Future<String> fake(String text) async {
+        calls++;
+        return 'PT: $text';
+      }
 
-    await downloadChapters(db, n.id, afterOrd: 4, client: client, gap: Duration.zero, translate: fake);
-    expect((await db.chapter(n.id, 5))!.translated, 'PT: texto de chapter-5');
-    expect(calls, 2);
-  });
+      await downloadChapters(
+        db,
+        n.id,
+        afterOrd: 4,
+        client: client,
+        gap: Duration.zero,
+        translate: fake,
+      );
+      expect((await db.chapter(n.id, 5))!.translated, 'PT: texto de chapter-5');
+      expect(calls, 2);
+    },
+  );
 
   test('falha na tradução não impede guardar o original', () async {
     site['a'] = 6;
     final n = await add('a', 6);
-    Future<String> broken(String text) async => throw Exception('servidor desligado');
-    expect(await downloadChapters(db, n.id, afterOrd: 5, client: client, gap: Duration.zero, translate: broken), 1);
+    Future<String> broken(String text) async =>
+        throw Exception('servidor desligado');
+    expect(
+      await downloadChapters(
+        db,
+        n.id,
+        afterOrd: 5,
+        client: client,
+        gap: Duration.zero,
+        translate: broken,
+      ),
+      1,
+    );
     final c = (await db.chapter(n.id, 6))!;
     expect((c.content, c.translated), ('texto de chapter-6', null));
   });
@@ -203,13 +285,19 @@ void main() {
     expect(digestDue('daily', evening, null), isTrue);
     expect(digestDue('daily', evening, '2026-11-22'), isFalse); // já saiu hoje
     expect(digestDue('weekly', evening, null), isTrue);
-    expect(digestDue('weekly', DateTime(2026, 11, 23, 19, 5), null), isFalse); // segunda
+    expect(
+      digestDue('weekly', DateTime(2026, 11, 23, 19, 5), null),
+      isFalse,
+    ); // segunda
 
     expect(chapterNotification('Obra', 143, 'A promessa', 128, 15), (
       'Obra · Cap. 143',
       '“A promessa” saiu. Você parou no cap. 128 — tem 15 te esperando.',
     ));
-    expect(chapterNotification('Obra', 1, 'Início', 0, 1).$2, '“Início” saiu. tem 1 te esperando.');
+    expect(
+      chapterNotification('Obra', 1, 'Início', 0, 1).$2,
+      '“Início” saiu. tem 1 te esperando.',
+    );
   });
 
   test('backup automático vence pelo intervalo', () {
@@ -222,37 +310,43 @@ void main() {
     expect(autoBackupDue(now, ago(const Duration(days: 30)), 30), isTrue);
   });
 
-  test('checagem por fonte: outra fonte, fonte removida e fonte que falha', () async {
-    Future<NovelRow> addTo(String source, String slug) async {
-      final id = await db.addNovel(
-        NovelInfo(slug, slug, '', 'https://x.example/$slug/1'),
-        [ChapterRef('C1', 'https://x.example/$slug/1')],
-        t0,
-        source: source,
-      );
-      return (await db.novel(id))!;
-    }
+  test(
+    'checagem por fonte: outra fonte, fonte removida e fonte que falha',
+    () async {
+      Future<NovelRow> addTo(String source, String slug) async {
+        final id = await db.addNovel(
+          NovelInfo(slug, slug, '', 'https://x.example/$slug/1'),
+          [ChapterRef('C1', 'https://x.example/$slug/1')],
+          t0,
+          source: source,
+        );
+        return (await db.novel(id))!;
+      }
 
-    final ok = _FakeSource('boa', chapters: 3);
-    final bad = _FakeSource('ruim', fails: true);
-    final registry = SourceRegistry()..set([ok, bad], {'boa', 'ruim'});
-    await addTo('boa', 'a');
-    await addTo('sumiu', 'orfa'); // fonte que não está mais instalada
-    await addTo('ruim', 'r1');
-    await addTo('ruim', 'r2');
-    await addTo('ruim', 'r3');
+      final ok = _FakeSource('boa', chapters: 3);
+      final bad = _FakeSource('ruim', fails: true);
+      final registry = SourceRegistry()..set([ok, bad], {'boa', 'ruim'});
+      await addTo('boa', 'a');
+      await addTo('sumiu', 'orfa'); // fonte que não está mais instalada
+      await addTo('ruim', 'r1');
+      await addTo('ruim', 'r2');
+      await addTo('ruim', 'r3');
 
-    final r = await checkAll(db, registry: registry, gap: Duration.zero);
-    expect(r.added.keys.single.slug, 'a');
-    expect(r.added.values.single, 2); // capítulos 2 e 3 da fonte "boa"
-    expect(r.missing, 1); // a órfã foi pulada, sem contar como falha
-    expect(r.failed, 3); // as três da fonte ruim
-    expect(bad.calls, 2); // depois de duas falhas seguidas, a terceira nem é tentada
-    expect(r.blocked, isFalse);
-    // O capítulo novo já veio baixado pela mesma fonte.
-    final novel = (await db.novels()).firstWhere((n) => n.slug == 'a');
-    expect(novel.downloaded, greaterThan(0));
-  });
+      final r = await checkAll(db, registry: registry, gap: Duration.zero);
+      expect(r.added.keys.single.slug, 'a');
+      expect(r.added.values.single, 2); // capítulos 2 e 3 da fonte "boa"
+      expect(r.missing, 1); // a órfã foi pulada, sem contar como falha
+      expect(r.failed, 3); // as três da fonte ruim
+      expect(
+        bad.calls,
+        2,
+      ); // depois de duas falhas seguidas, a terceira nem é tentada
+      expect(r.blocked, isFalse);
+      // O capítulo novo já veio baixado pela mesma fonte.
+      final novel = (await db.novels()).firstWhere((n) => n.slug == 'a');
+      expect(novel.downloaded, greaterThan(0));
+    },
+  );
 
   test('fonte bloqueada entra na lista das que pedem verificação', () async {
     final id = await db.addNovel(
@@ -306,13 +400,16 @@ class _FakeSource implements Source {
 
   @override
   Future<List<ChapterRef>> chapters(String key, {String? afterUrl}) async {
-    final all = [for (var n = 1; n <= total; n++) ChapterRef('C$n', _url(key, n))];
+    final all = [
+      for (var n = 1; n <= total; n++) ChapterRef('C$n', _url(key, n)),
+    ];
     final i = all.indexWhere((c) => c.url == afterUrl);
     return i < 0 ? all : all.sublist(i + 1);
   }
 
   @override
-  Future<ChapterContent> chapter(String url) async => ChapterContent('C', 'texto de $url');
+  Future<ChapterContent> chapter(String url) async =>
+      ChapterContent('C', 'texto de $url');
   @override
   Future<List<SearchResult>> search(String query) async => const [];
   @override

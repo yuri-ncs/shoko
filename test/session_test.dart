@@ -12,7 +12,10 @@ void main() {
 
   Future<bool> blockedWith(int status) async {
     try {
-      await fetchHtml(Uri.parse(baseUrl), client: MockClient((_) async => http.Response('x', status)));
+      await fetchHtml(
+        Uri.parse(baseUrl),
+        client: MockClient((_) async => http.Response('x', status)),
+      );
     } on FetchException catch (e) {
       return e.blocked;
     }
@@ -33,7 +36,10 @@ void main() {
   });
 
   test('navegador anunciado: vazio por padrão e persistente', () async {
-    final db = await Db.open(path: inMemoryDatabasePath, factory: databaseFactoryFfi);
+    final db = await Db.open(
+      path: inMemoryDatabasePath,
+      factory: databaseFactoryFfi,
+    );
     addTearDown(db.close);
     expect(await customUserAgent(db), '');
     await setCustomUserAgent(db, 'MeuNavegador/1.0');

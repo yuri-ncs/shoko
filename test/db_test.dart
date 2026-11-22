@@ -8,7 +8,9 @@ import 'package:shoko/translator.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 String ch(int n) => 'https://freewebnovel.com/novel/x/chapter-$n';
-List<ChapterRef> refs(int from, int to) => [for (var n = from; n <= to; n++) ChapterRef('C$n', ch(n))];
+List<ChapterRef> refs(int from, int to) => [
+  for (var n = from; n <= to; n++) ChapterRef('C$n', ch(n)),
+];
 
 void main() {
   sqfliteFfiInit();
@@ -16,7 +18,12 @@ void main() {
   late int id;
   final t0 = DateTime.fromMillisecondsSinceEpoch(1000000);
   final t1 = DateTime.fromMillisecondsSinceEpoch(2000000);
-  final info = NovelInfo('x', 'X Novel', 'https://freewebnovel.com/x.jpg', ch(5));
+  final info = NovelInfo(
+    'x',
+    'X Novel',
+    'https://freewebnovel.com/x.jpg',
+    ch(5),
+  );
 
   setUp(() async {
     db = await Db.open(path: inMemoryDatabasePath, factory: databaseFactoryFfi);
@@ -47,7 +54,10 @@ void main() {
     await db.saveContent(c.id, 'text');
     await db.saveTranslation(c.id, 'tradução do aparelho');
     await db.setSetting(translatorKey, 'device');
-    expect(await syncTranslationCache(db), 0); // primeira vez no aparelho: mantém
+    expect(
+      await syncTranslationCache(db),
+      0,
+    ); // primeira vez no aparelho: mantém
     await db.setSetting(translatorKey, 'ai');
     await db.setSetting(aiModelKey, 'modelo-a');
     expect(await syncTranslationCache(db), 1); // mudou para IA: traduz de novo
@@ -60,13 +70,26 @@ void main() {
     var n = (await db.novels()).single;
     expect(n.author, '');
     await db.saveMeta(
-        id, NovelInfo('x', 'X', '', ch(5), author: 'Autora', status: 'OnGoing', synopsis: 'Resumo.'));
+      id,
+      NovelInfo(
+        'x',
+        'X',
+        '',
+        ch(5),
+        author: 'Autora',
+        status: 'OnGoing',
+        synopsis: 'Resumo.',
+      ),
+    );
     n = (await db.novels()).single;
     expect([n.author, n.status, n.synopsis], ['Autora', 'OnGoing', 'Resumo.']);
     await db.appendChapters(id, refs(6, 7), ch(7), t1);
     final chapters = await db.chapters(id);
     // Os do cadastro não têm data; os que chegaram na checagem têm.
-    expect(chapters.where((c) => c.addedAt != null).map((c) => c.ord).toSet(), {6, 7});
+    expect(chapters.where((c) => c.addedAt != null).map((c) => c.ord).toSet(), {
+      6,
+      7,
+    });
     expect(chapters.firstWhere((c) => c.ord == 7).addedAt, t1);
   });
 
@@ -107,7 +130,10 @@ void main() {
       'novo',
     );
     all = await db.sources();
-    expect([all.first.id, all.first.version, all.first.enabled], ['fulano/site-x', 2, false]);
+    expect(
+      [all.first.id, all.first.version, all.first.enabled],
+      ['fulano/site-x', 2, false],
+    );
     expect(await db.sourceScript('fulano/site-x'), 'novo');
 
     expect(await db.deleteSource('freewebnovel'), isFalse); // a de fábrica fica
@@ -129,7 +155,12 @@ void main() {
       'registerSource({})',
     );
     await db.addNovel(
-      const NovelInfo('x', 'Homônima do Site X', '', 'https://site-x.example/c1'),
+      const NovelInfo(
+        'x',
+        'Homônima do Site X',
+        '',
+        'https://site-x.example/c1',
+      ),
       const [ChapterRef('C1', 'https://site-x.example/c1')],
       t0,
       source: 'fulano/site-x',
@@ -137,13 +168,22 @@ void main() {
     final data = await db.exportData();
     expect(data['version'], 3);
 
-    final other = await Db.open(path: inMemoryDatabasePath, factory: databaseFactoryFfi);
+    final other = await Db.open(
+      path: inMemoryDatabasePath,
+      factory: databaseFactoryFfi,
+    );
     addTearDown(other.close);
     expect(await other.importData(data, t1), 2);
     final novels = await other.novels();
     // Mesmo slug "x", uma em cada fonte: as duas entram.
-    expect(novels.map((n) => n.source).toSet(), {'freewebnovel', 'fulano/site-x'});
-    expect((await other.sources()).map((s) => s.id), ['freewebnovel', 'fulano/site-x']);
+    expect(novels.map((n) => n.source).toSet(), {
+      'freewebnovel',
+      'fulano/site-x',
+    });
+    expect((await other.sources()).map((s) => s.id), [
+      'freewebnovel',
+      'fulano/site-x',
+    ]);
     expect(await other.sourceScript('fulano/site-x'), 'registerSource({})');
     expect(await other.importData(data, t1), 0); // repetir não duplica
 
@@ -175,7 +215,10 @@ void main() {
   test('categorias, registros, redefinir e apagar tudo', () async {
     await db.setShelf([id], 'Isekai');
     expect(await db.shelfCounts(), {'Isekai': 1});
-    await db.moveShelf('Isekai', 'Lendo'); // apagar a categoria devolve para Lendo
+    await db.moveShelf(
+      'Isekai',
+      'Lendo',
+    ); // apagar a categoria devolve para Lendo
     expect((await db.novels()).single.shelf, 'Lendo');
 
     await db.addLog('ERRO', 'Download', 'falhou');
@@ -273,17 +316,20 @@ void main() {
     expect(await db.getSetting('font'), '20');
   });
 
-  test('fechar uma conexão não derruba outra no mesmo arquivo (tela x tarefa diária)', () async {
-    final dir = Directory.systemTemp.createTempSync('shoko');
-    addTearDown(() => dir.deleteSync(recursive: true));
-    final path = '${dir.path}/shoko.db';
-    final ui = await Db.open(path: path, factory: databaseFactoryFfi);
-    final background = await Db.open(path: path, factory: databaseFactoryFfi);
-    await background.close();
-    await ui.setSetting('k', 'v');
-    expect(await ui.getSetting('k'), 'v');
-    await ui.close();
-  });
+  test(
+    'fechar uma conexão não derruba outra no mesmo arquivo (tela x tarefa diária)',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('shoko');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final path = '${dir.path}/shoko.db';
+      final ui = await Db.open(path: path, factory: databaseFactoryFfi);
+      final background = await Db.open(path: path, factory: databaseFactoryFfi);
+      await background.close();
+      await ui.setSetting('k', 'v');
+      expect(await ui.getSetting('k'), 'v');
+      await ui.close();
+    },
+  );
 
   test('capa guardada volta na listagem', () async {
     expect((await db.novel(id))!.cover, isNull);
@@ -301,22 +347,32 @@ void main() {
     final dir = Directory.systemTemp.createTempSync('shoko');
     addTearDown(() => dir.deleteSync(recursive: true));
     final path = '${dir.path}/shoko.db';
-    final v1 = await databaseFactoryFfi.openDatabase(path,
-        options: OpenDatabaseOptions(
-            version: 1,
-            onCreate: (d, _) async {
-              await d.execute("""
+    final v1 = await databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 1,
+        onCreate: (d, _) async {
+          await d.execute("""
 CREATE TABLE novels(id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL,
   cover_url TEXT NOT NULL, latest_url TEXT NOT NULL, pointer_ord INTEGER NOT NULL DEFAULT 0,
   pointer_offset REAL NOT NULL DEFAULT 0, checked_at INTEGER)""");
-              await d.execute("""
+          await d.execute("""
 CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INTEGER NOT NULL,
   title TEXT NOT NULL, url TEXT NOT NULL, content TEXT,
   UNIQUE(novel_id, ord), UNIQUE(novel_id, url))""");
-              await d.execute('CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
-              await d.insert('novels',
-                  {'slug': 'v', 'title': 'Velha', 'cover_url': '', 'latest_url': ch(1), 'pointer_ord': 3});
-            }));
+          await d.execute(
+            'CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+          );
+          await d.insert('novels', {
+            'slug': 'v',
+            'title': 'Velha',
+            'cover_url': '',
+            'latest_url': ch(1),
+            'pointer_ord': 3,
+          });
+        },
+      ),
+    );
     await v1.close();
     final migrated = await Db.open(path: path, factory: databaseFactoryFfi);
     final n = (await migrated.novels()).single;
@@ -333,29 +389,39 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     await migrated.close();
   });
 
-  test('chaptersToDownload: só sem texto, depois do ponteiro, em ordem e com limite', () async {
-    await db.saveContent((await db.chapter(id, 3))!.id, 'texto');
-    await db.openChapter(id, 1);
-    final list = await db.chaptersToDownload(id, 1, 2);
-    expect(list.map((c) => c.ord), [2, 4]);
-  });
+  test(
+    'chaptersToDownload: só sem texto, depois do ponteiro, em ordem e com limite',
+    () async {
+      await db.saveContent((await db.chapter(id, 3))!.id, 'texto');
+      await db.openChapter(id, 1);
+      final list = await db.chaptersToDownload(id, 1, 2);
+      expect(list.map((c) => c.ord), [2, 4]);
+    },
+  );
 
   group('backup', () {
-    Future<Db> fresh() => Db.open(path: inMemoryDatabasePath, factory: databaseFactoryFfi);
+    Future<Db> fresh() =>
+        Db.open(path: inMemoryDatabasePath, factory: databaseFactoryFfi);
 
-    test('exporta e restaura biblioteca, progresso e configurações num banco vazio', () async {
-      await db.openChapter(id, 3);
-      await db.saveScroll(id, 3, 120.0);
-      await db.setSetting('font_size', '20');
-      final data = await db.exportData();
-      await db.close();
-      db = await fresh();
-      expect(await db.importData(data, t1), 1);
-      final n = (await db.novels()).single;
-      expect((n.slug, n.title, n.pointerOrd, n.pointerOffset, n.unread), ('x', 'X Novel', 3, 120.0, 2));
-      expect((await db.chapter(n.id, 5))!.url, ch(5));
-      expect(await db.getSetting('font_size'), '20');
-    });
+    test(
+      'exporta e restaura biblioteca, progresso e configurações num banco vazio',
+      () async {
+        await db.openChapter(id, 3);
+        await db.saveScroll(id, 3, 120.0);
+        await db.setSetting('font_size', '20');
+        final data = await db.exportData();
+        await db.close();
+        db = await fresh();
+        expect(await db.importData(data, t1), 1);
+        final n = (await db.novels()).single;
+        expect(
+          (n.slug, n.title, n.pointerOrd, n.pointerOffset, n.unread),
+          ('x', 'X Novel', 3, 120.0, 2),
+        );
+        expect((await db.chapter(n.id, 5))!.url, ch(5));
+        expect(await db.getSetting('font_size'), '20');
+      },
+    );
 
     test('importar sobre novel existente só avança o progresso', () async {
       await db.openChapter(id, 2);
@@ -370,31 +436,48 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
       expect((await db.chapters(id)).length, 5);
     });
 
-    test('arquivo que não é backup do Shoko é recusado sem alterar nada', () async {
-      for (final bad in <Object?>[
-        {'app': 'outro', 'novels': []},
-        {'app': 'shoko', 'novels': 'x'},
-        {'app': 'shoko', 'novels': [{'slug': 1}]},
-        [1, 2],
-      ]) {
-        await expectLater(db.importData(bad, t1), throwsFormatException);
-      }
-      expect((await db.novels()).length, 1);
-    });
+    test(
+      'arquivo que não é backup do Shoko é recusado sem alterar nada',
+      () async {
+        for (final bad in <Object?>[
+          {'app': 'outro', 'novels': []},
+          {'app': 'shoko', 'novels': 'x'},
+          {
+            'app': 'shoko',
+            'novels': [
+              {'slug': 1},
+            ],
+          },
+          [1, 2],
+        ]) {
+          await expectLater(db.importData(bad, t1), throwsFormatException);
+        }
+        expect((await db.novels()).length, 1);
+      },
+    );
   });
 
-  test('tradução guardada fica ao lado do original e fora da listagem', () async {
-    final c = (await db.chapter(id, 2))!;
-    expect(c.translated, isNull);
-    await db.saveContent(c.id, 'original');
-    await db.saveTranslation(c.id, 'traduzido');
-    final again = (await db.chapter(id, 2))!;
-    expect((again.content, again.translated), ('original', 'traduzido'));
-    expect((await db.chapters(id)).every((e) => e.translated == null), isTrue);
-    expect((await db.chapters(id)).where((e) => e.downloaded).map((e) => e.ord), [2]);
-    final n = (await db.novel(id))!;
-    expect((n.total, n.downloaded), (5, 1));
-  });
+  test(
+    'tradução guardada fica ao lado do original e fora da listagem',
+    () async {
+      final c = (await db.chapter(id, 2))!;
+      expect(c.translated, isNull);
+      await db.saveContent(c.id, 'original');
+      await db.saveTranslation(c.id, 'traduzido');
+      final again = (await db.chapter(id, 2))!;
+      expect((again.content, again.translated), ('original', 'traduzido'));
+      expect(
+        (await db.chapters(id)).every((e) => e.translated == null),
+        isTrue,
+      );
+      expect(
+        (await db.chapters(id)).where((e) => e.downloaded).map((e) => e.ord),
+        [2],
+      );
+      final n = (await db.novel(id))!;
+      expect((n.total, n.downloaded), (5, 1));
+    },
+  );
 
   test('tamanho baixado por obra e apagar o que já foi lido', () async {
     for (final ord in [1, 2, 4]) {
@@ -403,7 +486,10 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     await db.saveTranslation((await db.chapter(id, 2))!.id, 'y' * 5);
     expect(await db.downloadSizes(), {id: 35});
     await db.openChapter(id, 3);
-    expect(await db.clearReadContent(id), 2); // capítulos 1 e 2; o 4 ainda não foi lido
+    expect(
+      await db.clearReadContent(id),
+      2,
+    ); // capítulos 1 e 2; o 4 ainda não foi lido
     expect((await db.chapter(id, 2))!.content, isNull);
     expect((await db.chapter(id, 2))!.translated, isNull);
     expect((await db.chapter(id, 4))!.content, isNotNull);
@@ -421,7 +507,11 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     await db.saveContent((await db.chapter(id, 2))!.id, 'texto');
     await db.saveTranslation((await db.chapter(id, 2))!.id, 'tradução');
     await db.setSetting('font_size', '20');
-    final data = await db.exportData(progress: false, settings: false, content: true);
+    final data = await db.exportData(
+      progress: false,
+      settings: false,
+      content: true,
+    );
     await db.close();
     db = await Db.open(path: inMemoryDatabasePath, factory: databaseFactoryFfi);
     expect(await db.importData(data, t1), 1);
@@ -444,21 +534,27 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     expect((await db.chapter(id, 4))!.content, isNotNull);
   });
 
-  test('central de notificações: registra, conta não lidas e marca como lido', () async {
-    final old = t0.subtract(const Duration(days: 120));
-    await db.addEvent(id, 'chapters', 'X Novel', '2 capítulos novos', old);
-    await db.addEvent(id, 'chapters', 'X Novel', '1 capítulo novo', t0);
-    await db.addEvent(id, 'download', 'X Novel', '3 capítulos baixados', t1);
-    // Registrar um evento novo descarta os de mais de 90 dias.
-    final all = await db.events();
-    expect(all.map((e) => e.body), ['3 capítulos baixados', '1 capítulo novo']);
-    expect(await db.unreadEvents(), 2);
-    await db.markEventRead(all.first.id);
-    expect(await db.unreadEvents(), 1);
-    await db.markAllEventsRead();
-    expect(await db.unreadEvents(), 0);
-    expect((await db.events()).every((e) => e.read), isTrue);
-  });
+  test(
+    'central de notificações: registra, conta não lidas e marca como lido',
+    () async {
+      final old = t0.subtract(const Duration(days: 120));
+      await db.addEvent(id, 'chapters', 'X Novel', '2 capítulos novos', old);
+      await db.addEvent(id, 'chapters', 'X Novel', '1 capítulo novo', t0);
+      await db.addEvent(id, 'download', 'X Novel', '3 capítulos baixados', t1);
+      // Registrar um evento novo descarta os de mais de 90 dias.
+      final all = await db.events();
+      expect(all.map((e) => e.body), [
+        '3 capítulos baixados',
+        '1 capítulo novo',
+      ]);
+      expect(await db.unreadEvents(), 2);
+      await db.markEventRead(all.first.id);
+      expect(await db.unreadEvents(), 1);
+      await db.markAllEventsRead();
+      expect(await db.unreadEvents(), 0);
+      expect((await db.events()).every((e) => e.read), isTrue);
+    },
+  );
 
   test('obra sabe se o capítulo atual está baixado', () async {
     await db.openChapter(id, 2);
@@ -468,7 +564,11 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
   });
 
   test('estantes: padrão Lendo, mover e marcar como lido em lote', () async {
-    final other = await db.addNovel(NovelInfo('y', 'Y', '', ch(2)), refs(1, 2), t0);
+    final other = await db.addNovel(
+      NovelInfo('y', 'Y', '', ch(2)),
+      refs(1, 2),
+      t0,
+    );
     expect((await db.novel(id))!.shelf, 'Lendo');
     await db.setShelf([id, other], 'Concluídos');
     expect((await db.novels()).map((n) => n.shelf).toSet(), {'Concluídos'});
@@ -480,17 +580,23 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     expect(await db.chapter(other, 1), isNull);
   });
 
-  test('histórico: reler o mesmo capítulo não duplica; apagar um e limpar tudo', () async {
-    await db.addHistory(id, 1, 'C1', t0);
-    await db.addHistory(id, 2, 'C2', t0);
-    await db.addHistory(id, 1, 'C1', t1);
-    final h = await db.history();
-    expect(h.map((e) => (e.ord, e.novelTitle, e.readAt)), [(1, 'X Novel', t1), (2, 'X Novel', t0)]);
-    await db.deleteHistory(h.last.id);
-    expect((await db.history()).single.ord, 1);
-    await db.clearHistory();
-    expect(await db.history(), isEmpty);
-  });
+  test(
+    'histórico: reler o mesmo capítulo não duplica; apagar um e limpar tudo',
+    () async {
+      await db.addHistory(id, 1, 'C1', t0);
+      await db.addHistory(id, 2, 'C2', t0);
+      await db.addHistory(id, 1, 'C1', t1);
+      final h = await db.history();
+      expect(h.map((e) => (e.ord, e.novelTitle, e.readAt)), [
+        (1, 'X Novel', t1),
+        (2, 'X Novel', t0),
+      ]);
+      await db.deleteHistory(h.last.id);
+      expect((await db.history()).single.ord, 1);
+      await db.clearHistory();
+      expect(await db.history(), isEmpty);
+    },
+  );
 
   test('remover a obra leva junto o histórico e os avisos dela', () async {
     await db.addHistory(id, 1, 'C1', t0);

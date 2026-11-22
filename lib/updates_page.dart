@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'banner.dart';
 import 'checker.dart';
+import 'sources.dart' show sourceOrigin;
 import 'db.dart';
 import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
@@ -209,7 +210,11 @@ class _UpdatesPageState extends State<UpdatesPage> {
                         ),
                       ),
                       onPressed: () async {
-                        if (!result.blocked || await verifySite(context)) {
+                        if (!result.blocked ||
+                            await verifySite(
+                              context,
+                              origin: sourceOrigin(result.blockedSources.first),
+                            )) {
                           await _run();
                         }
                       },

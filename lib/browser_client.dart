@@ -16,27 +16,34 @@ Future<String> deviceUserAgent() async {
   }
 }
 
-/// Cliente HTTP que faz cada requisição com `fetch()` dentro de um WebView
-/// invisível aberto no próprio site. Quem fala com o site é um navegador de
-/// verdade, com os cookies dele (os mesmos da tela de verificação).
-class BrowserClient extends http.BaseClient {
+/// Página invisível aberta num site, com um canal para o JavaScript de lá
+/// responder ao app. É a base do [BrowserClient] e das fontes de script.
+class HiddenPage {
+  final Uri url;
+
   /// Vazio = User-Agent padrão do WebView do aparelho.
-  final String customUserAgent;
-  BrowserClient(this.customUserAgent);
+  final String userAgent;
+
+  /// Se dado, a página só navega dentro destas origens.
+  final List<String>? origins;
+
+  /// JavaScript rodado uma vez a cada carga da página.
+  final String setup;
+  HiddenPage(this.url, this.userAgent, {this.origins, this.setup = ''});
 
   WebViewController? _web;
   Future<void>? _ready;
   int _seq = 0;
   final _pending = <int, Completer<Map<String, dynamic>>>{};
 
-  /// Abre (ou reabre, no mesmo WebView) uma página leve do site, para o
-  /// fetch() ser de mesma origem. Falha se a página não carregar de verdade.
+  /// Abre (ou reabre, no mesmo WebView) a página. Falha se ela não carregar
+  /// de verdade.
   Future<void> _init() async {
     var web = _web;
     if (web == null) {
       web = WebViewController();
       await web.setJavaScriptMode(JavaScriptMode.unrestricted);
-      if (customUserAgent.isNotEmpty) await web.setUserAgent(customUserAgent);
+      if (userAgent.isNotEmpty) await web.setUserAgent(userAgent);
       await web.addJavaScriptChannel(
         'Shoko',
         onMessageReceived: (m) {
@@ -49,6 +56,10 @@ class BrowserClient extends http.BaseClient {
     final loaded = Completer<void>();
     await web.setNavigationDelegate(
       NavigationDelegate(
+        onNavigationRequest: (r) =>
+            origins == null || origins!.contains(Uri.tryParse(r.url)?.origin)
+            ? NavigationDecision.navigate
+            : NavigationDecision.prevent,
         // Sem rede o Android mostra uma página de erro e também chama
         // onPageFinished; o erro chega antes e marca a carga como falha.
         onWebResourceError: (e) {
@@ -61,24 +72,68 @@ class BrowserClient extends http.BaseClient {
         },
       ),
     );
-    await web.loadRequest(Uri.parse('$baseUrl/robots.txt'));
+    await web.loadRequest(url);
     await loaded.future.timeout(const Duration(seconds: 30));
+    if (setup.isNotEmpty) await web.runJavaScript(setup);
   }
 
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+  /// Recarrega a página antes da próxima chamada.
+  void reset() => _ready = null;
+
+  /// Roda [js] (que recebe o número da chamada) e espera a página mandar
+  /// `Shoko.postMessage(JSON.stringify({id, ...}))` com esse número.
+  Future<Map<String, dynamic>> eval(
+    String Function(int id) js, {
+    Duration? timeout,
+  }) async {
     try {
       await (_ready ??= _init());
     } on Object catch (e) {
-      _ready = null; // recarrega a página na próxima requisição
-      throw http.ClientException(
-        'navegador interno não abriu: $e',
-        request.url,
-      );
+      reset();
+      throw http.ClientException('navegador interno não abriu: $e', url);
     }
     final id = _seq++;
     final reply = Completer<Map<String, dynamic>>();
     _pending[id] = reply;
+    try {
+      await _web!.runJavaScript(js(id));
+      return await (timeout == null
+          ? reply.future
+          : reply.future.timeout(timeout));
+    } on Object catch (e) {
+      _pending.remove(id);
+      reset();
+      throw http.ClientException('navegador interno não respondeu: $e', url);
+    }
+  }
+}
+
+/// JavaScript que busca [url] e responde `{id, status, body}` com o corpo em
+/// base64 (serve para HTML, JSON e imagens), ou `{id, error}`.
+String fetchJs(int id, String url, [String options = '{}']) =>
+    '''
+fetch(${jsonEncode(url)}, $options)
+  .then(async (r) => {
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+    Shoko.postMessage(JSON.stringify({id: $id, status: r.status, body: btoa(s)}));
+  })
+  .catch((e) => Shoko.postMessage(JSON.stringify({id: $id, error: String(e)})));''';
+
+/// Cliente HTTP que faz cada requisição com `fetch()` dentro de um WebView
+/// invisível aberto no próprio site. Quem fala com o site é um navegador de
+/// verdade, com os cookies dele (os mesmos da tela de verificação).
+class BrowserClient extends http.BaseClient {
+  /// Vazio = User-Agent padrão do WebView do aparelho.
+  final String customUserAgent;
+  BrowserClient(this.customUserAgent)
+    : _page = HiddenPage(Uri.parse('$baseUrl/robots.txt'), customUserAgent);
+
+  final HiddenPage _page;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
     // O navegador não deixa (nem precisa) definir estes dois cabeçalhos.
     final headers = {...request.headers}
       ..removeWhere(
@@ -93,31 +148,17 @@ class BrowserClient extends http.BaseClient {
     });
     final Map<String, dynamic> data;
     try {
-      await _web!.runJavaScript(
-        '''
-fetch(${jsonEncode(request.url.toString())}, $options)
-  .then(async (r) => {
-    // Corpo em base64: serve para HTML, JSON e imagens (capas).
-    const bytes = new Uint8Array(await r.arrayBuffer());
-    let s = '';
-    for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
-    Shoko.postMessage(JSON.stringify({id: $id, status: r.status, body: btoa(s)}));
-  })
-  .catch((e) => Shoko.postMessage(JSON.stringify({id: $id, error: String(e)})));''',
+      data = await _page.eval(
+        (id) => fetchJs(id, request.url.toString(), options),
+        timeout: const Duration(seconds: 30),
       );
-      data = await reply.future.timeout(const Duration(seconds: 30));
-    } on Object catch (e) {
-      _pending.remove(id);
-      _ready = null;
-      throw http.ClientException(
-        'navegador interno não respondeu: $e',
-        request.url,
-      );
+    } on http.ClientException catch (e) {
+      throw http.ClientException(e.message, request.url);
     }
     if (data['error'] != null) {
       // Falha de rede ou página de origem errada (ex.: app aberto sem
       // internet): recarrega antes da próxima requisição.
-      _ready = null;
+      _page.reset();
       throw http.ClientException('${data['error']}', request.url);
     }
     return http.StreamedResponse(

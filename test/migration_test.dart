@@ -88,7 +88,10 @@ void main() {
     expect(n.cover, [1, 2, 3]);
     expect([n.total, n.downloaded, n.unread], [3, 1, 2]);
     final c2 = (await db.chapter(7, 2))!;
-    expect([c2.content, c2.translated], ['texto guardado', 'tradução guardada']);
+    expect(
+      [c2.content, c2.translated],
+      ['texto guardado', 'tradução guardada'],
+    );
     expect(await db.getSetting('app_theme'), 'light');
     expect((await db.history()).single.ord, 2);
 
@@ -99,13 +102,26 @@ void main() {
     expect(sources.single.builtin, isTrue);
 
     // O mesmo slug pode existir em outra fonte, e repetir na mesma não duplica.
-    const info = NovelInfo('obra-antiga', 'Homônima', '', 'https://x.example/c1');
-    final other = await db.addNovel(info, const [
-      ChapterRef('C1', 'https://x.example/c1'),
-    ], DateTime(2026), source: 'fulano/site-x');
+    const info = NovelInfo(
+      'obra-antiga',
+      'Homônima',
+      '',
+      'https://x.example/c1',
+    );
+    final other = await db.addNovel(
+      info,
+      const [ChapterRef('C1', 'https://x.example/c1')],
+      DateTime(2026),
+      source: 'fulano/site-x',
+    );
     expect(other, isNot(7));
     expect(
-      await db.addNovel(info, const [], DateTime(2026), source: 'fulano/site-x'),
+      await db.addNovel(
+        info,
+        const [],
+        DateTime(2026),
+        source: 'fulano/site-x',
+      ),
       other,
     );
     expect(await db.addNovel(info, const [], DateTime(2026)), 7);
