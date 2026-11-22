@@ -25,17 +25,47 @@ import 'verify_page.dart' show openInBrowser;
 /// Detalhes da obra (tela 06): capa, continuar, lacunas na própria lista.
 /// Põe a obra [id] na biblioteca, na categoria do ajuste "Ao adicionar uma
 /// obra" (fixa, ou perguntando a cada vez).
-Future<void> addToLibrary(BuildContext context, int id) async {
+///
+/// Se a biblioteca já tem uma obra com o mesmo título (de outra fonte), avisa
+/// e pergunta antes. Devolve false se o dono desistiu.
+Future<bool> addToLibrary(BuildContext context, int id) async {
+  final twin = await db.duplicateOf(id);
+  if (twin != null) {
+    if (!context.mounted) return false;
+    final from = sourceRegistry.byId(twin.source)?.name ?? 'uma fonte removida';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Já está na biblioteca'),
+        content: Text(
+          '“${twin.title}” já está na sua biblioteca, vinda de $from. '
+          'Adicionar esta também?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Adicionar'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return false;
+  }
   var shelf = await db.getSetting(addShelfKey) ?? 'Lendo';
   if (shelf == 'ask' && context.mounted) {
     final shelves = await loadShelves(db);
-    if (!context.mounted) return;
+    if (!context.mounted) return false;
     final i = await pickOption(context, 'Adicionar em', shelves, 0);
     shelf = shelves[i ?? 0];
   }
   await db.addToLibrary(id);
   if (shelf != 'Lendo' && shelf != 'ask') await db.setShelf([id], shelf);
   libraryChanged.value++;
+  return true;
 }
 
 /// "hoje", "ontem" ou "22 nov": quando o capítulo chegou.
@@ -186,7 +216,7 @@ class _NovelPageState extends State<NovelPage> {
   Future<void> _addToLibrary() async {
     final novel = _novel;
     if (novel == null || novel.inLibrary) return;
-    await addToLibrary(context, novel.id);
+    if (!await addToLibrary(context, novel.id)) return;
     await _load();
     if (!mounted) return;
     ScaffoldMessenger.of(

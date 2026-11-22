@@ -92,6 +92,30 @@ class _LibraryPageState extends State<LibraryPage> {
 
   bool get _selecting => _selected.isNotEmpty;
 
+  /// Busca por título (vale em todas as categorias) e filtros da lista.
+  bool _searching = false;
+  String _query = '';
+  Set<String> _filters = {};
+  static const _filterOptions = [
+    'Com não lidos',
+    'Com capítulos baixados',
+    'Em andamento',
+    'Concluídas',
+  ];
+
+  bool _matches(NovelRow n) {
+    final done = n.status.toLowerCase().startsWith('complet');
+    return (!_filters.contains(_filterOptions[0]) || n.unread > 0) &&
+        (!_filters.contains(_filterOptions[1]) || n.downloaded > 0) &&
+        (!_filters.contains(_filterOptions[2]) || !done) &&
+        (!_filters.contains(_filterOptions[3]) || done);
+  }
+
+  Future<void> _pickFilters() async {
+    final chosen = await pickMany(context, 'Filtrar', _filterOptions, _filters);
+    if (chosen != null && mounted) setState(() => _filters = chosen);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -892,7 +916,19 @@ class _LibraryPageState extends State<LibraryPage> {
     final visible =
         novels?.where((n) => !_hidden.contains(n.shelf)).toList() ??
         const <NovelRow>[];
-    final shown = _sorted(visible.where((n) => n.shelf == _shelf).toList());
+    final query = _query.trim().toLowerCase();
+    // Buscando, vale a biblioteca inteira; sem busca, só a categoria aberta.
+    final shown = _sorted(
+      visible
+          .where(
+            (n) =>
+                (query.isEmpty
+                    ? n.shelf == _shelf
+                    : n.title.toLowerCase().contains(query)) &&
+                _matches(n),
+          )
+          .toList(),
+    );
     final unread = shown.fold<int>(0, (a, n) => a + n.unread);
     return PopScope(
       // Voltar sai da seleção antes de sair do app.
@@ -943,6 +979,28 @@ class _LibraryPageState extends State<LibraryPage> {
                     'Biblioteca',
                     actions: [
                       IconButton(
+                        icon: Icon(
+                          _searching
+                              ? Symbols.search_off_rounded
+                              : Symbols.search_rounded,
+                        ),
+                        tooltip: _searching ? 'Fechar busca' : 'Buscar',
+                        onPressed: () => setState(() {
+                          _searching = !_searching;
+                          _query = '';
+                        }),
+                      ),
+                      IconButton(
+                        icon: Icon(
+                          Symbols.filter_list_rounded,
+                          color: _filters.isEmpty ? null : accentText,
+                        ),
+                        tooltip: _filters.isEmpty
+                            ? 'Filtrar'
+                            : 'Filtrar (${_filters.length} ligados)',
+                        onPressed: _pickFilters,
+                      ),
+                      IconButton(
                         icon: const Icon(Symbols.update_rounded),
                         tooltip: 'Atualizações',
                         onPressed: () async {
@@ -965,6 +1023,32 @@ class _LibraryPageState extends State<LibraryPage> {
                         onPressed: () => setState(() => _grid = !_grid),
                       ),
                     ],
+                  ),
+                if (_searching && !_selecting)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+                    child: TextField(
+                      autofocus: true,
+                      textInputAction: TextInputAction.search,
+                      onChanged: (v) => setState(() => _query = v),
+                      style: const TextStyle(fontSize: 15),
+                      decoration: InputDecoration(
+                        hintText: 'Buscar na biblioteca…',
+                        hintStyle: TextStyle(color: shokoDim),
+                        fillColor: scheme.surfaceContainer,
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 13,
+                        ),
+                        border: const OutlineInputBorder(
+                          borderRadius: BorderRadius.all(Radius.circular(24)),
+                          borderSide: BorderSide.none,
+                        ),
+                        prefixIcon: Icon(
+                          Symbols.search_rounded,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                   ),
                 if (visible.isNotEmpty ||
                     _shelves.length > defaultShelves.length)

@@ -473,6 +473,22 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
     return rows.map(NovelRow.fromMap).toList();
   }
 
+  /// Outra obra da biblioteca com o mesmo título que [id] (a mesma obra vinda
+  /// de outra fonte, quase sempre). Null se não houver.
+  Future<NovelRow?> duplicateOf(int id) async {
+    // ponytail: compara o título sem maiúsculas e espaços das pontas; LOWER do
+    // SQLite só mexe em ASCII. Título com grafia diferente entre fontes passa.
+    final rows = await _db.rawQuery(
+      '''
+SELECT $_novelCols FROM novels n
+WHERE n.in_library = 1 AND n.id != ?
+  AND LOWER(TRIM(n.title)) = (SELECT LOWER(TRIM(title)) FROM novels WHERE id = ?)
+LIMIT 1''',
+      [id, id],
+    );
+    return rows.isEmpty ? null : NovelRow.fromMap(rows.first);
+  }
+
   /// A prévia vira obra da biblioteca; o que já foi lido nela continua.
   Future<void> addToLibrary(int id) =>
       _db.update('novels', {'in_library': 1}, where: 'id = ?', whereArgs: [id]);

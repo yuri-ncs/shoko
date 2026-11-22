@@ -169,9 +169,15 @@ class _ExplorePageState extends State<ExplorePage> {
   }, source: source);
 
   void _add(String slug, {String source = builtinSourceId}) => _run(() async {
-    final id = await _fetch(slug, source, inLibrary: true);
+    // Entra como prévia e só vira obra da biblioteca se o dono confirmar
+    // (pode haver uma igual, de outra fonte).
+    final id = await _fetch(slug, source, inLibrary: false);
     if (!mounted) return;
-    await addToLibrary(context, id);
+    if (!await addToLibrary(context, id)) {
+      final novel = await db.novel(id);
+      if (novel != null && !novel.inLibrary) await db.deleteNovel(id);
+      return;
+    }
     if (!mounted) return;
     _clear();
     shellTab.value = 1;

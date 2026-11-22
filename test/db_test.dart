@@ -785,4 +785,23 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
       expect(list.where((c) => c.downloaded), isEmpty);
     },
   );
+
+  test('duplicada: mesma obra já na biblioteca por outra fonte', () async {
+    final title = (await db.novel(id))!.title;
+    final other = await db.addNovel(
+      NovelInfo(
+        'outro-slug',
+        '  ${title.toUpperCase()} ',
+        '',
+        'https://x.example/1',
+      ),
+      const [ChapterRef('C1', 'https://x.example/1')],
+      t0,
+      source: 'teste/x',
+      inLibrary: false,
+    );
+    // A prévia acha a que já está na biblioteca; a da biblioteca não acha a prévia.
+    expect((await db.duplicateOf(other))!.id, id);
+    expect(await db.duplicateOf(id), isNull);
+  });
 }
