@@ -1,12 +1,15 @@
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'checker.dart';
 import 'db.dart';
 import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
 import 'novel_page.dart';
 import 'shell.dart' show libraryChanged;
+import 'storage_page.dart';
 import 'theme.dart';
 
 /// "8 MB", "1,4 GB": tamanho legível, com vírgula decimal.
@@ -23,7 +26,7 @@ String formatBytes(int bytes) {
 }
 
 /// Aba Downloads (tela 09): quanto está guardado, o que foi baixado e os ajustes.
-/// A fila pausável do design não existe ainda: os downloads rodam na tela da obra.
+/// A fila mostra o download em andamento (um por vez) e pausa entre capítulos.
 class DownloadsPage extends StatefulWidget {
   const DownloadsPage({super.key});
 
@@ -32,7 +35,20 @@ class DownloadsPage extends StatefulWidget {
 }
 
 class _DownloadsPageState extends State<DownloadsPage> {
+  List<NovelRow> _all = [];
   List<NovelRow> _novels = [];
+  int? _free;
+  bool _wifiOnly = false;
+
+  // Cores dos segmentos da barra (tela 09): destaque, azul, verde e neutro.
+  static const _segColors = [
+    null,
+    Color(0xFF7FB6D9),
+    Color(0xFFA9C48A),
+    Color(0xFFCFC8BC),
+  ];
+
+  void _tick() => setState(() {});
   Map<int, int> _sizes = {};
   bool _autoDelete = false;
 
@@ -41,11 +57,15 @@ class _DownloadsPageState extends State<DownloadsPage> {
     super.initState();
     _load();
     libraryChanged.addListener(_load);
+    downloadStatus.addListener(_tick);
+    downloadPaused.addListener(_tick);
   }
 
   @override
   void dispose() {
     libraryChanged.removeListener(_load);
+    downloadStatus.removeListener(_tick);
+    downloadPaused.removeListener(_tick);
     super.dispose();
   }
 
@@ -53,8 +73,22 @@ class _DownloadsPageState extends State<DownloadsPage> {
     final novels = await db.novels();
     final sizes = await db.downloadSizes();
     final autoDelete = await db.getSetting(autoDeleteReadKey) == '1';
+    final wifiOnly = await db.getSetting(wifiOnlyKey) == '1';
+    int? free;
+    try {
+      free = await const MethodChannel(
+        'shoko/window',
+      ).invokeMethod<int>('free');
+    } on PlatformException {
+      free = null;
+    } on MissingPluginException {
+      free = null;
+    }
     if (!mounted) return;
     setState(() {
+      _all = novels;
+      _free = free;
+      _wifiOnly = wifiOnly;
       _novels = novels.where((n) => n.downloaded > 0).toList();
       _sizes = sizes;
       _autoDelete = autoDelete;
@@ -67,12 +101,56 @@ class _DownloadsPageState extends State<DownloadsPage> {
     final muted = scheme.onSurfaceVariant;
     final total = _sizes.values.fold<int>(0, (a, b) => a + b);
     final chapters = _novels.fold<int>(0, (a, n) => a + n.downloaded);
+    // Barra: as três obras que mais ocupam e o resto somado.
+    final ranked = [..._novels]
+      ..sort((a, b) => (_sizes[b.id] ?? 0).compareTo(_sizes[a.id] ?? 0));
+    final segs = [
+      for (final n in ranked.take(3)) (n.title, _sizes[n.id] ?? 0),
+      if (ranked.length > 3)
+        (
+          'Outras',
+          ranked.skip(3).fold<int>(0, (a, n) => a + (_sizes[n.id] ?? 0)),
+        ),
+    ].where((s) => s.$2 > 0).toList();
+    final dl = downloadStatus.value;
+    final paused = downloadPaused.value;
+    final dlNovel = dl == null
+        ? null
+        : _all.where((n) => n.id == dl.novelId).firstOrNull;
     return SafeArea(
       bottom: false,
       child: ListView(
         padding: EdgeInsets.only(bottom: 130),
         children: [
-          ScreenTitle('Downloads'),
+          ScreenTitle(
+            'Downloads',
+            actions: [
+              PopupMenuButton<int>(
+                icon: Icon(Symbols.more_vert_rounded),
+                tooltip: 'Mais opções',
+                onSelected: (_) async {
+                  final n = await db.clearAllReadContent();
+                  libraryChanged.value++;
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        n == 0
+                            ? 'Nenhum capítulo lido para apagar'
+                            : '$n ${n == 1 ? 'capítulo lido apagado' : 'capítulos lidos apagados'}',
+                      ),
+                    ),
+                  );
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: 0,
+                    child: Text('Apagar capítulos lidos'),
+                  ),
+                ],
+              ),
+            ],
+          ),
           Container(
             margin: EdgeInsets.fromLTRB(18, 14, 18, 0),
             padding: EdgeInsets.all(16),
@@ -80,25 +158,181 @@ class _DownloadsPageState extends State<DownloadsPage> {
               color: scheme.surfaceContainer,
               borderRadius: BorderRadius.circular(20),
             ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  formatBytes(total),
-                  style: GoogleFonts.instrumentSerif(fontSize: 32, height: 1),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      formatBytes(total),
+                      style: GoogleFonts.instrumentSerif(
+                        fontSize: 32,
+                        height: 1,
+                      ),
+                    ),
+                    Text(
+                      _free != null
+                          ? '${formatBytes(_free!)} livres no aparelho'
+                          : '$chapters ${chapters == 1 ? 'capítulo guardado' : 'capítulos guardados'}',
+                      style: TextStyle(fontSize: 12.5, color: muted),
+                    ),
+                  ],
                 ),
-                Text(
-                  '$chapters ${chapters == 1 ? 'capítulo guardado' : 'capítulos guardados'}',
-                  style: TextStyle(fontSize: 12.5, color: muted),
-                ),
+                if (segs.isNotEmpty) ...[
+                  SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: SizedBox(
+                      height: 8,
+                      child: Row(
+                        spacing: 2,
+                        children: [
+                          for (final (i, s) in segs.indexed)
+                            Expanded(
+                              flex: (s.$2 * 1000 ~/ total).clamp(10, 1000),
+                              child: ColoredBox(
+                                color: _segColors[i] ?? scheme.primary,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: 12),
+                  Wrap(
+                    spacing: 14,
+                    runSpacing: 6,
+                    children: [
+                      for (final (i, s) in segs.indexed)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: _segColors[i] ?? scheme.primary,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            SizedBox(width: 6),
+                            ConstrainedBox(
+                              constraints: BoxConstraints(maxWidth: 120),
+                              child: Text(
+                                s.$1,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 12, color: muted),
+                              ),
+                            ),
+                            Text(
+                              ' ${formatBytes(s.$2)}',
+                              style: TextStyle(fontSize: 12, color: muted),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
+          if (dl != null) ...[
+            Padding(
+              padding: EdgeInsets.fromLTRB(22, 18, 10, 0),
+              child: Row(
+                children: [
+                  Expanded(child: Text('Na fila', style: sectionTitle())),
+                  TextButton(
+                    onPressed: () => downloadPaused.value = !paused,
+                    child: Text(paused ? 'Retomar' : 'Pausar tudo'),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(22, 4, 8, 0),
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(5),
+                    child: SizedBox(
+                      width: 44,
+                      height: 62,
+                      child: dlNovel == null
+                          ? ColoredBox(color: palette.selected)
+                          : coverImage(dlNovel.coverUrl, dlNovel.cover),
+                    ),
+                  ),
+                  SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          dl.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        SizedBox(height: 5),
+                        Text(
+                          'Novel · ${paused ? 'Pausado' : 'Baixando'} ${dl.done} de ${dl.total}',
+                          style: TextStyle(fontSize: 12.5, color: muted),
+                        ),
+                        SizedBox(height: 5),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(2),
+                          child: LinearProgressIndicator(
+                            value: dl.total == 0 ? 0 : dl.done / dl.total,
+                            minHeight: 4,
+                            backgroundColor: palette.ink(.12),
+                            color: paused ? shokoFaint : scheme.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      paused
+                          ? Symbols.play_arrow_rounded
+                          : Symbols.pause_rounded,
+                      fill: 1,
+                    ),
+                    tooltip: paused ? 'Retomar' : 'Pausar',
+                    onPressed: () => downloadPaused.value = !paused,
+                  ),
+                ],
+              ),
+            ),
+          ],
           Padding(
-            padding: EdgeInsets.fromLTRB(22, 26, 22, 8),
-            child: Text('Baixados', style: sectionTitle()),
+            padding: EdgeInsets.fromLTRB(22, 18, 10, 0),
+            child: Row(
+              children: [
+                Expanded(child: Text('Baixados', style: sectionTitle())),
+                TextButton(
+                  style: TextButton.styleFrom(foregroundColor: muted),
+                  onPressed: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const StoragePage(),
+                      ),
+                    );
+                    await _load();
+                  },
+                  child: Text('Gerenciar'),
+                ),
+              ],
+            ),
           ),
           if (_novels.isEmpty)
             Padding(
@@ -177,6 +411,15 @@ class _DownloadsPageState extends State<DownloadsPage> {
           SizedBox(height: 22),
           GroupCard(
             children: [
+              SettingRow(
+                Symbols.wifi_rounded,
+                'Baixar só no Wi-Fi',
+                toggle: _wifiOnly,
+                onToggle: (v) async {
+                  await db.setSetting(wifiOnlyKey, v ? '1' : '0');
+                  setState(() => _wifiOnly = v);
+                },
+              ),
               SettingRow(
                 Symbols.auto_delete_rounded,
                 'Apagar capítulos lidos',

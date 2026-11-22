@@ -70,6 +70,7 @@ class _NovelPageState extends State<NovelPage> {
     final novel = _novel;
     if (novel == null || _downloading) return;
     setState(() => _downloading = true);
+    final allowed = await downloadAllowed(db);
     final n = await downloadChapters(
       db,
       novel.id,
@@ -82,7 +83,9 @@ class _NovelPageState extends State<NovelPage> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          n == 0
+          !allowed
+              ? 'Sem Wi-Fi: o ajuste "Baixar só no Wi-Fi" está ligado'
+              : n == 0
               ? 'Nenhum capítulo baixado'
               : '$n capítulo(s) prontos para ler sem internet',
         ),

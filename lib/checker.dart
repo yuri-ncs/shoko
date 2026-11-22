@@ -1,6 +1,7 @@
 /// Checagem de capítulos novos, notificações e a tarefa diária.
 library;
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
@@ -49,10 +50,25 @@ Future<int> checkNovel(
 class DownloadStatus {
   final String title;
   final int done, total;
-  const DownloadStatus(this.title, this.done, this.total);
+  final int novelId;
+  const DownloadStatus(this.title, this.done, this.total, [this.novelId = 0]);
 }
 
 final downloadStatus = ValueNotifier<DownloadStatus?>(null);
+
+/// "Pausar tudo" da aba Downloads: o laço espera entre capítulos enquanto for true.
+final downloadPaused = ValueNotifier<bool>(false);
+
+/// Ajuste "Baixar só no Wi-Fi".
+const wifiOnlyKey = 'wifi_only';
+
+/// Falso quando o ajuste está ligado e o aparelho está só nos dados móveis.
+Future<bool> downloadAllowed(Db db) async {
+  if (await db.getSetting(wifiOnlyKey) != '1') return true;
+  final net = await Connectivity().checkConnectivity();
+  return net.contains(ConnectivityResult.wifi) ||
+      net.contains(ConnectivityResult.ethernet);
+}
 
 /// Baixa o texto dos próximos capítulos sem texto depois de [afterOrd].
 /// Para na primeira falha (o leitor baixa ao abrir) e devolve quantos baixou.
@@ -67,13 +83,22 @@ Future<int> downloadChapters(
   Duration gap = const Duration(seconds: 1),
   Future<String> Function(String text)? translate,
 }) async {
+  if (!await downloadAllowed(db)) return 0;
   final pending = await db.chaptersToDownload(novelId, afterOrd, limit);
   if (pending.isEmpty) return 0;
   final title = (await db.novel(novelId))?.title ?? '';
   var done = 0;
   try {
     for (final c in pending) {
-      downloadStatus.value = DownloadStatus(title, done, pending.length);
+      downloadStatus.value = DownloadStatus(
+        title,
+        done,
+        pending.length,
+        novelId,
+      );
+      while (downloadPaused.value) {
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      }
       if (done > 0) await Future<void>.delayed(gap); // não martelar o site
       try {
         final text = (await fetchChapter(c.url, client: client)).text;
@@ -92,6 +117,7 @@ Future<int> downloadChapters(
     }
   } finally {
     downloadStatus.value = null;
+    downloadPaused.value = false;
   }
   if (done > 0) {
     await db.addEvent(

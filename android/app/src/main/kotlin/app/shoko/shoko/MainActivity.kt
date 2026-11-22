@@ -24,6 +24,8 @@ class MainActivity : FlutterFragmentActivity() {
                         window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                     }
                     result.success(null)
+                } else if (call.method == "free") {
+                    result.success(filesDir.usableSpace) // espaço livre do aparelho
                 } else if (call.method == "icon") {
                     // Troca de ícone: liga o alias escolhido antes de desligar os outros.
                     val names = listOf("Editorial", "Coral", "Marcador", "Kanji")
