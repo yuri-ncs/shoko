@@ -48,6 +48,10 @@ Future<bool> addShelf(Db db, String name) async {
   return true;
 }
 
+/// Grava a lista (e a ordem) das categorias criadas pelo dono.
+Future<void> saveCustomShelves(Db db, List<String> names) =>
+    db.setSetting(_shelvesKey, jsonEncode(names));
+
 Future<Set<String>> loadHiddenShelves(Db db) async =>
     (await _list(db, _hiddenKey, const [])).toSet();
 

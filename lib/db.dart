@@ -96,6 +96,18 @@ CREATE TABLE events(id INTEGER PRIMARY KEY, novel_id INTEGER, kind TEXT NOT NULL
   read INTEGER NOT NULL DEFAULT 0)''';
 
 /// Uma leitura registrada no histórico.
+/// Um registro de erro ou aviso (tela 50).
+class LogRow {
+  final DateTime at;
+  final String level, source, message;
+  const LogRow(this.at, this.level, this.source, this.message);
+}
+
+const _logsTable = '''
+CREATE TABLE logs(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, level TEXT NOT NULL,
+  source TEXT NOT NULL, message TEXT NOT NULL)''';
+const _logsIndex = 'CREATE INDEX logs_at ON logs(at)';
+
 class HistoryRow {
   final int id, novelId, ord;
   final String title, novelTitle, coverUrl;
@@ -127,7 +139,7 @@ class Db {
     final db = await f.openDatabase(
       path ?? p.join(await f.getDatabasesPath(), 'shoko.db'),
       options: OpenDatabaseOptions(
-        version: 6,
+        version: 7,
         // A tela e a tarefa diária abrem o mesmo arquivo; com instância única,
         // o close() de uma fecharia a conexão da outra.
         singleInstance: false,
@@ -150,6 +162,10 @@ class Db {
             );
             await db.execute(_historyTable);
           }
+          if (from < 7) {
+            await db.execute(_logsTable);
+            await db.execute(_logsIndex);
+          }
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -167,6 +183,8 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
           );
           await db.execute(_eventsTable);
           await db.execute(_historyTable);
+          await db.execute(_logsTable);
+          await db.execute(_logsIndex);
         },
       ),
     );
@@ -705,6 +723,97 @@ WHERE content IS NOT NULL
     where: 'id = ? AND pointer_ord = ?',
     whereArgs: [novelId, ord],
   );
+
+  // ------------------------------------------------------- registros de erro
+
+  /// Guarda um registro ([level]: ERRO, AVISO ou INFO) e mantém só os 500 mais novos.
+  Future<void> addLog(String level, String source, String message) async {
+    final id = await _db.insert('logs', {
+      'at': DateTime.now().millisecondsSinceEpoch,
+      'level': level,
+      'source': source,
+      'message': message,
+    });
+    await _db.delete('logs', where: 'id <= ?', whereArgs: [id - 500]);
+  }
+
+  /// Os registros mais novos primeiro; [level] filtra por nível.
+  Future<List<LogRow>> logs({String? level}) async {
+    final rows = await _db.query(
+      'logs',
+      where: level == null ? 'id > 0' : 'level = ?',
+      whereArgs: level == null ? null : [level],
+      orderBy: 'id DESC',
+      limit: 200,
+    );
+    return [
+      for (final r in rows)
+        LogRow(
+          DateTime.fromMillisecondsSinceEpoch(r['at'] as int),
+          r['level'] as String,
+          r['source'] as String,
+          r['message'] as String,
+        ),
+    ];
+  }
+
+  /// Quantos erros desde [since] (usa o índice logs_at).
+  Future<int> errorsSince(DateTime since) async {
+    final rows = await _db.rawQuery(
+      "SELECT COUNT(*) AS n FROM logs WHERE at >= ? AND level = 'ERRO'",
+      [since.millisecondsSinceEpoch],
+    );
+    return rows.first['n'] as int;
+  }
+
+  /// Limpa todos os registros: é o pedido da tela (botão "Limpar registros").
+  Future<void> clearLogs() => _db.delete('logs', where: 'id > 0');
+
+  // ------------------------------------------------------------- categorias
+
+  /// Move as obras de uma categoria para outra (renomear ou apagar a categoria).
+  /// Sem índice em shelf: varre novels, que é pequena (a biblioteca do dono).
+  Future<void> moveShelf(String from, String to) => _db.update(
+    'novels',
+    {'shelf': to},
+    where: 'shelf = ?',
+    whereArgs: [from],
+  );
+
+  /// Quantas obras em cada categoria.
+  Future<Map<String, int>> shelfCounts() async {
+    final rows = await _db.rawQuery(
+      // Total da biblioteca inteira, de propósito: novels é pequena e o LIMIT cobre o absurdo.
+      'SELECT shelf, COUNT(*) AS n FROM novels WHERE id > 0 GROUP BY shelf LIMIT 200',
+    );
+    return {for (final r in rows) r['shelf'] as String: r['n'] as int};
+  }
+
+  // ---------------------------------------------------------- zona de perigo
+
+  /// Volta os ajustes ao padrão, guardando o que não é "ajuste": categorias,
+  /// bloqueio, nome do perfil, apresentação vista e data do último backup.
+  Future<void> resetSettings() => _db.delete(
+    'settings',
+    where:
+        "key NOT IN ('shelves', 'hidden_shelves', 'lock_enabled', 'lock_bio', "
+        "'profile_name', 'onboarded', 'last_backup', 'seen_version')",
+  );
+
+  /// Apaga tudo deste aparelho: biblioteca, progresso, downloads e ajustes.
+  /// Sem recorte de propósito — é o "Apagar todos os dados", confirmado na tela.
+  Future<void> wipe() => _db.transaction((t) async {
+    for (final table in const [
+      'chapters',
+      'history',
+      'events',
+      'logs',
+      'novels',
+      'settings',
+    ]) {
+      await t.delete(table, where: '1 = 1');
+    }
+  });
 
   Future<String?> getSetting(String key) async {
     final rows = await _db.query(

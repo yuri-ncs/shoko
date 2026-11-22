@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'lock.dart';
 import 'main.dart' show db;
 import 'shelves.dart';
+import 'settings_page.dart';
 import 'theme.dart';
 
 /// Tela 37: bloqueio, categorias ocultas e histórico.
@@ -86,11 +87,10 @@ class _PrivacyPageState extends State<PrivacyPage> {
   }
 
   Future<void> _changePin() async {
-    if (!await confirmPin(context) || !mounted) return;
-    final pin = await createPin(context);
-    if (pin == null) return;
-    await writePin(pin);
-    _say('PIN alterado');
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => const ChangePinPage()),
+    );
   }
 
   Future<void> _toggleHidden(String shelf) async {

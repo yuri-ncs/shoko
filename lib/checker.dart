@@ -1,6 +1,7 @@
 /// Checagem de capítulos novos, notificações e a tarefa diária.
 library;
 
+import 'dart:convert';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -59,6 +60,18 @@ final downloadStatus = ValueNotifier<DownloadStatus?>(null);
 /// "Pausar tudo" da aba Downloads: o laço espera entre capítulos enquanto for true.
 final downloadPaused = ValueNotifier<bool>(false);
 
+/// Ajustes da atualização automática (tela 45) e dos downloads (tela 47).
+const checkEveryKey =
+        'check_every', // horas: '0' desliga, 12, 24 (padrão) ou 168
+    checkWifiKey = 'check_wifi',
+    checkReadingOnlyKey = 'check_reading_only',
+    checkSkipDoneKey =
+        'check_skip_done', // ligado por padrão
+    downloadNextKey =
+        'dl_next', // quantos baixar quando sai capítulo novo
+    downloadShelvesKey =
+        'dl_new_shelves'; // JSON; ausente = todas as categorias
+
 /// Ajuste "Baixar só no Wi-Fi".
 const wifiOnlyKey = 'wifi_only';
 
@@ -106,11 +119,17 @@ Future<int> downloadChapters(
         if (translate != null) {
           try {
             await db.saveTranslation(c.id, await translate(text));
-          } on Exception {
+          } on Exception catch (e) {
             translate = null; // tradutor fora do ar: não insistir nos próximos
+            await db.addLog('AVISO', 'Tradução', '$title, cap. ${c.ord}: $e');
           }
         }
-      } on Exception {
+      } on Exception catch (e) {
+        await db.addLog(
+          'ERRO',
+          'Download',
+          '$title, cap. ${c.ord}: ${e is FetchException ? e.message : e}',
+        );
         break;
       }
       done++;
@@ -151,7 +170,20 @@ Future<CheckResult> checkAll(
 }) async {
   final added = <NovelRow, int>{};
   var failed = 0, blocked = false;
-  final novels = await db.novels();
+  final readingOnly = await db.getSetting(checkReadingOnlyKey) == '1';
+  final skipDone = await db.getSetting(checkSkipDoneKey) != '0';
+  final novels = (await db.novels())
+      .where(
+        (n) =>
+            !(readingOnly && n.shelf != 'Lendo') &&
+            !(skipDone && n.shelf == 'Concluídos'),
+      )
+      .toList();
+  final next = int.tryParse(await db.getSetting(downloadNextKey) ?? '') ?? 10;
+  final rawShelves = await db.getSetting(downloadShelvesKey);
+  final dlShelves = rawShelves == null
+      ? null
+      : (jsonDecode(rawShelves) as List).cast<String>();
   onProgress?.call(0, novels.length);
   for (final (i, novel) in novels.indexed) {
     if (i > 0) await Future<void>.delayed(gap); // não martelar o site
@@ -168,21 +200,27 @@ Future<CheckResult> checkAll(
         );
         await onNew?.call(novel, n);
         // Depois do aviso: deixa os próximos capítulos prontos para ler sem rede.
-        await downloadChapters(
-          db,
-          novel.id,
-          afterOrd: novel.pointerOrd,
-          client: client,
-          gap: gap,
-          translate: await autoTranslator(db),
-        );
+        if (next > 0 &&
+            (dlShelves == null || dlShelves.contains(novel.shelf))) {
+          await downloadChapters(
+            db,
+            novel.id,
+            afterOrd: novel.pointerOrd,
+            limit: next,
+            client: client,
+            gap: gap,
+            translate: await autoTranslator(db),
+          );
+        }
       }
     } on FetchException catch (e) {
       failed++;
       blocked = blocked || e.blocked;
-    } on Exception {
+      await db.addLog('ERRO', 'Atualização', '${novel.title}: ${e.message}');
+    } on Exception catch (e) {
       // Qualquer falha numa novel não pode impedir as outras.
       failed++;
+      await db.addLog('ERRO', 'Atualização', '${novel.title}: $e');
     }
     onProgress?.call(i + 1, novels.length);
   }
@@ -252,14 +290,27 @@ Future<bool> requestNotificationPermission() async =>
 
 // ------------------------------------------------------------ tarefa diária
 
-Future<void> scheduleDaily() async {
+/// Agenda (ou cancela) a checagem em segundo plano conforme os ajustes.
+/// Com [changed], reagenda mesmo que já exista (o dono mexeu no intervalo ou no Wi-Fi).
+Future<void> scheduleDaily(Db db, {bool changed = false}) async {
   await Workmanager().initialize(callbackDispatcher);
+  final hours = int.tryParse(await db.getSetting(checkEveryKey) ?? '') ?? 24;
+  if (hours <= 0) {
+    await Workmanager().cancelByUniqueName(_dailyTask);
+    return;
+  }
   await Workmanager().registerPeriodicTask(
     _dailyTask,
     _dailyTask,
-    frequency: const Duration(hours: 24),
-    constraints: Constraints(networkType: NetworkType.connected),
-    existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+    frequency: Duration(hours: hours),
+    constraints: Constraints(
+      networkType: await db.getSetting(checkWifiKey) == '1'
+          ? NetworkType.unmetered
+          : NetworkType.connected,
+    ),
+    existingWorkPolicy: changed
+        ? ExistingPeriodicWorkPolicy.update
+        : ExistingPeriodicWorkPolicy.keep,
   );
 }
 

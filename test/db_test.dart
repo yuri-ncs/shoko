@@ -23,6 +23,31 @@ void main() {
   });
   tearDown(() => db.close());
 
+  test('categorias, registros, redefinir e apagar tudo', () async {
+    await db.setShelf([id], 'Isekai');
+    expect(await db.shelfCounts(), {'Isekai': 1});
+    await db.moveShelf('Isekai', 'Lendo'); // apagar a categoria devolve para Lendo
+    expect((await db.novels()).single.shelf, 'Lendo');
+
+    await db.addLog('ERRO', 'Download', 'falhou');
+    await db.addLog('AVISO', 'Tradução', 'modelo velho');
+    expect((await db.logs()).map((l) => l.level), ['AVISO', 'ERRO']);
+    expect((await db.logs(level: 'ERRO')).single.message, 'falhou');
+    expect(await db.errorsSince(DateTime.fromMillisecondsSinceEpoch(0)), 1);
+    await db.clearLogs();
+    expect(await db.logs(), isEmpty);
+
+    await db.setSetting('app_theme', 'light');
+    await db.setSetting('shelves', '["Isekai"]');
+    await db.resetSettings();
+    expect(await db.getSetting('app_theme'), isNull);
+    expect(await db.getSetting('shelves'), '["Isekai"]'); // categorias ficam
+
+    await db.wipe();
+    expect(await db.novels(), isEmpty);
+    expect(await db.getSetting('shelves'), isNull);
+  });
+
   test('addNovel: tudo não lido, checado agora', () async {
     final n = (await db.novels()).single;
     expect(n.unread, 5);

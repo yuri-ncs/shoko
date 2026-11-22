@@ -9,6 +9,9 @@ import 'main.dart' show db;
 import 'models.dart';
 import 'permission_sheet.dart';
 import 'shell.dart' show libraryChanged, shellTab;
+import 'settings_pages.dart';
+import 'settings_widgets.dart';
+import 'shelves.dart';
 import 'theme.dart';
 import 'verify_page.dart';
 
@@ -123,6 +126,15 @@ class _ExplorePageState extends State<ExplorePage> {
     final id = await db.addNovel(info, chapters, DateTime.now());
     final image = await loadCover(info.coverUrl);
     if (image != null) await db.saveCover(id, image);
+    // "Ao adicionar uma obra": categoria fixa ou perguntar a cada vez.
+    var shelf = await db.getSetting(addShelfKey) ?? 'Lendo';
+    if (shelf == 'ask' && mounted) {
+      final shelves = await loadShelves(db);
+      if (!mounted) return;
+      final i = await pickOption(context, 'Adicionar em', shelves, 0);
+      shelf = shelves[i ?? 0];
+    }
+    if (shelf != 'Lendo' && shelf != 'ask') await db.setShelf([id], shelf);
     libraryChanged.value++;
     if (!mounted) return;
     _clear();

@@ -574,7 +574,13 @@ const lastBackupKey = 'last_backup'; // milissegundos desde a época
 class PageHeader extends StatelessWidget {
   final String title;
   final List<Widget> actions;
-  const PageHeader(this.title, {super.key, this.actions = const []});
+  final double size;
+  const PageHeader(
+    this.title, {
+    super.key,
+    this.actions = const [],
+    this.size = 34,
+  });
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -589,7 +595,7 @@ class PageHeader extends StatelessWidget {
         Expanded(
           child: Text(
             title,
-            style: GoogleFonts.instrumentSerif(fontSize: 34, height: 1.1),
+            style: GoogleFonts.instrumentSerif(fontSize: size, height: 1.1),
           ),
         ),
         ...actions,

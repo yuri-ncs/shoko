@@ -1,3 +1,4 @@
+import 'package:package_info_plus/package_info_plus.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -13,6 +14,7 @@ import 'shelves.dart';
 import 'novel_page.dart';
 import 'onboarding_page.dart';
 import 'session.dart';
+import 'settings_page.dart';
 import 'theme.dart';
 
 late final Db db;
@@ -54,8 +56,17 @@ Future<void> main() async {
       );
     }
     await lockIfNeeded();
+    // Novidades (tela 53): uma vez depois de atualizar; instalação nova só anota a versão.
+    final version = (await PackageInfo.fromPlatform()).version;
+    final seen = await db.getSetting(seenVersionKey);
+    await db.setSetting(seenVersionKey, version);
+    if (seen != null && seen != version) {
+      await navigatorKey.currentState?.push(
+        MaterialPageRoute<void>(builder: (_) => const WhatsNewPage()),
+      );
+    }
   });
-  unawaited(scheduleDaily());
+  unawaited(scheduleDaily(db));
   if (launchId != null) {
     WidgetsBinding.instance.addPostFrameCallback((_) => openNovel(launchId));
   }

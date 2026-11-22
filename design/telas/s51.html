@@ -1,0 +1,20 @@
+<div class="dv-opt" id="s51">
+<div class="dv-olabel"><a class="dv-oid" href="#s51">51</a>Alterar PIN · 3 passos (digite 4 números em cada)</div>
+<div data-screen-label="51 Alterar PIN" style="width:390px;height:844px;flex:none;border-radius:52px;background:#141210;color:#f2ede4;position:relative;overflow:hidden;display:flex;flex-direction:column;font-family:'Schibsted Grotesk',system-ui,sans-serif;box-shadow:0 0 0 10px #0d0c0b,0 0 0 11px #45403a,0 40px 80px -30px rgba(40,25,10,.5);margin:12px">
+<div style="position:absolute;top:15px;left:50%;margin-left:-6px;width:12px;height:12px;border-radius:50%;background:#050505;z-index:60"></div>
+<div style="height:50px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:4px 28px 0 36px;box-sizing:border-box;font-size:15px;font-weight:600"><span>9:41</span><div style="display:flex;align-items:center;gap:4px"><span class="material-symbols-rounded" style="font-size:17px">signal_cellular_alt</span><span class="material-symbols-rounded" style="font-size:17px">wifi</span><span class="material-symbols-rounded" style="font-size:19px;transform:rotate(90deg)">battery_full</span></div></div>
+<div style="display:flex;align-items:center;gap:4px;padding:6px 8px 0 6px;flex:none"><div style="width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center"><span class="material-symbols-rounded" style="">arrow_back</span></div><h1 style="flex:1;margin:0;font-family:'Instrument Serif',serif;font-weight:400;font-size:32px;line-height:1.1">Alterar PIN</h1></div>
+
+<div style="flex:1;display:flex;flex-direction:column;align-items:center;padding-top:34px">
+<div style="display:flex;gap:6px;margin-bottom:26px"><sc-for list="{{ pcBars }}" as="b" hint-placeholder-count="3"><span style="width:34px;height:4px;border-radius:2px;background:{{ b.bg }}"></span></sc-for></div>
+<span style="font-family:'Instrument Serif',serif;font-size:30px;line-height:1.1;color:{{ pcTitleC }}">{{ pcTitle }}</span>
+<span style="margin-top:8px;font-size:13.5px;color:#a8a196">{{ pcSub }}</span>
+<div style="display:flex;gap:18px;margin-top:22px"><sc-for list="{{ pcDots }}" as="d" hint-placeholder-count="4"><span style="width:14px;height:14px;border-radius:7px;transition:all .15s;background:{{ d.bg }};box-shadow:inset 0 0 0 1.5px {{ d.ring }}"></span></sc-for></div>
+<sc-if value="{{ pcPad }}" hint-placeholder-val="{{ true }}"><div style="display:grid;grid-template-columns:repeat(3,76px);gap:16px 26px;margin-top:40px"><sc-for list="{{ pcKeys }}" as="k" hint-placeholder-count="12"><div onClick="{{ k.onClick }}" style="width:76px;height:76px;border-radius:38px;display:flex;align-items:center;justify-content:center;cursor:pointer;user-select:none;background:{{ k.bg }}"><span class="material-symbols-rounded" style="font-size:26px;color:#cfc8bc;display:{{ k.iconD }}">backspace</span><span style="font-size:30px;font-weight:500;display:{{ k.numD }}">{{ k.l }}</span></div></sc-for></div></sc-if>
+<sc-if value="{{ pcDone }}" hint-placeholder-val="{{ false }}"><div style="margin-top:50px;display:flex;flex-direction:column;align-items:center;gap:18px"><span class="material-symbols-rounded" style="font-size:56px;color:oklch(0.8 0.1 160);font-variation-settings:'FILL' 1">check_circle</span><span onClick="{{ pcReset }}" style="height:48px;padding:0 26px;border-radius:24px;background:#F0764F;color:#1a0f0a;display:flex;align-items:center;font-size:15px;font-weight:600;cursor:pointer">Concluir</span></div></sc-if>
+</div>
+
+<div style="position:absolute;bottom:8px;left:50%;margin-left:-67px;width:134px;height:5px;border-radius:3px;z-index:60;background:rgba(242,237,228,.55);pointer-events:none"></div>
+</div>
+</div>
+

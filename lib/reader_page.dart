@@ -12,6 +12,7 @@ import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
 import 'models.dart';
 import 'shelves.dart';
+import 'settings_pages.dart';
 import 'theme.dart';
 import 'translator.dart';
 import 'verify_page.dart';
@@ -52,7 +53,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   double _font = 18, _pull = 0;
   int _line = 1, _theme = 2; // índices em readerLineHeights e readerPalettes
 
-  ReaderPalette get _p => readerPalettes[_theme];
+  // Padrões da tela 44: seguir o tema do app, margens, justificar, rodapé de progresso.
+  bool _follow = false, _justify = false, _showProgress = true;
+  int _margin = 1;
+  ReaderPalette get _p =>
+      readerPalettes[_follow ? (palette.light ? 0 : 2) : _theme];
 
   @override
   void initState() {
@@ -131,6 +136,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           readerLineHeights[1];
       final theme = await db.getSetting(_themeKey);
       final serif = await db.getSetting(_serifKey) != '0';
+      _follow = await db.getSetting(readerFollowAppKey) == '1';
+      _justify = await db.getSetting(readerJustifyKey) == '1';
+      _showProgress = await db.getSetting(readerProgressKey) != '0';
+      _margin = (int.tryParse(await db.getSetting(readerMarginKey) ?? '') ?? 1)
+          .clamp(0, 2);
       // Ajustes do Perfil: manter a tela ligada e apagar o que já foi lido.
       if (await db.getSetting(keepScreenOnKey) != '0') WakelockPlus.enable();
       if (await db.getSetting(autoDeleteReadKey) == '1') {
@@ -945,7 +955,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             controller: _scroll,
             // Rolável mesmo com capítulo curto, para o gesto de avançar existir.
             physics: AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(28, 26, 28, 120),
+            padding: EdgeInsets.fromLTRB(
+              readerMargins[_margin],
+              26,
+              readerMargins[_margin],
+              120,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -975,7 +990,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       for (final paragraph in text.split('\n\n'))
                         Padding(
                           padding: EdgeInsets.only(bottom: _font * .9),
-                          child: Text(paragraph, style: style),
+                          child: Text(
+                            paragraph,
+                            style: style,
+                            textAlign: _justify
+                                ? TextAlign.justify
+                                : TextAlign.start,
+                          ),
                         ),
                     ],
                   ),
@@ -1009,6 +1030,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               child: ValueListenableBuilder<double>(
                 valueListenable: _progress,
                 builder: (_, value, _) {
+                  if (!_showProgress) return SizedBox.shrink();
                   final minutes = (words * (1 - value) / 200)
                       .ceil(); // ~200 palavras por minuto
                   return Column(

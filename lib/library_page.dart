@@ -14,6 +14,7 @@ import 'main.dart' show db;
 import 'novel_page.dart';
 import 'shell.dart' show islandHidden, libraryChanged, shellTab;
 import 'shelves.dart';
+import 'settings_pages.dart';
 import 'theme.dart';
 import 'translator.dart' show autoTranslator;
 import 'updates_page.dart';
@@ -72,6 +73,11 @@ class _LibraryPageState extends State<LibraryPage> {
   Set<String> _hidden = const {};
   String _shelf = defaultShelves.first;
   bool _grid = true, _working = false;
+  // Exibição (tela 45): compacta, colunas, contador, etiqueta de tipo e ordem.
+  bool _compact = false, _badge = true, _type = true;
+  int _cols = 3, _sort = 0;
+  Map<int, int> _recent = {}; // obra -> posição na ordem de última leitura
+
   final _selected = <int>{}; // ids marcados; não vazio = modo seleção
   final _coverTried =
       <int>{}; // uma tentativa de baixar a capa por abertura do app
@@ -97,14 +103,61 @@ class _LibraryPageState extends State<LibraryPage> {
     super.dispose();
   }
 
+  double _cardRatio(BuildContext context) {
+    final n = _cols + (_compact ? 1 : 0);
+    final w = (MediaQuery.sizeOf(context).width - 44 - 12 * (n - 1)) / n;
+    return w / (w * 1.5 + 58);
+  }
+
+  int _layout =
+      -1; // último layout lido dos ajustes; o botão do topo troca só na sessão
+
+  /// Ordena a estante conforme "Ordenar por" (a lista chega por título).
+  List<NovelRow> _sorted(List<NovelRow> list) {
+    double progress(NovelRow n) => n.total == 0 ? 0 : n.pointerOrd / n.total;
+    switch (_sort) {
+      case 0:
+        list.sort(
+          (a, b) =>
+              (_recent[a.id] ?? 1 << 30).compareTo(_recent[b.id] ?? 1 << 30),
+        );
+      case 1:
+        list.sort((a, b) => b.unread.compareTo(a.unread));
+      case 3:
+        list.sort((a, b) => b.id.compareTo(a.id));
+      case 4:
+        list.sort((a, b) => progress(b).compareTo(progress(a)));
+    }
+    return list;
+  }
+
   Future<void> _load() async {
     var novels = await db.novels();
     final shelves = await loadShelves(db);
     final hidden = hiddenUnlocked.value
         ? <String>{}
         : await loadHiddenShelves(db);
+    final layout = int.tryParse(await db.getSetting(libLayoutKey) ?? '') ?? 0;
+    final cols = int.tryParse(await db.getSetting(libColsKey) ?? '') ?? 3;
+    final badge = await db.getSetting(libBadgeKey) != '0';
+    final type = await db.getSetting(libTypeKey) != '0';
+    final sort = int.tryParse(await db.getSetting(libSortKey) ?? '') ?? 0;
+    final recent = <int, int>{};
+    for (final h in await db.history()) {
+      recent.putIfAbsent(h.novelId, () => recent.length);
+    }
     if (!mounted) return;
     setState(() {
+      if (layout != _layout) {
+        _layout = layout;
+        _grid = layout != 2;
+      }
+      _compact = layout == 1;
+      _cols = cols.clamp(2, 4);
+      _badge = badge;
+      _type = type;
+      _sort = sort;
+      _recent = recent;
       _novels = novels;
       _hidden = hidden;
       _shelves = shelves.where((s) => !hidden.contains(s)).toList();
@@ -413,7 +466,7 @@ class _LibraryPageState extends State<LibraryPage> {
                         ),
                       )
                     else ...[
-                      if (n.unread > 0)
+                      if (_badge && n.unread > 0)
                         Positioned(
                           top: 6,
                           right: 6,
@@ -436,29 +489,30 @@ class _LibraryPageState extends State<LibraryPage> {
                             ),
                           ),
                         ),
-                      Positioned(
-                        left: 6,
-                        bottom: 9,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 5,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xD1141210),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: const Text(
-                            'NOVEL',
-                            style: TextStyle(
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: .76,
-                              color: Color(0xFFF2EDE4),
+                      if (_type)
+                        Positioned(
+                          left: 6,
+                          bottom: 9,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xD1141210),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: const Text(
+                              'NOVEL',
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: .76,
+                                color: Color(0xFFF2EDE4),
+                              ),
                             ),
                           ),
                         ),
-                      ),
                     ],
                     // Progresso de leitura.
                     Positioned(
@@ -520,7 +574,9 @@ class _LibraryPageState extends State<LibraryPage> {
           color: stale == null ? scheme.onSurfaceVariant : scheme.error,
         ),
       ),
-      trailing: n.unread > 0 ? Badge(label: Text('${n.unread}')) : null,
+      trailing: _badge && n.unread > 0
+          ? Badge(label: Text('${n.unread}'))
+          : null,
       onTap: () => _open(n),
       onLongPress: () {
         // A seleção acontece na grade.
@@ -771,7 +827,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final visible =
         novels?.where((n) => !_hidden.contains(n.shelf)).toList() ??
         const <NovelRow>[];
-    final shown = visible.where((n) => n.shelf == _shelf).toList();
+    final shown = _sorted(visible.where((n) => n.shelf == _shelf).toList());
     final unread = shown.fold<int>(0, (a, n) => a + n.unread);
     return PopScope(
       // Voltar sai da seleção antes de sair do app.
@@ -875,11 +931,11 @@ class _LibraryPageState extends State<LibraryPage> {
                                 )
                               : _grid
                               ? GridView.count(
-                                  crossAxisCount: 3,
-                                  mainAxisSpacing: 18,
+                                  crossAxisCount: _cols + (_compact ? 1 : 0),
+                                  mainAxisSpacing: _compact ? 14 : 18,
                                   crossAxisSpacing: 12,
                                   // Capa 2:3 mais duas linhas de título e o aviso de checagem.
-                                  childAspectRatio: .5,
+                                  childAspectRatio: _cardRatio(context),
                                   padding: const EdgeInsets.fromLTRB(
                                     22,
                                     0,

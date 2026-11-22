@@ -3,6 +3,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import 'settings_page.dart';
 import 'theme.dart';
 
 /// Tela 35: versão e licenças. As demais linhas do design (novidades,
@@ -75,9 +76,44 @@ class _AboutPageState extends State<AboutPage> {
               style: TextStyle(fontSize: 13, color: palette.muted),
             ),
           ),
+          const GroupTitle('VERSÃO'),
+          GroupCard(
+            children: [
+              SettingRow(
+                Symbols.new_releases_rounded,
+                'Novidades da versão',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(builder: (_) => const WhatsNewPage()),
+                ),
+              ),
+            ],
+          ),
           const GroupTitle('LEGAL'),
           GroupCard(
             children: [
+              SettingRow(
+                Symbols.gavel_rounded,
+                'Termos de uso',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        const LegalPage('Termos de uso', LegalPage.terms),
+                  ),
+                ),
+              ),
+              SettingRow(
+                Symbols.shield_rounded,
+                'Política de privacidade',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        const LegalPage('Privacidade', LegalPage.privacy),
+                  ),
+                ),
+              ),
               SettingRow(
                 Symbols.code_rounded,
                 'Licenças de código aberto',
