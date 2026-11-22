@@ -16,16 +16,29 @@ import 'novel_page.dart';
 import 'onboarding_page.dart';
 import 'session.dart';
 import 'settings_page.dart';
+import 'reader_page.dart';
 import 'theme.dart';
 
 late final Db db;
 final navigatorKey = GlobalKey<NavigatorState>();
 
 /// Abre a tela da novel; se ela não existe mais (notificação antiga), não faz nada.
-Future<void> openNovel(int novelId) async {
-  if (await db.novel(novelId) == null) return;
+/// Abre a obra tocada na notificação; com [read] ("Ler agora"), vai direto
+/// ao capítulo onde você parou, ou ao seguinte se ele já foi lido.
+Future<void> openNovel(int novelId, [bool read = false]) async {
+  final novel = await db.novel(novelId);
+  if (novel == null) return;
+  final ord = novel.pointerOrd == 0
+      ? 1
+      : novel.pointerDone && novel.pointerOrd < novel.total
+      ? novel.pointerOrd + 1
+      : novel.pointerOrd;
   navigatorKey.currentState?.push(
-    MaterialPageRoute<void>(builder: (_) => NovelPage(novelId: novelId)),
+    MaterialPageRoute<void>(
+      builder: (_) => read
+          ? ReaderPage(novelId: novelId, ord: ord)
+          : NovelPage(novelId: novelId),
+    ),
   );
 }
 
@@ -39,7 +52,7 @@ Future<void> main() async {
     platform: WidgetsBinding.instance.platformDispatcher.platformBrightness,
   );
   await initNotifications(openNovel);
-  final launchId = await launchNovelId();
+  final launch = await launchTarget();
   anonymous.value = await db.getSetting(alwaysAnonymousKey) == '1';
   watchConnectivity();
   await applyWindowSecure();
@@ -77,8 +90,10 @@ Future<void> main() async {
     return;
   }
   _checkNow();
-  if (launchId != null) {
-    WidgetsBinding.instance.addPostFrameCallback((_) => openNovel(launchId));
+  if (launch != null) {
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => openNovel(launch.$1, launch.$2),
+    );
   }
 }
 

@@ -173,6 +173,7 @@ Future<CheckResult> checkAll(
   Duration gap = const Duration(seconds: 2),
   Future<void> Function(NovelRow novel, int count)? onNew,
   void Function(int done, int total)? onProgress,
+  bool announceDownloads = false,
 }) async {
   final added = <NovelRow, int>{};
   var failed = 0, blocked = false;
@@ -208,7 +209,7 @@ Future<CheckResult> checkAll(
         // Depois do aviso: deixa os próximos capítulos prontos para ler sem rede.
         if (next > 0 &&
             (dlShelves == null || dlShelves.contains(novel.shelf))) {
-          await downloadChapters(
+          final got = await downloadChapters(
             db,
             novel.id,
             afterOrd: novel.pointerOrd,
@@ -217,6 +218,9 @@ Future<CheckResult> checkAll(
             gap: gap,
             translate: await autoTranslator(db),
           );
+          if (announceDownloads && got > 0) {
+            await notifyDownloaded(db, novel.title, got);
+          }
         }
       }
     } on FetchException catch (e) {
@@ -238,44 +242,234 @@ String notificationText(String title, int count) =>
 
 // ------------------------------------------------------------ notificações
 
+/// Ajustes da tela 12.
+const notifyNewKey =
+        'notify_new', // novos capítulos; ligado por padrão
+    notifyDownloadsKey =
+        'notify_downloads', // downloads concluídos
+    notifyDeliveryKey =
+        'notify_delivery', // 'now' | 'daily' | 'weekly'
+    notifyQuietKey = 'notify_quiet'; // horário silencioso (22h–8h)
+const _digestKey = 'digest_pending', _digestDayKey = 'digest_day';
+
+/// Entre 22:00 e 08:00.
+bool inQuietHours(DateTime t) => t.hour >= 22 || t.hour < 8;
+
+/// O resumo sai uma vez por dia (ou só no domingo), na primeira checagem
+/// depois das 19h. [lastDay] é o dia do último resumo, como "2026-11-22".
+bool digestDue(String delivery, DateTime now, String? lastDay) {
+  if (delivery != 'daily' && delivery != 'weekly') return false;
+  if (now.hour < 19 || lastDay == _day(now)) return false;
+  return delivery == 'daily' || now.weekday == DateTime.sunday;
+}
+
+String _day(DateTime t) => '${t.year}-${t.month}-${t.day}';
+
+/// "Obra · Cap. 143" e a frase com o nome do capítulo e quantos esperam.
+(String, String) chapterNotification(
+  String title,
+  int latestOrd,
+  String latestTitle,
+  int pointerOrd,
+  int waiting,
+) => (
+  '$title · Cap. $latestOrd',
+  '“$latestTitle” saiu. '
+      '${pointerOrd > 0 ? 'Você parou no cap. $pointerOrd — ' : ''}'
+      '${waiting == 1 ? 'tem 1 te esperando' : 'tem $waiting te esperando'}.',
+);
+
 final _plugin = FlutterLocalNotificationsPlugin();
 
 int? _novelId(NotificationResponse? r) => int.tryParse(r?.payload ?? '');
 
-Future<void> initNotifications([void Function(int novelId)? onTap]) =>
-    _plugin.initialize(
-      settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-      ),
-      onDidReceiveNotificationResponse: (r) {
-        final id = _novelId(r);
-        if (id != null) onTap?.call(id);
-      },
-    );
-
-Future<void> notifyNew(NovelRow novel, int count) => _plugin.show(
-  id: novel.id,
-  title: notificationText(novel.title, count),
-  notificationDetails: const NotificationDetails(
-    android: AndroidNotificationDetails('new_chapters', 'Capítulos novos'),
+/// [onTap] recebe a obra e se o toque foi em "Ler agora".
+Future<void> initNotifications([
+  void Function(int novelId, bool read)? onTap,
+]) => _plugin.initialize(
+  settings: const InitializationSettings(
+    android: AndroidInitializationSettings('@mipmap/ic_launcher'),
   ),
-  payload: '${novel.id}',
+  onDidReceiveNotificationResponse: (r) {
+    final id = _novelId(r);
+    if (id != null) onTap?.call(id, r.actionId == 'read');
+  },
+  onDidReceiveBackgroundNotificationResponse: notificationAction,
 );
 
-/// Avisa de capítulos novos, respeitando a chave geral e o sino da obra.
+/// Ações que não abrem o app ("Baixar" e "Silenciar"), tratadas em segundo plano.
+@pragma('vm:entry-point')
+Future<void> notificationAction(NotificationResponse r) async {
+  final id = _novelId(r);
+  if (id == null) return;
+  WidgetsFlutterBinding.ensureInitialized();
+  final db = await Db.open();
+  try {
+    if (r.actionId == 'mute') {
+      await db.setNotifyLevel(id, 0);
+    } else if (r.actionId == 'download') {
+      final novel = await db.novel(id);
+      if (novel == null) return;
+      httpClient = BrowserClient(await customUserAgent(db));
+      await downloadChapters(db, id, afterOrd: novel.pointerOrd);
+    }
+    await _plugin.cancel(id: id);
+  } on Object catch (e) {
+    await db.addLog('ERRO', 'Notificação', '${r.actionId}: $e');
+  } finally {
+    await db.close();
+  }
+}
+
+/// Canal conforme o sino da obra e o horário silencioso.
+AndroidNotificationDetails _channel({
+  bool priority = false,
+  bool quiet = false,
+}) => quiet
+    ? const AndroidNotificationDetails(
+        'new_chapters_quiet',
+        'Capítulos novos (silencioso)',
+        importance: Importance.low,
+        priority: Priority.low,
+        playSound: false,
+        enableVibration: false,
+      )
+    : priority
+    ? const AndroidNotificationDetails(
+        'new_chapters_priority',
+        'Capítulos novos (prioridade)',
+        importance: Importance.max,
+        priority: Priority.max,
+      )
+    : const AndroidNotificationDetails('new_chapters', 'Capítulos novos');
+
+/// Notificação rica da tela 13: título, frase, capa e as três ações.
+Future<void> notifyNew(
+  NovelRow novel,
+  int count, {
+  ChapterRow? latest,
+  bool quiet = false,
+}) {
+  final base = _channel(priority: novel.notifyLevel == 2, quiet: quiet);
+  final (title, body) = latest == null
+      ? (notificationText(novel.title, count), null)
+      : chapterNotification(
+          novel.title,
+          latest.ord,
+          latest.title,
+          novel.pointerOrd,
+          novel.unread + count,
+        );
+  final cover = novel.cover;
+  return _plugin.show(
+    id: novel.id,
+    title: title,
+    body: body,
+    notificationDetails: NotificationDetails(
+      android: AndroidNotificationDetails(
+        base.channelId,
+        base.channelName,
+        importance: base.importance,
+        priority: base.priority,
+        playSound: base.playSound,
+        enableVibration: base.enableVibration,
+        largeIcon: cover == null ? null : ByteArrayAndroidBitmap(cover),
+        styleInformation: body == null ? null : BigTextStyleInformation(body),
+        actions: const [
+          AndroidNotificationAction(
+            'read',
+            'Ler agora',
+            showsUserInterface: true,
+          ),
+          AndroidNotificationAction('download', 'Baixar'),
+          AndroidNotificationAction('mute', 'Silenciar'),
+        ],
+      ),
+    ),
+    payload: '${novel.id}',
+  );
+}
+
+/// Avisa de capítulos novos respeitando a chave geral, "Novos capítulos", o
+/// sino da obra, a entrega (na hora ou resumo) e o horário silencioso.
 Future<void> notifyIfAllowed(Db db, NovelRow novel, int count) async {
-  if (!novel.notify || await db.getSetting(notificationsEnabledKey) == '0') {
+  if (novel.notifyLevel == 0 ||
+      await db.getSetting(notificationsEnabledKey) == '0' ||
+      await db.getSetting(notifyNewKey) == '0') {
     return;
   }
-  await notifyNew(novel, count);
+  final delivery = await db.getSetting(notifyDeliveryKey) ?? 'now';
+  // Prioridade fura o resumo: é para isso que ela serve.
+  if (delivery != 'now' && novel.notifyLevel != 2) {
+    final pending = _pending(await db.getSetting(_digestKey));
+    pending[novel.title] = (pending[novel.title] ?? 0) + count;
+    await db.setSetting(_digestKey, jsonEncode(pending));
+    return;
+  }
+  final chapters = await db.chapters(novel.id);
+  await notifyNew(
+    novel,
+    count,
+    latest: chapters.isEmpty ? null : chapters.first,
+    quiet:
+        await db.getSetting(notifyQuietKey) == '1' &&
+        inQuietHours(DateTime.now()),
+  );
+}
+
+Map<String, int> _pending(String? raw) {
+  try {
+    return (jsonDecode(raw ?? '{}') as Map).map(
+      (k, v) => MapEntry(k as String, v as int),
+    );
+  } on Object {
+    return {};
+  }
+}
+
+/// "Resumo do dia · N capítulos novos", quando for a hora e houver o que contar.
+Future<void> maybeSendDigest(Db db, {DateTime? now}) async {
+  final t = now ?? DateTime.now();
+  final delivery = await db.getSetting(notifyDeliveryKey) ?? 'now';
+  if (!digestDue(delivery, t, await db.getSetting(_digestDayKey))) return;
+  final pending = _pending(await db.getSetting(_digestKey));
+  if (pending.isEmpty) return;
+  final total = pending.values.fold<int>(0, (a, b) => a + b);
+  await db.setSetting(_digestKey, '{}');
+  await db.setSetting(_digestDayKey, _day(t));
+  final quiet = await db.getSetting(notifyQuietKey) == '1' && inQuietHours(t);
+  await _plugin.show(
+    id: 0,
+    title:
+        '${delivery == 'weekly' ? 'Resumo da semana' : 'Resumo do dia'} · $total ${total == 1 ? 'capítulo novo' : 'capítulos novos'}',
+    body: '${pending.keys.join(', ')}.',
+    notificationDetails: NotificationDetails(android: _channel(quiet: quiet)),
+  );
+}
+
+/// "Download concluído", quando o ajuste está ligado (só nos downloads automáticos).
+Future<void> notifyDownloaded(Db db, String title, int count) async {
+  if (await db.getSetting(notificationsEnabledKey) == '0' ||
+      await db.getSetting(notifyDownloadsKey) != '1') {
+    return;
+  }
+  await _plugin.show(
+    id: 1 << 20,
+    title: 'Download concluído',
+    body:
+        '$title · $count ${count == 1 ? 'capítulo pronto' : 'capítulos prontos'} para ler offline.',
+    notificationDetails: NotificationDetails(
+      android: _channel(quiet: inQuietHours(DateTime.now())),
+    ),
+  );
 }
 
 /// Id da novel, se o app foi aberto pelo toque numa notificação.
-Future<int?> launchNovelId() async {
+Future<(int, bool)?> launchTarget() async {
   final d = await _plugin.getNotificationAppLaunchDetails();
-  return d?.didNotificationLaunchApp == true
-      ? _novelId(d!.notificationResponse)
-      : null;
+  if (d?.didNotificationLaunchApp != true) return null;
+  final id = _novelId(d!.notificationResponse);
+  return id == null ? null : (id, d.notificationResponse?.actionId == 'read');
 }
 
 Future<bool> notificationsEnabled() async =>
@@ -316,6 +510,7 @@ Future<void> checkOnOpen(
   try {
     await db.setSetting(_lastAutoCheckKey, '$now');
     final r = await checkAll(db, onNew: onNew);
+    await maybeSendDigest(db);
     if (r.failed > 0) {
       await db.addLog(
         'AVISO',
@@ -384,7 +579,12 @@ void callbackDispatcher() {
     try {
       await initNotifications();
       httpClient = BrowserClient(await customUserAgent(db));
-      final r = await checkAll(db, onNew: (n, c) => notifyIfAllowed(db, n, c));
+      final r = await checkAll(
+        db,
+        onNew: (n, c) => notifyIfAllowed(db, n, c),
+        announceDownloads: true,
+      );
+      await maybeSendDigest(db);
       // Deixa rastro de cada rodada: sem isso não dá para saber se ela aconteceu.
       final summary =
           '${r.added.length} obra(s) com capítulo novo, ${r.failed} falha(s)'

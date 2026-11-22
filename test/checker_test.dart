@@ -186,4 +186,25 @@ void main() {
     });
     expect(events.every((e) => e.novelId == n.id && !e.read), isTrue);
   });
+
+  test('horário silencioso, resumo e texto da notificação', () {
+    expect(inQuietHours(DateTime(2026, 11, 22, 23)), isTrue);
+    expect(inQuietHours(DateTime(2026, 11, 22, 7, 59)), isTrue);
+    expect(inQuietHours(DateTime(2026, 11, 22, 8)), isFalse);
+    expect(inQuietHours(DateTime(2026, 11, 22, 21, 59)), isFalse);
+
+    final evening = DateTime(2026, 11, 22, 19, 5); // domingo
+    expect(digestDue('now', evening, null), isFalse);
+    expect(digestDue('daily', DateTime(2026, 11, 22, 18, 59), null), isFalse);
+    expect(digestDue('daily', evening, null), isTrue);
+    expect(digestDue('daily', evening, '2026-11-22'), isFalse); // já saiu hoje
+    expect(digestDue('weekly', evening, null), isTrue);
+    expect(digestDue('weekly', DateTime(2026, 11, 23, 19, 5), null), isFalse); // segunda
+
+    expect(chapterNotification('Obra', 143, 'A promessa', 128, 15), (
+      'Obra · Cap. 143',
+      '“A promessa” saiu. Você parou no cap. 128 — tem 15 te esperando.',
+    ));
+    expect(chapterNotification('Obra', 1, 'Início', 0, 1).$2, '“Início” saiu. tem 1 te esperando.');
+  });
 }

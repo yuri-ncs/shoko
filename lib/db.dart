@@ -23,6 +23,9 @@ class NovelRow {
   /// Avisar de capítulos novos desta obra (o sino da tela de notificações).
   final bool notify;
 
+  /// O sino da obra: 0 silenciada, 1 padrão, 2 prioridade (som e destaque).
+  final int notifyLevel;
+
   /// O capítulo do ponto de leitura já tem o texto guardado (dá para continuar sem rede).
   final bool currentDownloaded;
 
@@ -66,6 +69,7 @@ class NovelRow {
       downloaded = m['downloaded'] as int,
       cover = m['cover'] as Uint8List?,
       notify = m['notify'] != 0,
+      notifyLevel = (m['notify'] as int?) ?? 1,
       currentDownloaded = m['current_downloaded'] == 1,
       shelf = (m['shelf'] as String?) ?? 'Lendo',
       pointerDone = m['pointer_done'] != 0,
@@ -672,6 +676,13 @@ ORDER BY h.read_at DESC, h.id DESC LIMIT 300''');
 
   Future<void> markAllEventsRead() =>
       _db.update('events', {'read': 1}, where: 'read = 0');
+
+  Future<void> setNotifyLevel(int novelId, int level) => _db.update(
+    'novels',
+    {'notify': level},
+    where: 'id = ?',
+    whereArgs: [novelId],
+  );
 
   Future<void> setNotify(int novelId, bool notify) => _db.update(
     'novels',
