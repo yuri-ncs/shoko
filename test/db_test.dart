@@ -56,6 +56,20 @@ void main() {
     expect(await syncTranslationCache(db), 0); // nada mudou
   });
 
+  test('dados da obra e data de chegada dos capítulos novos', () async {
+    var n = (await db.novels()).single;
+    expect(n.author, '');
+    await db.saveMeta(
+        id, NovelInfo('x', 'X', '', ch(5), author: 'Autora', status: 'OnGoing', synopsis: 'Resumo.'));
+    n = (await db.novels()).single;
+    expect([n.author, n.status, n.synopsis], ['Autora', 'OnGoing', 'Resumo.']);
+    await db.appendChapters(id, refs(6, 7), ch(7), t1);
+    final chapters = await db.chapters(id);
+    // Os do cadastro não têm data; os que chegaram na checagem têm.
+    expect(chapters.where((c) => c.addedAt != null).map((c) => c.ord).toSet(), {6, 7});
+    expect(chapters.firstWhere((c) => c.ord == 7).addedAt, t1);
+  });
+
   test('categorias, registros, redefinir e apagar tudo', () async {
     await db.setShelf([id], 'Isekai');
     expect(await db.shelfCounts(), {'Isekai': 1});

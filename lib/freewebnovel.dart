@@ -53,7 +53,25 @@ NovelInfo parseNovel(String body, String slug) {
     throw const ParseException('página da novel sem título ou último capítulo');
   }
   final cover = doc.querySelector('div.pic img')?.attributes['src'];
-  return NovelInfo(slug, title, cover == null ? '' : _abs(cover), _abs(latest));
+  String meta(String name) =>
+      doc
+          .querySelector('meta[property="og:novel:$name"]')
+          ?.attributes['content']
+          ?.trim() ??
+      '';
+  return NovelInfo(
+    slug,
+    title,
+    cover == null ? '' : _abs(cover),
+    _abs(latest),
+    author: meta('author'),
+    status: meta('status'),
+    synopsis: doc
+        .querySelectorAll('div.m-desc div.inner p')
+        .map((p) => p.text.trim())
+        .where((t) => t.isNotEmpty)
+        .join('\n\n'),
+  );
 }
 
 /// Resposta JSON de `/novel/<slug>?ajax=chapters&page=N`.

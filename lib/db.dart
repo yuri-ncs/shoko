@@ -29,6 +29,9 @@ class NovelRow {
   /// Estante (categoria) em que a obra está: Lendo, Planejo, Concluídos ou uma própria.
   final String shelf;
 
+  /// Autor, situação ("OnGoing", "Completed") e sinopse, como o site traz.
+  final String author, status, synopsis;
+
   /// O capítulo do ponteiro foi lido até o fim. Aberto e largado no meio não
   /// conta como lido: continua nos "não lidos".
   final bool pointerDone;
@@ -65,7 +68,10 @@ class NovelRow {
       notify = m['notify'] != 0,
       currentDownloaded = m['current_downloaded'] == 1,
       shelf = (m['shelf'] as String?) ?? 'Lendo',
-      pointerDone = m['pointer_done'] != 0;
+      pointerDone = m['pointer_done'] != 0,
+      author = (m['author'] as String?) ?? '',
+      status = (m['status'] as String?) ?? '',
+      synopsis = (m['synopsis'] as String?) ?? '';
 }
 
 class ChapterRow {
@@ -79,6 +85,10 @@ class ChapterRow {
   /// O texto já está guardado (vale também na listagem, que não traz o texto).
   final bool downloaded;
 
+  /// Quando o app viu o capítulo chegar numa checagem; null nos que já
+  /// existiam ao adicionar a obra (o site não informa datas).
+  final DateTime? addedAt;
+
   ChapterRow.fromMap(Map<String, Object?> m)
     : id = m['id'] as int,
       novelId = m['novel_id'] as int,
@@ -87,7 +97,10 @@ class ChapterRow {
       url = m['url'] as String,
       content = m['content'] as String?,
       translated = m['translated'] as String?,
-      downloaded = m['downloaded'] == 1 || m['content'] != null;
+      downloaded = m['downloaded'] == 1 || m['content'] != null,
+      addedAt = m['added_at'] == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(m['added_at'] as int);
 }
 
 /// Um item da central de notificações.
@@ -127,6 +140,16 @@ CREATE TABLE logs(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, level TEXT NOT NU
   source TEXT NOT NULL, message TEXT NOT NULL)''';
 const _logsIndex = 'CREATE INDEX logs_at ON logs(at)';
 
+/// Versão 9: dados da página da obra e quando cada capítulo novo chegou.
+Future<void> _v9(DatabaseExecutor db) async {
+  for (final column in const ['author', 'status', 'synopsis']) {
+    await db.execute(
+      "ALTER TABLE novels ADD COLUMN $column TEXT NOT NULL DEFAULT ''",
+    );
+  }
+  await db.execute('ALTER TABLE chapters ADD COLUMN added_at INTEGER');
+}
+
 class HistoryRow {
   final int id, novelId, ord;
   final String title, novelTitle, coverUrl;
@@ -158,7 +181,7 @@ class Db {
     final db = await f.openDatabase(
       path ?? p.join(await f.getDatabasesPath(), 'shoko.db'),
       options: OpenDatabaseOptions(
-        version: 8,
+        version: 9,
         // A tela e a tarefa diária abrem o mesmo arquivo; com instância única,
         // o close() de uma fecharia a conexão da outra.
         singleInstance: false,
@@ -191,6 +214,7 @@ class Db {
             await db.execute(_logsTable);
             await db.execute(_logsIndex);
           }
+          if (from < 9) await _v9(db);
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -211,6 +235,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
           await db.execute(_historyTable);
           await db.execute(_logsTable);
           await db.execute(_logsIndex);
+          await _v9(db);
         },
       ),
     );
@@ -246,6 +271,9 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
       'cover_url': info.coverUrl,
       'latest_url': info.latestChapterUrl,
       'checked_at': now.millisecondsSinceEpoch,
+      'author': info.author,
+      'status': info.status,
+      'synopsis': info.synopsis,
     });
     await _insertChapters(tx, id, chapters, 0);
     return id;
@@ -310,6 +338,7 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
         'ord',
         'title',
         'url',
+        'added_at',
         'content IS NOT NULL AS downloaded',
       ],
       where: 'novel_id = ?',
@@ -733,6 +762,13 @@ WHERE content IS NOT NULL
       refs,
       (max.first['m'] as int?) ?? 0,
     );
+    // Os que acabaram de entrar ganham a data de chegada (selo NOVO e data na lista).
+    await tx.update(
+      'chapters',
+      {'added_at': now.millisecondsSinceEpoch},
+      where: 'novel_id = ? AND ord > ? AND added_at IS NULL',
+      whereArgs: [novelId, (max.first['m'] as int?) ?? 0],
+    );
     await tx.update(
       'novels',
       {'latest_url': latestUrl, 'checked_at': now.millisecondsSinceEpoch},
@@ -741,6 +777,14 @@ WHERE content IS NOT NULL
     );
     return inserted;
   });
+
+  /// Atualiza autor, situação e sinopse com o que a página da obra traz agora.
+  Future<void> saveMeta(int novelId, NovelInfo info) => _db.update(
+    'novels',
+    {'author': info.author, 'status': info.status, 'synopsis': info.synopsis},
+    where: 'id = ?',
+    whereArgs: [novelId],
+  );
 
   Future<void> markChecked(int novelId, DateTime now) => _db.update(
     'novels',

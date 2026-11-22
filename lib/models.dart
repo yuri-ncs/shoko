@@ -5,7 +5,18 @@ class SearchResult {
 
 class NovelInfo {
   final String slug, title, coverUrl, latestChapterUrl;
-  const NovelInfo(this.slug, this.title, this.coverUrl, this.latestChapterUrl);
+
+  /// Dados da página da obra; vazios quando o site não traz.
+  final String author, status, synopsis;
+  const NovelInfo(
+    this.slug,
+    this.title,
+    this.coverUrl,
+    this.latestChapterUrl, {
+    this.author = '',
+    this.status = '',
+    this.synopsis = '',
+  });
 }
 
 class ChapterRef {

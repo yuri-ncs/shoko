@@ -38,6 +38,11 @@ void main() {
       expect(n.title, 'Bollywoods King');
       expect(n.coverUrl, startsWith('https://freewebnovel.com/'));
       expect(n.latestChapterUrl, startsWith('https://freewebnovel.com/novel/bollywoods-king/chapter-'));
+      // Dados da página da obra (tela 06): autor, situação e sinopse.
+      expect(n.author, isNotEmpty);
+      expect(n.status, isNotEmpty);
+      expect(n.synopsis.length, greaterThan(40));
+      expect(n.synopsis, isNot(contains('<')));
     });
 
     test('parseIndexJson: ordem crescente e último = último da novel', () {

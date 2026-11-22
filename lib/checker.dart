@@ -27,6 +27,7 @@ Future<int> checkNovel(
   DateTime? now,
 }) async {
   final info = await fetchNovel(novel.slug, client: client);
+  await db.saveMeta(novel.id, info);
   if (info.latestChapterUrl == novel.latestUrl) {
     await db.markChecked(novel.id, now ?? DateTime.now());
     return 0;

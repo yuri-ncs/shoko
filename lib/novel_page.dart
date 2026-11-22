@@ -1,11 +1,13 @@
 import 'dart:ui';
 
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'checker.dart' show downloadAllowed, downloadChapters;
 import 'db.dart';
+import 'freewebnovel.dart' show baseUrl;
 import 'gaps.dart';
 import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
@@ -15,6 +17,33 @@ import 'theme.dart';
 import 'translator.dart' show autoTranslator;
 
 /// Detalhes da obra (tela 06): capa, continuar, lacunas na própria lista.
+/// "hoje", "ontem" ou "22 nov": quando o capítulo chegou.
+String _when(DateTime at) {
+  final now = DateTime.now();
+  final days = DateTime(
+    now.year,
+    now.month,
+    now.day,
+  ).difference(DateTime(at.year, at.month, at.day)).inDays;
+  if (days == 0) return 'hoje';
+  if (days == 1) return 'ontem';
+  const months = [
+    'jan',
+    'fev',
+    'mar',
+    'abr',
+    'mai',
+    'jun',
+    'jul',
+    'ago',
+    'set',
+    'out',
+    'nov',
+    'dez',
+  ];
+  return '${at.day} ${months[at.month - 1]}';
+}
+
 class NovelPage extends StatefulWidget {
   final int novelId;
   const NovelPage({super.key, required this.novelId});
@@ -24,6 +53,7 @@ class NovelPage extends StatefulWidget {
 }
 
 class _NovelPageState extends State<NovelPage> {
+  bool _more = false; // sinopse aberta
   NovelRow? _novel;
   List<ChapterRow> _chapters = []; // mais novo primeiro, como vem do banco
   Map<int, Gap> _gaps = {}; // ord do capítulo depois da falha -> falha
@@ -228,10 +258,30 @@ class _NovelPageState extends State<NovelPage> {
                       'Voltar',
                       () => Navigator.pop(context),
                     ),
-                    _round(
-                      Symbols.delete_rounded,
-                      'Remover da biblioteca',
-                      _remove,
+                    Row(
+                      spacing: 8,
+                      children: [
+                        _round(
+                          Symbols.share_rounded,
+                          'Copiar link da obra',
+                          () async {
+                            await Clipboard.setData(
+                              ClipboardData(
+                                text: '$baseUrl/novel/${novel.slug}',
+                              ),
+                            );
+                            if (!mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Link copiado')),
+                            );
+                          },
+                        ),
+                        _round(
+                          Symbols.delete_rounded,
+                          'Remover da biblioteca',
+                          _remove,
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -265,7 +315,7 @@ class _NovelPageState extends State<NovelPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'NOVEL',
+                            'NOVEL${const {'ongoing': ' · EM ANDAMENTO', 'completed': ' · COMPLETO'}[novel.status.toLowerCase()] ?? ''}',
                             style: TextStyle(
                               fontSize: 10.5,
                               fontWeight: FontWeight.w700,
@@ -281,6 +331,18 @@ class _NovelPageState extends State<NovelPage> {
                               height: .98,
                             ),
                           ),
+                          if (novel.author.isNotEmpty) ...[
+                            SizedBox(height: 7),
+                            Text(
+                              novel.author,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -359,6 +421,42 @@ class _NovelPageState extends State<NovelPage> {
                   ],
                 ),
               ),
+              // Sinopse: três linhas, com "Ler mais" para abrir o resto.
+              if (novel.synopsis.isNotEmpty)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(22, 16, 22, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        novel.synopsis,
+                        maxLines: _more ? null : 3,
+                        overflow: _more ? null : TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          height: 1.55,
+                          color: shokoSoft,
+                        ),
+                      ),
+                      Press(
+                        child: InkWell(
+                          onTap: () => setState(() => _more = !_more),
+                          child: Padding(
+                            padding: EdgeInsets.only(top: 6, bottom: 2),
+                            child: Text(
+                              _more ? 'Ler menos' : 'Ler mais',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: accentText,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               Container(
                 margin: EdgeInsets.fromLTRB(22, 18, 22, 0),
                 padding: EdgeInsets.fromLTRB(14, 10, 12, 10),
@@ -528,18 +626,47 @@ class _NovelPageState extends State<NovelPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Cap. ${c.ord}',
-                    style: TextStyle(
-                      fontSize: 15,
-                      // Não lido = cor cheia e negrito; lido = apagado.
-                      fontWeight: FontWeight.w600,
-                      color: read ? shokoDim : scheme.onSurface,
-                    ),
+                  Row(
+                    children: [
+                      Text(
+                        'Cap. ${c.ord}',
+                        style: TextStyle(
+                          fontSize: 15,
+                          // Não lido = cor cheia e negrito; lido = apagado.
+                          fontWeight: FontWeight.w600,
+                          color: read ? shokoDim : scheme.onSurface,
+                        ),
+                      ),
+                      // NOVO: chegou numa checagem e ainda não foi lido.
+                      if (c.addedAt != null && !read) ...[
+                        SizedBox(width: 8),
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: .14),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            'NOVO',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: .8,
+                              color: accentText,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                   SizedBox(height: 3),
                   Text(
-                    c.title,
+                    c.addedAt == null
+                        ? c.title
+                        : '${c.title} · ${_when(c.addedAt!)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
