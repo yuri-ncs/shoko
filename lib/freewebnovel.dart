@@ -64,6 +64,7 @@ NovelInfo parseNovel(String body, String slug) {
     title,
     cover == null ? '' : _abs(cover),
     _abs(latest),
+    url: '$baseUrl/novel/$slug',
     author: meta('author'),
     status: meta('status'),
     synopsis: doc

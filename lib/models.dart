@@ -1,6 +1,14 @@
 class SearchResult {
   final String slug, title, coverUrl;
-  const SearchResult(this.slug, this.title, this.coverUrl);
+
+  /// A fonte que devolveu este resultado.
+  final String sourceId;
+  const SearchResult(
+    this.slug,
+    this.title,
+    this.coverUrl, {
+    this.sourceId = 'freewebnovel',
+  });
 }
 
 class NovelInfo {
@@ -8,6 +16,9 @@ class NovelInfo {
 
   /// Dados da página da obra; vazios quando o site não traz.
   final String author, status, synopsis;
+
+  /// Endereço da obra no site, para "Copiar link"; vazio se a fonte não informa.
+  final String url;
   const NovelInfo(
     this.slug,
     this.title,
@@ -16,6 +27,7 @@ class NovelInfo {
     this.author = '',
     this.status = '',
     this.synopsis = '',
+    this.url = '',
   });
 }
 

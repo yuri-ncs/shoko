@@ -1,0 +1,79 @@
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
+
+import 'freewebnovel.dart' as fwn;
+import 'models.dart';
+import 'source.dart';
+
+/// Id da fonte de fábrica; reservado (nenhum repositório pode usá-lo).
+const builtinSourceId = 'freewebnovel';
+
+/// A fonte de fábrica: o código que o app sempre teve, atrás do contrato.
+class FreewebnovelSource implements Source {
+  /// Só os testes passam um cliente; no app vale o `httpClient` global.
+  final http.Client? client;
+  const FreewebnovelSource({this.client});
+
+  @override
+  String get id => builtinSourceId;
+  @override
+  String get name => 'freewebnovel.com';
+  @override
+  String get lang => 'en';
+
+  @override
+  Future<List<SearchResult>> search(String query) =>
+      fwn.search(query, client: client);
+
+  @override
+  Future<NovelInfo> novel(String key) => fwn.fetchNovel(key, client: client);
+
+  @override
+  Future<List<ChapterRef>> chapters(String key, {String? afterUrl}) =>
+      afterUrl == null
+      ? fwn.fetchAllChapters(key, client: client)
+      : fwn.fetchNewChapters(key, afterUrl, client: client);
+
+  @override
+  Future<ChapterContent> chapter(String url) =>
+      fwn.fetchChapter(url, client: client);
+
+  @override
+  Future<Uint8List?> cover(String url) async {
+    if (url.isEmpty) return null;
+    try {
+      final r = await (client ?? fwn.httpClient).get(Uri.parse(url));
+      return r.statusCode == 200 ? r.bodyBytes : null;
+    } on Exception {
+      return null;
+    }
+  }
+}
+
+/// As fontes instaladas. Carregado do banco ao abrir o app e na tarefa de
+/// segundo plano.
+class SourceRegistry {
+  var _all = <Source>[const FreewebnovelSource()];
+  var _enabled = <String>{builtinSourceId};
+
+  /// [all] na ordem de prioridade; [enabledIds] são as que entram na busca.
+  void set(List<Source> all, Set<String> enabledIds) {
+    _all = all;
+    _enabled = enabledIds;
+  }
+
+  /// A fonte de uma obra, ligada ou não: desligar só tira da busca.
+  Source? byId(String id) {
+    for (final s in _all) {
+      if (s.id == id) return s;
+    }
+    return null;
+  }
+
+  List<Source> get all => List.unmodifiable(_all);
+  List<Source> get enabled =>
+      _all.where((s) => _enabled.contains(s.id)).toList();
+}
+
+final sourceRegistry = SourceRegistry();
