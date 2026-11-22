@@ -755,7 +755,10 @@ class _LibraryPageState extends State<LibraryPage> {
                           children: [
                             TextSpan(
                               text:
-                                  '  ${all.where((n) => n.shelf == s).length}',
+                                  // Na seleção, só a aba ativa mostra a contagem.
+                                  _selecting && s != _shelf
+                                  ? ''
+                                  : '  ${all.where((n) => n.shelf == s).length}',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500,
@@ -916,7 +919,8 @@ class _LibraryPageState extends State<LibraryPage> {
                 if (visible.isNotEmpty ||
                     _shelves.length > defaultShelves.length)
                   _tabs(visible),
-                if (shown.isNotEmpty)
+                if (shown.isNotEmpty && _selecting) const SizedBox(height: 16),
+                if (shown.isNotEmpty && !_selecting)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(22, 14, 22, 12),
                     child: Row(
@@ -970,7 +974,17 @@ class _LibraryPageState extends State<LibraryPage> {
                 if (_working) const LinearProgressIndicator(minHeight: 2),
                 Expanded(
                   child: novels == null
-                      ? const SizedBox.shrink()
+                      // Carregando: esqueleto, nunca tela vazia nem spinner.
+                      ? ListView(
+                          physics: const NeverScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(22, 18, 22, 0),
+                          children: const [
+                            SkeletonRow(),
+                            SkeletonRow(),
+                            SkeletonRow(),
+                            SkeletonRow(),
+                          ],
+                        )
                       : RefreshIndicator(
                           onRefresh: _refresh,
                           child: shown.isEmpty

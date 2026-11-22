@@ -23,6 +23,7 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   List<NovelRow> _novels = [];
+  bool _loaded = false; // até a primeira resposta do banco, mostra o esqueleto
   int _unread = 0; // avisos não lidos na central
 
   bool get _offline => offline.value;
@@ -49,6 +50,7 @@ class _HomePageState extends State<HomePage> {
     final unread = await db.unreadEvents();
     if (!mounted) return;
     setState(() {
+      _loaded = true;
       _novels = novels;
       _unread = unread;
     });
@@ -62,25 +64,27 @@ class _HomePageState extends State<HomePage> {
     libraryChanged.value++;
   }
 
-  Widget _sectionHeader(String title) => Padding(
+  Widget _sectionHeader(String title, {bool more = true}) => Padding(
     padding: EdgeInsets.fromLTRB(22, 0, 10, 0),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(child: Text(title, style: sectionTitle())),
-        TextButton(
-          style: TextButton.styleFrom(
-            foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
-            textStyle: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+        if (!more) const SizedBox(height: 48),
+        if (more)
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+              textStyle: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+            ),
+            onPressed: () => shellTab.value = 1,
+            child: Text('Ver tudo'),
           ),
-          onPressed: () => shellTab.value = 1,
-          child: Text('Ver tudo'),
-        ),
       ],
     ),
   );
 
-  Widget _continueCard(NovelRow n) {
+  Widget _continueCard(NovelRow n, {bool wide = false}) {
     final scheme = Theme.of(context).colorScheme;
     return Semantics(
       button: true,
@@ -91,11 +95,21 @@ class _HomePageState extends State<HomePage> {
           child: Opacity(
             opacity: _offline && !n.currentDownloaded ? .5 : 1,
             child: Container(
-              width: 290,
+              width: wide ? double.infinity : 290,
               padding: EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: scheme.surfaceContainer,
                 borderRadius: BorderRadius.circular(18),
+                // Tema claro: cartão branco com uma sombra curta.
+                boxShadow: palette.light
+                    ? const [
+                        BoxShadow(
+                          color: Color(0x0F1F1B17),
+                          blurRadius: 2,
+                          offset: Offset(0, 1),
+                        ),
+                      ]
+                    : null,
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -385,9 +399,25 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
           SizedBox(height: 14),
-          _sectionHeader('Continuar lendo'),
+          _sectionHeader('Continuar lendo', more: !_offline),
           SizedBox(height: 4),
-          if (reading.isEmpty)
+          if (!_loaded)
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: 22),
+              child: Column(children: const [SkeletonRow(), SkeletonRow()]),
+            )
+          else if (_offline && reading.isNotEmpty)
+            // Sem internet: cartões empilhados, na largura da tela.
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: 22),
+              child: Column(
+                spacing: 10,
+                children: [
+                  for (final n in reading) _continueCard(n, wide: true),
+                ],
+              ),
+            )
+          else if (reading.isEmpty)
             Padding(
               padding: EdgeInsets.symmetric(horizontal: 22, vertical: 8),
               child: Text(
@@ -410,7 +440,7 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
           SizedBox(height: 26),
-          _sectionHeader('Novos capítulos'),
+          _sectionHeader('Novos capítulos', more: !_offline),
           if (_offline)
             Padding(
               padding: EdgeInsets.fromLTRB(22, 8, 22, 0),
@@ -430,7 +460,7 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             )
-          else if (fresh.isEmpty)
+          else if (_loaded && fresh.isEmpty)
             Padding(
               padding: EdgeInsets.symmetric(horizontal: 22, vertical: 8),
               child: Text(

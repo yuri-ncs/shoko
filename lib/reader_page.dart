@@ -135,8 +135,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
   }
 
+  bool _retrying =
+      false; // tentando de novo, com o cartão de erro ainda na tela
+
   Future<void> _load({bool retried = false}) async {
-    setState(() => _failed = false);
+    // Depois de uma falha, o cartão fica e o botão vira "Tentando…".
+    setState(() => _retrying = _failed);
     try {
       var chapter = await db.chapter(widget.novelId, widget.ord);
       if (chapter == null) throw ParseException('capítulo removido');
@@ -187,6 +191,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (!mounted) return;
       final themeIndex = readerPalettes.indexWhere((p) => p.label == theme);
       setState(() {
+        _failed = false;
+        _retrying = false;
         _chapter = chapter;
         _novelTitle = novel?.title ?? '';
         _coverUrl = novel?.coverUrl ?? '';
@@ -230,6 +236,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       }
       if (mounted) {
         setState(() {
+          _retrying = false;
           _failed = true;
           _error = switch (e) {
             FetchException(:final message) => message,
@@ -833,11 +840,39 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               ),
             ),
             SizedBox(height: 18),
-            FilledButton.icon(
-              icon: Icon(Symbols.refresh_rounded, size: 20),
-              label: Text('Tentar de novo'),
-              onPressed: () => _load(),
-            ),
+            if (_retrying)
+              Container(
+                height: 52,
+                padding: EdgeInsets.symmetric(horizontal: 22),
+                decoration: BoxDecoration(
+                  color: p.chip,
+                  borderRadius: BorderRadius.circular(26),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: p.acc,
+                      ),
+                    ),
+                    SizedBox(width: 10),
+                    Text(
+                      'Tentando…',
+                      style: TextStyle(fontSize: 15, color: p.fg),
+                    ),
+                  ],
+                ),
+              )
+            else
+              FilledButton.icon(
+                icon: Icon(Symbols.refresh_rounded, size: 20),
+                label: Text('Tentar de novo'),
+                onPressed: () => _load(),
+              ),
           ],
         ),
       ),
