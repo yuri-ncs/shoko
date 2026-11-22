@@ -243,14 +243,17 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
     final now = _now(widget.index);
     final inner =
         now.widths.fold(0.0, (a, b) => a + b) + _itemGap * (_tabs.length - 1);
+    // A mola passa do alvo; a pílula nunca sai da ilha: as bordas param nas dela.
+    final pillLeft = now.left.clamp(0.0, inner);
+    final pillRight = now.right.clamp(pillLeft, inner);
     final layer = SizedBox(
       width: inner,
       height: _itemSize,
       child: Stack(
         children: [
           Positioned(
-            left: now.left,
-            width: (now.right - now.left).clamp(0, double.infinity),
+            left: pillLeft,
+            width: pillRight - pillLeft,
             top: 0,
             height: _itemSize,
             child: DecoratedBox(
