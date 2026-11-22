@@ -66,9 +66,26 @@ void main() {
         http.Response('{"choices":[]}', 200),
         reply('   '),
       ]) {
-        await expectLater(aiTranslate(cfg, 'a', client: MockClient((_) async => r)),
+        await expectLater(
+            aiTranslate(cfg, 'a', client: MockClient((_) async => r), retryWaits: const []),
             throwsA(isA<TranslateException>()));
       }
+    });
+
+    test('servidor lotado: tenta de novo e traduz; o erro traz o motivo do servidor', () async {
+      var calls = 0;
+      final out = await aiTranslate(cfg, 'a',
+          retryWaits: const [Duration.zero],
+          client: MockClient((_) async => ++calls == 1 ? http.Response('busy', 503) : reply('b')));
+      expect(out, 'b');
+      expect(calls, 2);
+      await expectLater(
+          aiTranslate(cfg, 'a',
+              retryWaits: const [],
+              client: MockClient(
+                  (_) async => http.Response('[{"error":{"message":"modelo não existe"}}]', 404))),
+          throwsA(isA<TranslateException>()
+              .having((e) => e.message, 'message', contains('modelo não existe'))));
     });
 
     test('endereço ou modelo em branco é recusado antes de chamar a rede', () async {

@@ -66,6 +66,10 @@ Future<String> aiTranslate(
   String text, {
   http.Client? client,
   int maxChars = 6000,
+  List<Duration> retryWaits = const [
+    Duration(seconds: 3),
+    Duration(seconds: 10),
+  ],
 }) async {
   if (cfg.url.trim().isEmpty || cfg.model.trim().isEmpty) {
     throw const TranslateException('endereço ou modelo da IA não configurado');
@@ -78,28 +82,36 @@ Future<String> aiTranslate(
   try {
     final out = <String>[];
     for (final chunk in chunkParagraphs(text, maxChars)) {
-      final http.Response r;
-      try {
-        r = await c
-            .post(
-              url,
-              headers: {
-                'Content-Type': 'application/json',
-                if (cfg.key.isNotEmpty) 'Authorization': 'Bearer ${cfg.key}',
-              },
-              body: jsonEncode({
-                'model': cfg.model.trim(),
-                'stream': false,
-                'messages': [
-                  {'role': 'system', 'content': _systemPrompt},
-                  {'role': 'user', 'content': chunk},
-                ],
-              }),
-            )
-            // Modelo local pode levar minutos por pedaço.
-            .timeout(const Duration(minutes: 10));
-      } on Exception catch (e) {
-        throw TranslateException('servidor de IA não respondeu: $e');
+      http.Response r;
+      // Servidor lotado (503) ou limite por minuto (429): espera e tenta de novo.
+      for (var attempt = 0; ; attempt++) {
+        try {
+          r = await c
+              .post(
+                url,
+                headers: {
+                  'Content-Type': 'application/json',
+                  if (cfg.key.isNotEmpty) 'Authorization': 'Bearer ${cfg.key}',
+                },
+                body: jsonEncode({
+                  'model': cfg.model.trim(),
+                  'stream': false,
+                  'messages': [
+                    {'role': 'system', 'content': _systemPrompt},
+                    {'role': 'user', 'content': chunk},
+                  ],
+                }),
+              )
+              // Modelo local pode levar minutos por pedaço.
+              .timeout(const Duration(minutes: 10));
+        } on Exception catch (e) {
+          throw TranslateException('servidor de IA não respondeu: $e');
+        }
+        if (attempt >= retryWaits.length ||
+            !const {429, 500, 503}.contains(r.statusCode)) {
+          break;
+        }
+        await Future<void>.delayed(retryWaits[attempt]);
       }
       if (r.statusCode != 200) {
         // O motivo vem no corpo (chave inválida, modelo inexistente, cota…).
