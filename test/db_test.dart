@@ -687,4 +687,44 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
       ]);
     },
   );
+
+  test('prévia: abrir uma obra da busca não a põe na biblioteca', () async {
+    final previewId = await db.addNovel(
+      const NovelInfo('previa', 'Prévia', '', 'https://x.example/p/2'),
+      const [
+        ChapterRef('C1', 'https://x.example/p/1'),
+        ChapterRef('C2', 'https://x.example/p/2'),
+      ],
+      t0,
+      source: 'teste/x',
+      inLibrary: false,
+    );
+    // Dá para abrir e ler, mas não aparece em nenhuma listagem da biblioteca.
+    expect((await db.novel(previewId))!.inLibrary, isFalse);
+    expect((await db.chapters(previewId)).length, 2);
+    expect((await db.novels()).map((n) => n.id), [id]);
+    expect((await db.shelfCounts()).values.fold<int>(0, (a, b) => a + b), 1);
+    expect(await db.novelsOfSource('teste/x'), 0);
+    expect((await db.exportData())['novels'], hasLength(1));
+
+    // Ler na prévia guarda progresso; ao adicionar, ele continua lá.
+    await db.openChapter(previewId, 2);
+    await db.addToLibrary(previewId);
+    final added = (await db.novels()).firstWhere((n) => n.id == previewId);
+    expect([added.inLibrary, added.pointerOrd], [true, 2]);
+
+    // Prévia abandonada some com capítulos e histórico; a biblioteca fica.
+    final other = await db.addNovel(
+      const NovelInfo('outra', 'Outra', '', 'https://x.example/o/1'),
+      const [ChapterRef('C1', 'https://x.example/o/1')],
+      t0,
+      source: 'teste/x',
+      inLibrary: false,
+    );
+    await db.addHistory(other, 1, 'C1', t0);
+    expect(await db.purgePreviews(), 1);
+    expect(await db.novel(other), isNull);
+    expect(await db.chapters(other), isEmpty);
+    expect((await db.novels()).length, 2);
+  });
 }

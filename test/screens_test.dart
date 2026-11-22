@@ -494,6 +494,49 @@ $js
       );
     });
     await shot(t, '06-obra-sem-fonte', NovelPage(novelId: id));
+  });
+  testWidgets('06-obra-previa', (t) async {
+    late int id;
+    await t.runAsync(() async {
+      id = await app.db.addNovel(
+        NovelInfo(
+          'o-farol-e-a-mare',
+          'O Farol e a Maré',
+          '',
+          _url('o-farol-e-a-mare', 400),
+          author: 'Autora de Teste',
+          status: 'OnGoing',
+          synopsis: 'Aberta pela busca: ainda não está na biblioteca.',
+        ),
+        [
+          for (var n = 1; n <= 400; n++)
+            ChapterRef(
+              'Capítulo $n: O degrau que falta',
+              _url('o-farol-e-a-mare', n),
+            ),
+        ],
+        DateTime.now(),
+        inLibrary: false,
+      );
+    });
+    await shot(t, '06-obra-previa', NovelPage(novelId: id));
+    await t.runAsync(() => app.db.deleteNovel(id));
+  });
+  testWidgets('08-leitor-sem-fonte', (t) async {
+    late int id;
+    await t.runAsync(() async {
+      id = await app.db.addNovel(
+        NovelInfo(
+          'sem-fonte-2',
+          'A Ponte de Cordas',
+          '',
+          'https://vale.example/p2/1',
+        ),
+        [ChapterRef('Capítulo 1', 'https://vale.example/p2/1')],
+        DateTime.now(),
+        source: 'teste/removida',
+      );
+    });
     await shot(t, '08-leitor-sem-fonte', ReaderPage(novelId: id, ord: 1));
     await t.runAsync(() => app.db.deleteNovel(id));
   });

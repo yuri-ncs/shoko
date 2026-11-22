@@ -43,6 +43,10 @@ class NovelRow {
   /// Endereço da obra no site; vazio se a fonte não informa.
   final String url;
 
+  /// False = prévia: aberta pela busca, ainda não adicionada. Não aparece em
+  /// nenhuma listagem e some quando a página dela é fechada.
+  final bool inLibrary;
+
   /// O capítulo do ponteiro foi lido até o fim. Aberto e largado no meio não
   /// conta como lido: continua nos "não lidos".
   final bool pointerDone;
@@ -85,6 +89,7 @@ class NovelRow {
       status = (m['status'] as String?) ?? '',
       synopsis = (m['synopsis'] as String?) ?? '',
       url = (m['url'] as String?) ?? '',
+      inLibrary = m['in_library'] != 0,
       source = (m['source'] as String?) ?? 'freewebnovel';
 }
 
@@ -163,6 +168,11 @@ CREATE TABLE sources(id TEXT PRIMARY KEY, name TEXT NOT NULL, lang TEXT NOT NULL
 /// Versão 11: o endereço da obra no site (para "Copiar link"), que as fontes
 /// de script informam e não dá para montar pelo slug.
 const _v11 = "ALTER TABLE novels ADD COLUMN url TEXT NOT NULL DEFAULT ''";
+
+/// Versão 12: obra aberta pela busca sem estar na biblioteca (prévia). Tudo o
+/// que já existia é da biblioteca.
+const _v12 =
+    'ALTER TABLE novels ADD COLUMN in_library INTEGER NOT NULL DEFAULT 1';
 
 const _novelColumns =
     'id, slug, title, cover_url, latest_url, pointer_ord, pointer_offset, '
@@ -294,7 +304,7 @@ class Db {
     final db = await f.openDatabase(
       path ?? p.join(await f.getDatabasesPath(), 'shoko.db'),
       options: OpenDatabaseOptions(
-        version: 11,
+        version: 12,
         // A tela e a tarefa diária abrem o mesmo arquivo; com instância única,
         // o close() de uma fecharia a conexão da outra.
         singleInstance: false,
@@ -330,6 +340,7 @@ class Db {
           if (from < 9) await _v9(db);
           if (from < 10) await _v10(db);
           if (from < 11) await db.execute(_v11);
+          if (from < 12) await db.execute(_v12);
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -353,6 +364,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
           await _v9(db);
           await _v10(db);
           await db.execute(_v11);
+          await db.execute(_v12);
         },
       ),
     );
@@ -375,6 +387,7 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
     List<ChapterRef> chapters,
     DateTime now, {
     String source = 'freewebnovel',
+    bool inLibrary = true,
   }) => _db.transaction((tx) async {
     final existing = await tx.query(
       'novels',
@@ -394,6 +407,7 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
       'status': info.status,
       'synopsis': info.synopsis,
       'url': info.url,
+      'in_library': inLibrary ? 1 : 0,
     });
     await _insertChapters(tx, id, chapters, 0);
     return id;
@@ -427,10 +441,32 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
 
   Future<List<NovelRow>> novels() async {
     // Biblioteca inteira de um usuário só; LIMIT como teto de segurança.
+    // Sem índice em in_library: a tabela tem no máximo algumas centenas de
+    // linhas e quase todas são da biblioteca; um índice não filtraria nada.
     final rows = await _db.rawQuery(
-      'SELECT $_novelCols FROM novels n ORDER BY n.title LIMIT 500',
+      'SELECT $_novelCols FROM novels n WHERE n.in_library = 1 '
+      'ORDER BY n.title LIMIT 500',
     );
     return rows.map(NovelRow.fromMap).toList();
+  }
+
+  /// A prévia vira obra da biblioteca; o que já foi lido nela continua.
+  Future<void> addToLibrary(int id) =>
+      _db.update('novels', {'in_library': 1}, where: 'id = ?', whereArgs: [id]);
+
+  /// Apaga as prévias que ficaram para trás (obra aberta e não adicionada),
+  /// com capítulos e histórico. Devolve quantas eram.
+  Future<int> purgePreviews() async {
+    final rows = await _db.query(
+      'novels',
+      columns: ['id'],
+      where: 'in_library = 0',
+      limit: 100,
+    );
+    for (final r in rows) {
+      await deleteNovel(r['id'] as int);
+    }
+    return rows.length;
   }
 
   Future<NovelRow?> novel(int id) async {
@@ -538,6 +574,7 @@ WHERE novel_id = ? AND content IS NOT NULL
         'pointer_ord',
         'pointer_offset',
       ],
+      where: 'in_library = 1', // prévias não entram no backup
       orderBy: 'id',
       limit: 500,
     );
@@ -1107,7 +1144,7 @@ FROM sources ORDER BY position, id LIMIT 200''');
   /// Quantas obras da biblioteca vêm de cada fonte.
   Future<int> novelsOfSource(String id) async {
     final rows = await _db.rawQuery(
-      'SELECT COUNT(*) AS n FROM novels WHERE source = ?',
+      'SELECT COUNT(*) AS n FROM novels WHERE source = ? AND in_library = 1',
       [id],
     );
     return rows.first['n'] as int;
@@ -1173,7 +1210,8 @@ FROM sources ORDER BY position, id LIMIT 200''');
   Future<Map<String, int>> shelfCounts() async {
     final rows = await _db.rawQuery(
       // Total da biblioteca inteira, de propósito: novels é pequena e o LIMIT cobre o absurdo.
-      'SELECT shelf, COUNT(*) AS n FROM novels WHERE id > 0 GROUP BY shelf LIMIT 200',
+      'SELECT shelf, COUNT(*) AS n FROM novels WHERE in_library = 1 '
+      'GROUP BY shelf LIMIT 200',
     );
     return {for (final r in rows) r['shelf'] as String: r['n'] as int};
   }

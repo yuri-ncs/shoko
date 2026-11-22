@@ -9,12 +9,10 @@ import 'sources.dart';
 import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
 import 'models.dart';
+import 'novel_page.dart';
 import 'permission_sheet.dart';
 import 'shell.dart' show libraryChanged, shellTab;
-import 'settings_pages.dart';
-import 'settings_widgets.dart';
 import 'sources_page.dart';
-import 'shelves.dart';
 import 'theme.dart';
 import 'verify_page.dart';
 
@@ -131,7 +129,13 @@ class _ExplorePageState extends State<ExplorePage> {
     setState(() => _results = null);
   }
 
-  void _add(String slug, {String source = builtinSourceId}) => _run(() async {
+  /// Busca a obra na fonte e a guarda; como prévia, se [inLibrary] for false.
+  /// Obra que já existe (na biblioteca ou em prévia) é reaproveitada.
+  Future<int> _fetch(
+    String slug,
+    String source, {
+    required bool inLibrary,
+  }) async {
     final src = sourceRegistry.byId(source);
     if (src == null) throw SourceMissing(source);
     final info = await src.novel(slug);
@@ -141,19 +145,33 @@ class _ExplorePageState extends State<ExplorePage> {
       chapters,
       DateTime.now(),
       source: source,
+      inLibrary: inLibrary,
     );
     final image = await src.cover(info.coverUrl);
     if (image != null) await db.saveCover(id, image);
-    // "Ao adicionar uma obra": categoria fixa ou perguntar a cada vez.
-    var shelf = await db.getSetting(addShelfKey) ?? 'Lendo';
-    if (shelf == 'ask' && mounted) {
-      final shelves = await loadShelves(db);
-      if (!mounted) return;
-      final i = await pickOption(context, 'Adicionar em', shelves, 0);
-      shelf = shelves[i ?? 0];
-    }
-    if (shelf != 'Lendo' && shelf != 'ask') await db.setShelf([id], shelf);
+    return id;
+  }
+
+  /// Tocar num resultado só abre a obra: dá para ver e ler sem ela entrar na
+  /// biblioteca. Quem adiciona é o marcador, aqui ou na página dela.
+  void _open(String slug, {String source = builtinSourceId}) => _run(() async {
+    final id = await _fetch(slug, source, inLibrary: false);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => NovelPage(novelId: id)),
+    );
+    // Fechou sem adicionar: a prévia some, com o que foi lido nela.
+    final novel = await db.novel(id);
+    if (novel != null && !novel.inLibrary) await db.deleteNovel(id);
     libraryChanged.value++;
+  }, source: source);
+
+  void _add(String slug, {String source = builtinSourceId}) => _run(() async {
+    final id = await _fetch(slug, source, inLibrary: true);
+    if (!mounted) return;
+    await addToLibrary(context, id);
     if (!mounted) return;
     _clear();
     shellTab.value = 1;
@@ -196,7 +214,7 @@ class _ExplorePageState extends State<ExplorePage> {
   Widget _result(SearchResult r, String sourceName) {
     final scheme = Theme.of(context).colorScheme;
     return InkWell(
-      onTap: _busy ? null : () => _add(r.slug, source: r.sourceId),
+      onTap: _busy ? null : () => _open(r.slug, source: r.sourceId),
       child: Container(
         margin: EdgeInsets.symmetric(horizontal: 22),
         padding: EdgeInsets.symmetric(vertical: 12),
@@ -245,14 +263,15 @@ class _ExplorePageState extends State<ExplorePage> {
                 ],
               ),
             ),
-            SizedBox(
-              width: 40,
-              height: 40,
-              child: Icon(
+            IconButton(
+              constraints: BoxConstraints.tightFor(width: 40, height: 40),
+              padding: EdgeInsets.zero,
+              tooltip: 'Adicionar à biblioteca',
+              icon: Icon(
                 Symbols.bookmark_add_rounded,
                 color: scheme.onSurfaceVariant,
-                semanticLabel: 'Adicionar à biblioteca',
               ),
+              onPressed: _busy ? null : () => _add(r.slug, source: r.sourceId),
             ),
           ],
         ),

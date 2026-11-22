@@ -12,12 +12,31 @@ import 'sources.dart' show builtinSourceId, sourceRegistry;
 import 'gaps.dart';
 import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
+import 'permission_sheet.dart';
 import 'reader_page.dart';
+import 'settings_pages.dart' show addShelfKey;
+import 'settings_widgets.dart' show pickOption;
 import 'shell.dart' show libraryChanged;
+import 'shelves.dart';
 import 'theme.dart';
 import 'translator.dart' show autoTranslator;
 
 /// Detalhes da obra (tela 06): capa, continuar, lacunas na própria lista.
+/// Põe a obra [id] na biblioteca, na categoria do ajuste "Ao adicionar uma
+/// obra" (fixa, ou perguntando a cada vez).
+Future<void> addToLibrary(BuildContext context, int id) async {
+  var shelf = await db.getSetting(addShelfKey) ?? 'Lendo';
+  if (shelf == 'ask' && context.mounted) {
+    final shelves = await loadShelves(db);
+    if (!context.mounted) return;
+    final i = await pickOption(context, 'Adicionar em', shelves, 0);
+    shelf = shelves[i ?? 0];
+  }
+  await db.addToLibrary(id);
+  if (shelf != 'Lendo' && shelf != 'ask') await db.setShelf([id], shelf);
+  libraryChanged.value++;
+}
+
 /// "hoje", "ontem" ou "22 nov": quando o capítulo chegou.
 String _when(DateTime at) {
   final now = DateTime.now();
@@ -59,11 +78,18 @@ class _NovelPageState extends State<NovelPage> {
   List<ChapterRow> _chapters = []; // mais novo primeiro, como vem do banco
   Map<int, Gap> _gaps = {}; // ord do capítulo depois da falha -> falha
   bool _downloading = false, _desc = true;
+  final _scroll = ScrollController();
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -145,6 +171,19 @@ class _NovelPageState extends State<NovelPage> {
         ),
       ),
     );
+  }
+
+  /// A prévia vira obra da biblioteca, na categoria de "Ao adicionar uma obra".
+  Future<void> _addToLibrary() async {
+    final novel = _novel;
+    if (novel == null || novel.inLibrary) return;
+    await addToLibrary(context, novel.id);
+    await _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('Adicionada à biblioteca')));
+    await maybeAskNotifications(context);
   }
 
   Future<void> _remove() async {
@@ -307,11 +346,13 @@ class _NovelPageState extends State<NovelPage> {
                               );
                             },
                           ),
-                        _round(
-                          Symbols.delete_rounded,
-                          'Remover da biblioteca',
-                          _remove,
-                        ),
+                        // Prévia não tem o que remover: some ao fechar a página.
+                        if (novel.inLibrary)
+                          _round(
+                            Symbols.delete_rounded,
+                            'Remover da biblioteca',
+                            _remove,
+                          ),
                       ],
                     ),
                   ],
@@ -423,6 +464,34 @@ class _NovelPageState extends State<NovelPage> {
                         onPressed: _chapters.isEmpty
                             ? null
                             : () => _read(current?.ord ?? 1),
+                      ),
+                    ),
+                    SizedBox(width: 10),
+                    // Marcador (tela 06): preenchido = está na biblioteca.
+                    Tooltip(
+                      message: novel.inLibrary
+                          ? 'Na biblioteca'
+                          : 'Adicionar à biblioteca',
+                      child: Press(
+                        child: Material(
+                          color: scheme.surfaceContainer,
+                          shape: CircleBorder(),
+                          child: InkWell(
+                            customBorder: CircleBorder(),
+                            onTap: novel.inLibrary ? _remove : _addToLibrary,
+                            child: SizedBox(
+                              width: 54,
+                              height: 54,
+                              child: Icon(
+                                Symbols.bookmark_rounded,
+                                fill: novel.inLibrary ? 1 : 0,
+                                color: novel.inLibrary
+                                    ? accent
+                                    : scheme.onSurface,
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                     SizedBox(width: 10),
@@ -769,10 +838,24 @@ class _NovelPageState extends State<NovelPage> {
       if (gap != null && _desc) rows.add(_gapRow(gap));
     }
     return Scaffold(
-      body: ListView.builder(
-        padding: EdgeInsets.only(bottom: 40),
-        itemCount: rows.length + 1,
-        itemBuilder: (_, i) => i == 0 ? _header(novel) : rows[i - 1],
+      // Barra visível e arrastável: com centenas de capítulos, rolar no dedo
+      // não dá conta.
+      body: RawScrollbar(
+        controller: _scroll,
+        interactive: true,
+        thumbVisibility: true,
+        thickness: 6,
+        minThumbLength: 64,
+        crossAxisMargin: 3,
+        mainAxisMargin: 8,
+        radius: Radius.circular(3),
+        thumbColor: palette.ink(.38),
+        child: ListView.builder(
+          controller: _scroll,
+          padding: EdgeInsets.only(bottom: 40),
+          itemCount: rows.length + 1,
+          itemBuilder: (_, i) => i == 0 ? _header(novel) : rows[i - 1],
+        ),
       ),
     );
   }

@@ -48,6 +48,7 @@ Future<void> openNovel(int novelId, [bool read = false]) async {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   db = await Db.open();
+  await db.purgePreviews();
   await loadSources(db);
   httpClient = BrowserClient(await customUserAgent(db));
   applyAppearance(
