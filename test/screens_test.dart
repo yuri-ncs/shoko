@@ -349,6 +349,22 @@ void main() {
     await shot(t, '18-fontes', const SourcesPage());
     await shot(
       t,
+      '18-fontes-detalhes',
+      const SourcesPage(),
+      act: (t) => t.tap(find.text('Vale das Novels')),
+    );
+    await shot(
+      t,
+      '18-fontes-remover',
+      const SourcesPage(),
+      act: (t) async {
+        await t.tap(find.text('Vale das Novels'));
+        await t.pumpAndSettle(const Duration(milliseconds: 100));
+        await t.tap(find.text('Remover fonte'));
+      },
+    );
+    await shot(
+      t,
       '18-fontes-adicionar',
       Scaffold(
         body: Align(
@@ -438,6 +454,7 @@ void main() {
       );
     });
     await shot(t, '06-obra-sem-fonte', NovelPage(novelId: id));
+    await shot(t, '08-leitor-sem-fonte', ReaderPage(novelId: id, ord: 1));
     await t.runAsync(() => app.db.deleteNovel(id));
   });
 

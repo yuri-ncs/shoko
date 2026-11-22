@@ -47,3 +47,6 @@ app.*.map.json
 
 # Imagens das telas geradas por test/screens_test.dart
 test/telas/
+
+# Script embutido na sonda de aparelho (gerado)
+tool/sonda/script.g.dart

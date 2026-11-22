@@ -18,6 +18,8 @@ android {
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "app.shoko.shoko"
+        // Sonda de aparelho (tool/sonda): instala ao lado do app, sem tocar nos dados dele.
+        if (project.hasProperty("probe")) applicationIdSuffix = ".probe"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

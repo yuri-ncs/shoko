@@ -74,6 +74,32 @@ void main() {
       expect(c.text, contains('\n\n'));
     });
 
+    test('busca: o aviso de espera do site não é "nenhum resultado"', () async {
+      const wait =
+          '<div class="rank-empty">Please wait 3 seconds before searching again.</div>';
+      expect(() => parseSearch(wait), throwsA(isA<FetchException>()));
+
+      // Na rede: espera e tenta de novo uma vez; se insistir, vira erro.
+      var calls = 0;
+      final once = MockClient((_) async {
+        calls++;
+        return http.Response.bytes(
+          utf8.encode(calls == 1 ? wait : fx('search.html')),
+          200,
+        );
+      });
+      expect(
+        await search('king', client: once, retryAfter: Duration.zero),
+        isNotEmpty,
+      );
+      expect(calls, 2);
+      final always = MockClient((_) async => http.Response(wait, 200));
+      await expectLater(
+        search('king', client: always, retryAfter: Duration.zero),
+        throwsA(isA<FetchException>()),
+      );
+    });
+
     test('parseSearch', () {
       final r = parseSearch(fx('search.html'));
       expect(r, isNotEmpty);

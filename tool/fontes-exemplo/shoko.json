@@ -8,7 +8,7 @@
       "version": 1,
       "origins": ["https://freewebnovel.com"],
       "script": "freewebnovel.js",
-      "sha256": "eb75b9414e711da8c28b1870ce1694848c1cb42ca95a33827d3cf509564b4677"
+      "sha256": "e418effe8ac95b5e35529901a762df914e0f9c2ad2be0a6eed5f74336cbf443a"
     }
   ]
 }

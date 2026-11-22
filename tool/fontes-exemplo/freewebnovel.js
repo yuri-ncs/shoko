@@ -42,11 +42,20 @@ async function indexPage(key, page) {
 registerSource({
   // -> [{ key, title, coverUrl }]
   async search(query) {
-    const doc = html(await get(`${BASE}/search`, {
+    const post = async () => html(await get(`${BASE}/search`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: 'keyword=' + encodeURIComponent(query),
     }));
+    // O site só aceita uma busca a cada 3 s; quando recusa, manda um aviso no
+    // lugar dos resultados. Espera e tenta mais uma vez.
+    const throttled = (d) => /wait/i.test(d.querySelector('div.rank-empty')?.textContent || '');
+    let doc = await post();
+    if (throttled(doc)) {
+      await new Promise((ok) => setTimeout(ok, 3500));
+      doc = await post();
+      if (throttled(doc)) throw new Error('o site pede alguns segundos entre uma busca e outra');
+    }
     const out = [];
     for (const row of doc.querySelectorAll('div.li-row')) {
       const a = row.querySelector('h3.tit a');

@@ -30,9 +30,20 @@ String? slugFromInput(String text) =>
 
 // ---------------------------------------------------------------- extração
 
+/// O site só aceita uma busca a cada 3 segundos; quando recusa, devolve a
+/// página de busca com este aviso no lugar dos resultados.
+class SearchThrottled extends FetchException {
+  const SearchThrottled()
+    : super('o site pede alguns segundos entre uma busca e outra');
+}
+
 List<SearchResult> parseSearch(String body) {
   final out = <SearchResult>[];
-  for (final row in html.parse(body).querySelectorAll('div.li-row')) {
+  final doc = html.parse(body);
+  if (doc.querySelector('div.rank-empty')?.text.contains('wait') ?? false) {
+    throw const SearchThrottled();
+  }
+  for (final row in doc.querySelectorAll('div.li-row')) {
     final a = row.querySelector('h3.tit a');
     final slug = _slugRe.firstMatch(a?.attributes['href'] ?? '')?.group(1);
     final title = a?.text.trim() ?? '';
@@ -156,16 +167,27 @@ Future<String> fetchHtml(
   }
 }
 
+/// Se o site pedir para esperar (limite de uma busca a cada 3 s), espera
+/// [retryAfter] e tenta mais uma vez.
 Future<List<SearchResult>> search(
   String keyword, {
   http.Client? client,
-}) async => parseSearch(
-  await fetchHtml(
-    Uri.parse('$baseUrl/search'),
-    formKeyword: keyword,
-    client: client,
-  ),
-);
+  Duration retryAfter = const Duration(milliseconds: 3500),
+}) async {
+  Future<List<SearchResult>> once() async => parseSearch(
+    await fetchHtml(
+      Uri.parse('$baseUrl/search'),
+      formKeyword: keyword,
+      client: client,
+    ),
+  );
+  try {
+    return await once();
+  } on SearchThrottled {
+    await Future<void>.delayed(retryAfter);
+    return once();
+  }
+}
 
 Future<NovelInfo> fetchNovel(String slug, {http.Client? client}) async =>
     parseNovel(
