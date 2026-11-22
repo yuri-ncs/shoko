@@ -760,4 +760,29 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
       );
     },
   );
+
+  test(
+    'capítulos: favoritar, baixar só os escolhidos e apagar o download',
+    () async {
+      await db.setBookmarked(id, [2, 4], true);
+      await db.setBookmarked(id, [4], false);
+      var list = await db.chapters(id);
+      expect(
+        [
+          for (final c in list)
+            if (c.bookmarked) c.ord,
+        ],
+        [2],
+      );
+
+      // Só os escolhidos que ainda não têm texto entram na fila.
+      await db.saveContent((await db.chapter(id, 3))!.id, 'já baixado');
+      final queue = await db.chaptersToDownload(id, 0, 50, ords: {1, 3, 5});
+      expect(queue.map((c) => c.ord), [1, 5]);
+
+      expect(await db.clearContentOf(id, [3, 4]), 1);
+      list = await db.chapters(id);
+      expect(list.where((c) => c.downloaded), isEmpty);
+    },
+  );
 }

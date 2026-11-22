@@ -156,6 +156,7 @@ Future<int> _seed(Db db) async {
       published: DateTime(2026, 11, c.ord - 30),
     );
   }
+  await db.setBookmarked(first, [39], true);
   await db.openChapter(first, 38);
   await db.saveScroll(first, 38, .38);
   await db.addHistory(first, 38, 'Capítulo 38: O degrau que falta', now);
@@ -452,6 +453,22 @@ $js
       }
     });
   });
+
+  testWidgets(
+    '06-obra-selecao',
+    (t) => shot(
+      t,
+      '06-obra-selecao',
+      NovelPage(novelId: novelId),
+      act: (t) async {
+        await t.drag(find.byType(ListView), const Offset(0, -520));
+        await t.pump(const Duration(milliseconds: 300));
+        await t.longPress(find.text('Cap. 41'));
+        await t.pump(const Duration(milliseconds: 300));
+        await t.longPress(find.text('Cap. 39'));
+      },
+    ),
+  );
 
   // Tela 24: seleção na biblioteca, com a barra de ações no lugar da ilha.
   testWidgets(

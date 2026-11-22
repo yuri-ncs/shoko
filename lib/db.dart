@@ -112,6 +112,9 @@ class ChapterRow {
   /// depois de abrir ou baixar o capítulo (a lista do site não traz datas).
   final DateTime? publishedAt;
 
+  /// Favoritado pelo dono, para achar depois.
+  final bool bookmarked;
+
   ChapterRow.fromMap(Map<String, Object?> m)
     : id = m['id'] as int,
       novelId = m['novel_id'] as int,
@@ -126,7 +129,8 @@ class ChapterRow {
           : DateTime.fromMillisecondsSinceEpoch(m['added_at'] as int),
       publishedAt = m['published_at'] == null
           ? null
-          : DateTime.fromMillisecondsSinceEpoch(m['published_at'] as int);
+          : DateTime.fromMillisecondsSinceEpoch(m['published_at'] as int),
+      bookmarked = m['bookmarked'] == 1;
 }
 
 /// Um item da central de notificações.
@@ -183,6 +187,10 @@ const _v12 =
 
 /// Versão 13: data de lançamento do capítulo, quando a fonte informa.
 const _v13 = 'ALTER TABLE chapters ADD COLUMN published_at INTEGER';
+
+/// Versão 14: capítulo favoritado pelo dono.
+const _v14 =
+    'ALTER TABLE chapters ADD COLUMN bookmarked INTEGER NOT NULL DEFAULT 0';
 
 const _novelColumns =
     'id, slug, title, cover_url, latest_url, pointer_ord, pointer_offset, '
@@ -314,7 +322,7 @@ class Db {
     final db = await f.openDatabase(
       path ?? p.join(await f.getDatabasesPath(), 'shoko.db'),
       options: OpenDatabaseOptions(
-        version: 13,
+        version: 14,
         // A tela e a tarefa diária abrem o mesmo arquivo; com instância única,
         // o close() de uma fecharia a conexão da outra.
         singleInstance: false,
@@ -352,6 +360,7 @@ class Db {
           if (from < 11) await db.execute(_v11);
           if (from < 12) await db.execute(_v12);
           if (from < 13) await db.execute(_v13);
+          if (from < 14) await db.execute(_v14);
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -377,6 +386,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
           await db.execute(_v11);
           await db.execute(_v12);
           await db.execute(_v13);
+          await db.execute(_v14);
         },
       ),
     );
@@ -509,6 +519,7 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
         'url',
         'added_at',
         'published_at',
+        'bookmarked',
         'content IS NOT NULL AS downloaded',
       ],
       where: 'novel_id = ?',
@@ -528,21 +539,43 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
   }
 
   /// Próximos capítulos ainda sem texto guardado, depois de [afterOrd].
+  /// Capítulos sem texto depois de [afterOrd]; com [ords], só os escolhidos.
   Future<List<ChapterRow>> chaptersToDownload(
     int novelId,
     int afterOrd,
-    int limit,
-  ) async {
+    int limit, {
+    Set<int>? ords,
+  }) async {
     final rows = await _db.query(
       'chapters',
       columns: ['id', 'novel_id', 'ord', 'title', 'url'],
-      where: 'novel_id = ? AND ord > ? AND content IS NULL',
-      whereArgs: [novelId, afterOrd],
+      where:
+          'novel_id = ? AND ord > ? AND content IS NULL'
+          '${ords == null ? '' : ' AND ord IN (${_marks(ords.toList())})'}',
+      whereArgs: [novelId, afterOrd, ...?ords],
       orderBy: 'ord',
       limit: limit,
     );
     return rows.map(ChapterRow.fromMap).toList();
   }
+
+  Future<void> setBookmarked(int novelId, List<int> ords, bool value) =>
+      _db.update(
+        'chapters',
+        {'bookmarked': value ? 1 : 0},
+        where: 'novel_id = ? AND ord IN (${_marks(ords.toList())})',
+        whereArgs: [novelId, ...ords],
+      );
+
+  /// Apaga o texto baixado (e a tradução) dos capítulos escolhidos. Devolve
+  /// quantos tinham texto.
+  Future<int> clearContentOf(int novelId, List<int> ords) => _db.update(
+    'chapters',
+    {'content': null, 'translated': null},
+    where:
+        'novel_id = ? AND content IS NOT NULL AND ord IN (${_marks(ords.toList())})',
+    whereArgs: [novelId, ...ords],
+  );
 
   /// Bytes aproximados de texto guardado (original + tradução) por obra.
   /// Varre os capítulos baixados de todas as obras: não há índice que ajude,

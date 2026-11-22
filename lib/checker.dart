@@ -123,6 +123,7 @@ Future<int> downloadChapters(
   Duration gap = const Duration(seconds: 1),
   Future<String> Function(String text)? translate,
   SourceRegistry? registry,
+  Set<int>? ords,
 }) async {
   if (!await downloadAllowed(db)) return 0;
   final novel = await db.novel(novelId);
@@ -134,7 +135,10 @@ Future<int> downloadChapters(
     return 0; // obra "sem fonte": não há de onde baixar
   }
   if (!translatesSource(src)) translate = null;
-  final pending = await db.chaptersToDownload(novelId, afterOrd, limit);
+  // Com [ords], baixa só os capítulos escolhidos (afterOrd e limit não valem).
+  final pending = ords == null
+      ? await db.chaptersToDownload(novelId, afterOrd, limit)
+      : await db.chaptersToDownload(novelId, 0, ords.length, ords: ords);
   if (pending.isEmpty) return 0;
   final title = novel.title;
   var done = 0;

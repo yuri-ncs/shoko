@@ -15,7 +15,7 @@ import 'main.dart' show db;
 import 'permission_sheet.dart';
 import 'reader_page.dart';
 import 'settings_pages.dart' show addShelfKey;
-import 'settings_widgets.dart' show pickOption;
+import 'settings_widgets.dart' show SegBar, pickOption, shokoDanger;
 import 'shell.dart' show libraryChanged;
 import 'shelves.dart';
 import 'theme.dart';
@@ -79,6 +79,14 @@ class _NovelPageState extends State<NovelPage> {
   Map<int, Gap> _gaps = {}; // ord do capítulo depois da falha -> falha
   bool _downloading = false, _desc = true;
   final _scroll = ScrollController();
+
+  /// Filtro da lista: 0 todos, 1 não lidos, 2 baixados, 3 favoritos.
+  int _filter = 0;
+
+  /// Capítulos marcados na seleção (por número) e o último tocado, que é de
+  /// onde parte a seleção de um intervalo.
+  final _picked = <int>{};
+  int? _anchor;
 
   @override
   void initState() {
@@ -214,23 +222,198 @@ class _NovelPageState extends State<NovelPage> {
     if (mounted) Navigator.pop(context);
   }
 
-  Future<void> _chapterMenu(ChapterRow c) async {
-    final set = await showModalBottomSheet<bool>(
-      context: context,
-      sheetAnimationStyle: shokoSheetMotion,
-      builder: (ctx) => SafeArea(
-        child: ListTile(
-          leading: Icon(Symbols.bookmark_rounded),
-          title: Text('Marcar como ponto de leitura'),
-          onTap: () => Navigator.pop(ctx, true),
+  bool _shown(NovelRow novel, ChapterRow c) => switch (_filter) {
+    1 => !novel.isRead(c.ord),
+    2 => c.downloaded,
+    3 => c.bookmarked,
+    _ => true,
+  };
+
+  /// Toque longo: marca o capítulo; com a seleção aberta, marca do último
+  /// tocado até este (um intervalo inteiro de uma vez).
+  void _pick(int ord, {bool range = false}) => setState(() {
+    final from = _anchor;
+    if (range && from != null && from != ord) {
+      final lo = from < ord ? from : ord, hi = from < ord ? ord : from;
+      final novel = _novel!;
+      _picked.addAll([
+        for (final c in _chapters)
+          if (c.ord >= lo && c.ord <= hi && _shown(novel, c)) c.ord,
+      ]);
+    } else if (!_picked.remove(ord)) {
+      _picked.add(ord);
+    }
+    _anchor = ord;
+    if (_picked.isEmpty) _anchor = null;
+  });
+
+  void _clearPicked() => setState(() {
+    _picked.clear();
+    _anchor = null;
+  });
+
+  void _say(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  /// "Lido até aqui": o ponto de leitura vai para o capítulo marcado; os
+  /// anteriores contam como lidos, os seguintes voltam a não lidos.
+  Future<void> _readUpTo() async {
+    await db.setPointer(widget.novelId, _picked.single);
+    _clearPicked();
+    await _load();
+  }
+
+  Future<void> _bookmarkPicked() async {
+    final ords = _picked.toList();
+    // Todos já favoritos = o toque tira; senão, favorita os que faltam.
+    final all = _chapters
+        .where((c) => _picked.contains(c.ord))
+        .every((c) => c.bookmarked);
+    await db.setBookmarked(widget.novelId, ords, !all);
+    _clearPicked();
+    await _load();
+  }
+
+  Future<void> _downloadPicked() async {
+    final novel = _novel;
+    if (novel == null || _downloading) return;
+    if (sourceRegistry.byId(novel.source) == null) {
+      return _say('Obra sem fonte: não há de onde baixar');
+    }
+    final ords = _picked.toSet();
+    _clearPicked();
+    setState(() => _downloading = true);
+    final allowed = await downloadAllowed(db);
+    final n = await downloadChapters(
+      db,
+      novel.id,
+      afterOrd: 0,
+      ords: ords,
+      translate: await autoTranslator(db),
+    );
+    await _load();
+    if (!mounted) return;
+    setState(() => _downloading = false);
+    _say(
+      !allowed
+          ? 'Downloads só no Wi-Fi (ajuste em Configurações → Downloads)'
+          : '$n ${n == 1 ? 'capítulo baixado' : 'capítulos baixados'}',
+    );
+  }
+
+  Future<void> _deletePicked() async {
+    final n = await db.clearContentOf(widget.novelId, _picked.toList());
+    _clearPicked();
+    await _load();
+    _say(
+      n == 0
+          ? 'Nenhum dos escolhidos estava baixado'
+          : '$n ${n == 1 ? 'download apagado' : 'downloads apagados'}',
+    );
+  }
+
+  Widget _pickAction(
+    IconData icon,
+    String label,
+    VoidCallback? onTap, {
+    Color? color,
+  }) => Opacity(
+    opacity: onTap == null ? .35 : 1,
+    child: InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onTap,
+      child: SizedBox(
+        width: 76,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: color ?? palette.fg),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: color ?? palette.fg,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-    );
-    if (set == true) {
-      await db.setPointer(widget.novelId, c.ord);
-      await _load();
-    }
-  }
+    ),
+  );
+
+  /// Barra de ações da seleção, no mesmo desenho da biblioteca (tela 24).
+  Widget _pickBar() => SafeArea(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
+        decoration: BoxDecoration(
+          color: palette.pill.withValues(alpha: .96),
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: palette.ink(.09)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  icon: const Icon(Symbols.close_rounded, size: 20),
+                  tooltip: 'Sair da seleção',
+                  onPressed: _clearPicked,
+                ),
+                Expanded(
+                  child: Text(
+                    _picked.length == 1
+                        ? 'Cap. ${_picked.single} · segure outro para marcar o intervalo'
+                        : '${_picked.length} capítulos',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, color: shokoSoft),
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _pickAction(
+                  Symbols.done_all_rounded,
+                  'Lido até aqui',
+                  _picked.length == 1 ? _readUpTo : null,
+                ),
+                _pickAction(
+                  Symbols.download_rounded,
+                  'Baixar',
+                  _downloading ? null : _downloadPicked,
+                ),
+                _pickAction(
+                  Symbols.star_rounded,
+                  'Favoritar',
+                  _bookmarkPicked,
+                  color: accentText,
+                ),
+                _pickAction(
+                  Symbols.delete_rounded,
+                  'Apagar',
+                  _deletePicked,
+                  color: shokoDanger,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 
   static String _range(Gap g) =>
       g.count == 1 ? 'Cap. ${g.from}' : 'Caps. ${g.from}–${g.to}';
@@ -681,6 +864,14 @@ class _NovelPageState extends State<NovelPage> {
                   ],
                 ),
               ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(22, 0, 22, 8),
+                child: SegBar(
+                  const ['Todos', 'Não lidos', 'Baixados', 'Favoritos'],
+                  _filter,
+                  (i) => setState(() => _filter = i),
+                ),
+              ),
             ],
           ),
         ),
@@ -733,12 +924,14 @@ class _NovelPageState extends State<NovelPage> {
   Widget _chapterRow(NovelRow novel, ChapterRow c) {
     final scheme = Theme.of(context).colorScheme;
     final read = novel.isRead(c.ord);
+    final picked = _picked.contains(c.ord);
     return InkWell(
-      onTap: () => _read(c.ord),
-      onLongPress: () => _chapterMenu(c),
+      onTap: () => _picked.isEmpty ? _read(c.ord) : _pick(c.ord),
+      onLongPress: () => _pick(c.ord, range: _picked.isNotEmpty),
       child: Container(
         padding: EdgeInsets.fromLTRB(22, 12, 16, 12),
         decoration: BoxDecoration(
+          color: picked ? accent.withValues(alpha: .13) : null,
           border: Border(bottom: BorderSide(color: palette.ink(.06))),
         ),
         child: Row(
@@ -758,6 +951,16 @@ class _NovelPageState extends State<NovelPage> {
                           color: read ? shokoDim : scheme.onSurface,
                         ),
                       ),
+                      if (c.bookmarked) ...[
+                        SizedBox(width: 6),
+                        Icon(
+                          Symbols.star_rounded,
+                          fill: 1,
+                          size: 16,
+                          color: accentText,
+                          semanticLabel: 'Favorito',
+                        ),
+                      ],
                       // NOVO: chegou numa checagem e ainda não foi lido.
                       if (c.addedAt != null && !read) ...[
                         SizedBox(width: 8),
@@ -834,29 +1037,51 @@ class _NovelPageState extends State<NovelPage> {
     // Linhas na ordem escolhida; a lacuna fica entre os dois capítulos que a cercam.
     final rows = <Widget>[];
     for (final c in _desc ? _chapters : _chapters.reversed) {
-      final gap = _gaps[c.ord];
+      if (!_shown(novel, c)) continue;
+      // Com filtro, a lista já tem buracos de propósito: lacuna não se aplica.
+      final gap = _filter == 0 ? _gaps[c.ord] : null;
       if (gap != null && !_desc) rows.add(_gapRow(gap));
       rows.add(_chapterRow(novel, c));
       if (gap != null && _desc) rows.add(_gapRow(gap));
     }
-    return Scaffold(
-      // Barra visível e arrastável: com centenas de capítulos, rolar no dedo
-      // não dá conta.
-      body: RawScrollbar(
-        controller: _scroll,
-        interactive: true,
-        thumbVisibility: true,
-        thickness: 6,
-        minThumbLength: 64,
-        crossAxisMargin: 3,
-        mainAxisMargin: 8,
-        radius: Radius.circular(3),
-        thumbColor: palette.ink(.38),
-        child: ListView.builder(
+    if (rows.isEmpty && _chapters.isNotEmpty) {
+      rows.add(
+        Padding(
+          padding: EdgeInsets.fromLTRB(40, 36, 40, 0),
+          child: Text(
+            'Nenhum capítulo neste filtro.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 14, color: shokoSoft),
+          ),
+        ),
+      );
+    }
+    return PopScope(
+      // Voltar com a seleção aberta só fecha a seleção.
+      canPop: _picked.isEmpty,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _clearPicked();
+      },
+      child: Scaffold(
+        bottomNavigationBar: _picked.isEmpty ? null : _pickBar(),
+        // Barra visível e arrastável: com centenas de capítulos, rolar no dedo
+        // não dá conta.
+        body: RawScrollbar(
           controller: _scroll,
-          padding: EdgeInsets.only(bottom: 40),
-          itemCount: rows.length + 1,
-          itemBuilder: (_, i) => i == 0 ? _header(novel) : rows[i - 1],
+          interactive: true,
+          thumbVisibility: true,
+          thickness: 6,
+          minThumbLength: 64,
+          crossAxisMargin: 3,
+          mainAxisMargin: 8,
+          radius: Radius.circular(3),
+          thumbColor: palette.ink(.38),
+          child: ListView.builder(
+            controller: _scroll,
+            padding: EdgeInsets.only(bottom: 40),
+            itemCount: rows.length + 1,
+            itemBuilder: (_, i) => i == 0 ? _header(novel) : rows[i - 1],
+          ),
         ),
       ),
     );
