@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Fundo do ícone adaptativo (gerado por flutter_launcher_icons). -->
+    <color name="ic_launcher_background">#141210</color>
     <!-- Fundo da abertura (tela 38 do design): a cor da marca. -->
     <color name="splash">#141210</color>
 </resources>
