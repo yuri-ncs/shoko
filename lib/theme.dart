@@ -324,7 +324,18 @@ TextStyle sectionTitle() =>
 /// Paleta de um tema do leitor de novel (tela 08).
 class ReaderPalette {
   final String label;
-  final Color bg, fg, mute, line, sheet, chip, acc;
+  final Color bg, fg, mute, line, sheet, chip;
+
+  /// O destaque deste tema quando a cor escolhida é a Coral (valor do design).
+  final Color coralAcc;
+
+  /// Destaque dentro do leitor: segue a cor escolhida em Aparência. Nos temas
+  /// claros ela é escurecida para o texto e os ícones terem contraste.
+  Color get acc => accent == _coral
+      ? coralAcc
+      : bg.computeLuminance() > .5
+      ? Color.lerp(accent, Colors.black, .38)!
+      : accent;
   const ReaderPalette(
     this.label, {
     required this.bg,
@@ -333,8 +344,8 @@ class ReaderPalette {
     required this.line,
     required this.sheet,
     required this.chip,
-    required this.acc,
-  });
+    required Color acc,
+  }) : coralAcc = acc;
 }
 
 const readerPalettes = [
