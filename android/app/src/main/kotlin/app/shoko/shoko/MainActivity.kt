@@ -24,6 +24,8 @@ class MainActivity : FlutterFragmentActivity() {
                         window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                     }
                     result.success(null)
+                } else if (call.method == "total") {
+                    result.success(filesDir.totalSpace)
                 } else if (call.method == "free") {
                     result.success(filesDir.usableSpace) // espaço livre do aparelho
                 } else if (call.method == "icon") {

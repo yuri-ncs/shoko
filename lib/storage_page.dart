@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,6 +19,7 @@ class StoragePage extends StatefulWidget {
 
 class _StoragePageState extends State<StoragePage> {
   int _total = 0, _downloads = 0, _read = 0, _chapters = 0;
+  int _deviceFree = 0, _deviceTotal = 0; // do armazenamento do aparelho
 
   @override
   void initState() {
@@ -30,8 +32,20 @@ class _StoragePageState extends State<StoragePage> {
     final sizes = await db.downloadSizes();
     final read = await db.readDownloadSize();
     final novels = await db.novels();
+    var free = 0, deviceTotal = 0;
+    try {
+      const channel = MethodChannel('shoko/window');
+      free = await channel.invokeMethod<int>('free') ?? 0;
+      deviceTotal = await channel.invokeMethod<int>('total') ?? 0;
+    } on PlatformException {
+      // sem a informação, o bloco "No aparelho" não aparece
+    } on MissingPluginException {
+      // idem (testes, outra plataforma)
+    }
     if (!mounted) return;
     setState(() {
+      _deviceFree = free;
+      _deviceTotal = deviceTotal;
       _downloads = sizes.values.fold(0, (a, b) => a + b);
       // O arquivo pode demorar a encolher depois de apagar; nunca mostrar menos que os downloads.
       _total = total < _downloads ? _downloads : total;
@@ -127,6 +141,8 @@ class _StoragePageState extends State<StoragePage> {
                     child: SizedBox(
                       height: 8,
                       child: Row(
+                        // Sem esticar, os segmentos ficam com altura zero (barra invisível).
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Expanded(
                             flex: _downloads + 1,
@@ -150,6 +166,42 @@ class _StoragePageState extends State<StoragePage> {
                       dot(palette.muted, 'Dados'),
                     ],
                   ),
+                  if (_deviceTotal > 0) ...[
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'No aparelho',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          '${formatBytes(_deviceFree)} livres de ${formatBytes(_deviceTotal)}',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: palette.muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Semantics(
+                      label:
+                          '${((_deviceTotal - _deviceFree) * 100 / _deviceTotal).round()}% do aparelho em uso',
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: (_deviceTotal - _deviceFree) / _deviceTotal,
+                          minHeight: 8,
+                          backgroundColor: palette.ink(.12),
+                          color: shokoSoft,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

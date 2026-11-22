@@ -188,6 +188,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
                     child: SizedBox(
                       height: 8,
                       child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         spacing: 2,
                         children: [
                           for (final (i, s) in segs.indexed)
