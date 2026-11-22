@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,7 +7,17 @@ import 'main.dart' show db;
 import 'theme.dart';
 
 /// Tela 11: tema do app e cor de destaque, com prévia ao vivo.
-/// A troca de ícone do app ainda não existe.
+/// O ícone troca na hora por um alias da activity (canal `shoko/window`).
+const appIconKey = 'app_icon';
+
+/// (rótulo, alias Android, arquivo). Retícula fica de fora até a arte chegar.
+const appIcons = [
+  ('Editorial', 'Editorial', 'editorial'),
+  ('Coral', 'Coral', 'coral'),
+  ('Marcador', 'Marcador', 'marcador'),
+  ('書庫', 'Kanji', 'kanji'),
+];
+
 class AppearancePage extends StatefulWidget {
   const AppearancePage({super.key});
 
@@ -15,6 +26,28 @@ class AppearancePage extends StatefulWidget {
 }
 
 class _AppearancePageState extends State<AppearancePage> {
+  String _icon = 'Editorial';
+
+  @override
+  void initState() {
+    super.initState();
+    db.getSetting(appIconKey).then((v) {
+      if (v != null && mounted) setState(() => _icon = v);
+    });
+  }
+
+  Future<void> _setIcon(String alias) async {
+    try {
+      await const MethodChannel('shoko/window').invokeMethod('icon', alias);
+    } on PlatformException {
+      return; // sem troca, sem gravar
+    } on MissingPluginException {
+      return;
+    }
+    await db.setSetting(appIconKey, alias);
+    if (mounted) setState(() => _icon = alias);
+  }
+
   Future<void> _apply({String? theme, String? accentLabel}) async {
     applyAppearance(
       theme: theme ?? appThemeId,
@@ -364,6 +397,68 @@ class _AppearancePageState extends State<AppearancePage> {
                       ),
                     ),
                 ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 30, 22, 14),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Kicker('ÍCONE DO APP'),
+                  Text(
+                    appIcons.firstWhere((i) => i.$2 == _icon).$1,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 28),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  for (final (label, alias, file) in appIcons)
+                    Semantics(
+                      button: true,
+                      selected: alias == _icon,
+                      label: 'Ícone $label',
+                      child: GestureDetector(
+                        onTap: () => _setIcon(alias),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          width: 56,
+                          height: 56,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(13),
+                            border: Border.all(color: p.ink(.1)),
+                            boxShadow: alias == _icon
+                                ? [
+                                    BoxShadow(color: accent, spreadRadius: 5),
+                                    BoxShadow(color: p.bg, spreadRadius: 3),
+                                  ]
+                                : const [],
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.asset(
+                              'assets/icon/shoko-$file-1024.png',
+                              cacheWidth: 168,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
+              child: Text(
+                'Troca o ícone da tela inicial na hora.',
+                style: TextStyle(fontSize: 12.5, color: p.muted),
               ),
             ),
           ],

@@ -4,4 +4,8 @@
     <color name="ic_launcher_background">#141210</color>
     <!-- Fundo da abertura (tela 38 do design): a cor da marca. -->
     <color name="splash">#141210</color>
+    <!-- Fundos dos ícones alternativos. -->
+    <color name="ic_alt_coral_bg">#F0764F</color>
+    <color name="ic_alt_marcador_bg">#141210</color>
+    <color name="ic_alt_kanji_bg">#F2EDE4</color>
 </resources>
