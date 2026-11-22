@@ -6,6 +6,7 @@ import 'checker.dart';
 import 'banner.dart';
 import 'browser_client.dart';
 import 'db.dart';
+import 'lock.dart';
 import 'freewebnovel.dart' show httpClient;
 import 'shell.dart';
 import 'shelves.dart';
@@ -37,7 +38,9 @@ Future<void> main() async {
   final launchId = await launchNovelId();
   anonymous.value = await db.getSetting(alwaysAnonymousKey) == '1';
   watchConnectivity();
+  await applyWindowSecure();
   runApp(const ShokoApp());
+  WidgetsBinding.instance.addPostFrameCallback((_) => lockIfNeeded());
   unawaited(scheduleDaily());
   if (launchId != null) {
     WidgetsBinding.instance.addPostFrameCallback((_) => openNovel(launchId));
@@ -62,6 +65,12 @@ class _ShokoAppState extends State<ShokoApp> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) noteAppPaused();
+    if (state == AppLifecycleState.resumed) lockIfNeeded(resumed: true);
   }
 
   /// Tema "Sistema": acompanha o aparelho quando ele troca entre claro e escuro.

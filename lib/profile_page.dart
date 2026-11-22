@@ -11,6 +11,7 @@ import 'gaps.dart' show detectGapsKey;
 import 'history_page.dart';
 import 'main.dart' show db;
 import 'notifications_page.dart';
+import 'privacy_page.dart';
 import 'session.dart';
 import 'shell.dart' show libraryChanged;
 import 'storage_page.dart';
@@ -431,6 +432,11 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
           ]),
           _group('DADOS', [
+            SettingRow(
+              Symbols.shield_rounded,
+              'Privacidade',
+              onTap: () => _open(const PrivacyPage()),
+            ),
             SettingRow(
               Symbols.history_rounded,
               'Histórico',

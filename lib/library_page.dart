@@ -9,6 +9,7 @@ import 'battery_prompt.dart';
 import 'checker.dart';
 import 'db.dart';
 import 'freewebnovel.dart' show httpClient;
+import 'lock.dart' show confirmPin;
 import 'main.dart' show db;
 import 'novel_page.dart';
 import 'shell.dart' show islandHidden, libraryChanged, shellTab;
@@ -704,6 +705,18 @@ class _LibraryPageState extends State<LibraryPage> {
                     ),
                   ),
                 ),
+              ),
+            ),
+          if (_hidden.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: IconButton(
+                icon: Icon(Symbols.lock_rounded, size: 20, color: shokoDim),
+                tooltip: 'Mostrar categorias ocultas',
+                visualDensity: VisualDensity.compact,
+                onPressed: () async {
+                  if (await confirmPin(context)) hiddenUnlocked.value = true;
+                },
               ),
             ),
           Padding(
