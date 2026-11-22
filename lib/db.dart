@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -31,6 +32,9 @@ class NovelRow {
 
   /// Estante (categoria) em que a obra está: Lendo, Planejo, Concluídos ou uma própria.
   final String shelf;
+
+  /// Id da fonte de onde a obra vem.
+  final String source;
 
   /// Autor, situação ("OnGoing", "Completed") e sinopse, como o site traz.
   final String author, status, synopsis;
@@ -75,7 +79,8 @@ class NovelRow {
       pointerDone = m['pointer_done'] != 0,
       author = (m['author'] as String?) ?? '',
       status = (m['status'] as String?) ?? '',
-      synopsis = (m['synopsis'] as String?) ?? '';
+      synopsis = (m['synopsis'] as String?) ?? '',
+      source = (m['source'] as String?) ?? 'freewebnovel';
 }
 
 class ChapterRow {
@@ -144,6 +149,84 @@ CREATE TABLE logs(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, level TEXT NOT NU
   source TEXT NOT NULL, message TEXT NOT NULL)''';
 const _logsIndex = 'CREATE INDEX logs_at ON logs(at)';
 
+/// Fontes instaladas. `script` é NULL na de fábrica; `position` é a prioridade.
+const _sourcesTable = '''
+CREATE TABLE sources(id TEXT PRIMARY KEY, name TEXT NOT NULL, lang TEXT NOT NULL,
+  origins TEXT NOT NULL, version INTEGER NOT NULL, script TEXT, sha256 TEXT,
+  repo_url TEXT, enabled INTEGER NOT NULL DEFAULT 1, position INTEGER NOT NULL DEFAULT 0)''';
+
+const _novelColumns =
+    'id, slug, title, cover_url, latest_url, pointer_ord, pointer_offset, '
+    'checked_at, cover, notify, shelf, pointer_done, author, status, synopsis';
+
+/// Versão 10: fontes. Cada obra passa a dizer de que fonte veio, e a
+/// unicidade muda de `slug` para `(source, slug)`. No SQLite isso exige
+/// recriar a tabela; os ids não mudam, então capítulos, histórico e avisos
+/// continuam apontando para a obra certa.
+Future<void> _v10(DatabaseExecutor db) async {
+  await db.execute(_sourcesTable);
+  await db.insert('sources', {
+    'id': 'freewebnovel',
+    'name': 'freewebnovel.com',
+    'lang': 'en',
+    'origins': '["https://freewebnovel.com"]',
+    'version': 1,
+  });
+  // `source` vem primeiro na UNIQUE: é o índice que atende WHERE source = ?.
+  await db.execute('''
+CREATE TABLE novels_new(id INTEGER PRIMARY KEY,
+  source TEXT NOT NULL DEFAULT 'freewebnovel', slug TEXT NOT NULL, title TEXT NOT NULL,
+  cover_url TEXT NOT NULL, latest_url TEXT NOT NULL, pointer_ord INTEGER NOT NULL DEFAULT 0,
+  pointer_offset REAL NOT NULL DEFAULT 0, checked_at INTEGER, cover BLOB,
+  notify INTEGER NOT NULL DEFAULT 1, shelf TEXT NOT NULL DEFAULT 'Lendo',
+  pointer_done INTEGER NOT NULL DEFAULT 1, author TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT '', synopsis TEXT NOT NULL DEFAULT '',
+  UNIQUE(source, slug))''');
+  // Sem WHERE de propósito: copia a tabela inteira, uma única vez, na
+  // atualização do app. Toda obra antiga é do freewebnovel (o DEFAULT).
+  await db.execute(
+    'INSERT INTO novels_new($_novelColumns) SELECT $_novelColumns FROM novels',
+  );
+  await db.execute('DROP TABLE novels');
+  await db.execute('ALTER TABLE novels_new RENAME TO novels');
+}
+
+/// Uma fonte instalada (sem o script, que só é lido ao executar).
+class SourceRow {
+  final String id, name, lang;
+  final List<String> origins;
+  final int version, position;
+  final String? sha256, repoUrl;
+  final bool enabled;
+
+  /// A de fábrica (freewebnovel): não tem script nem pode ser removida.
+  final bool builtin;
+  const SourceRow({
+    required this.id,
+    required this.name,
+    required this.lang,
+    required this.origins,
+    required this.version,
+    this.sha256,
+    this.repoUrl,
+    this.enabled = true,
+    this.position = 0,
+    this.builtin = false,
+  });
+
+  SourceRow.fromMap(Map<String, Object?> m)
+    : id = m['id'] as String,
+      name = m['name'] as String,
+      lang = m['lang'] as String,
+      origins = (jsonDecode(m['origins'] as String) as List).cast<String>(),
+      version = m['version'] as int,
+      position = m['position'] as int,
+      sha256 = m['sha256'] as String?,
+      repoUrl = m['repo_url'] as String?,
+      enabled = m['enabled'] != 0,
+      builtin = m['has_script'] == 0;
+}
+
 /// Versão 9: dados da página da obra e quando cada capítulo novo chegou.
 Future<void> _v9(DatabaseExecutor db) async {
   for (final column in const ['author', 'status', 'synopsis']) {
@@ -189,7 +272,7 @@ class Db {
     final db = await f.openDatabase(
       path ?? p.join(await f.getDatabasesPath(), 'shoko.db'),
       options: OpenDatabaseOptions(
-        version: 9,
+        version: 10,
         // A tela e a tarefa diária abrem o mesmo arquivo; com instância única,
         // o close() de uma fecharia a conexão da outra.
         singleInstance: false,
@@ -223,6 +306,7 @@ class Db {
             await db.execute(_logsIndex);
           }
           if (from < 9) await _v9(db);
+          if (from < 10) await _v10(db);
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -244,6 +328,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
           await db.execute(_logsTable);
           await db.execute(_logsIndex);
           await _v9(db);
+          await _v10(db);
         },
       ),
     );
@@ -264,16 +349,18 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
   Future<int> addNovel(
     NovelInfo info,
     List<ChapterRef> chapters,
-    DateTime now,
-  ) => _db.transaction((tx) async {
+    DateTime now, {
+    String source = 'freewebnovel',
+  }) => _db.transaction((tx) async {
     final existing = await tx.query(
       'novels',
       columns: ['id'],
-      where: 'slug = ?',
-      whereArgs: [info.slug],
+      where: 'source = ? AND slug = ?',
+      whereArgs: [source, info.slug],
     );
     if (existing.isNotEmpty) return existing.first['id'] as int;
     final id = await tx.insert('novels', {
+      'source': source,
       'slug': info.slug,
       'title': info.title,
       'cover_url': info.coverUrl,
@@ -417,6 +504,7 @@ WHERE novel_id = ? AND content IS NOT NULL
       'novels',
       columns: [
         'id',
+        'source',
         'slug',
         'title',
         'cover_url',
@@ -432,7 +520,7 @@ WHERE novel_id = ? AND content IS NOT NULL
         : const <Map<String, Object?>>[];
     return {
       'app': 'shoko',
-      'version': 2,
+      'version': 3,
       'novels': [
         for (final n in novels)
           {
@@ -452,6 +540,26 @@ WHERE novel_id = ? AND content IS NOT NULL
           }..remove('id'),
       ],
       'settings': {for (final s in saved) s['key'] as String: s['value']},
+      // As fontes de script instaladas vão junto, com o script: restaurar em
+      // outro aparelho não deixa as obras delas "sem fonte".
+      'sources': await _db.query(
+        'sources',
+        columns: [
+          'id',
+          'name',
+          'lang',
+          'origins',
+          'version',
+          'script',
+          'sha256',
+          'repo_url',
+          'enabled',
+          'position',
+        ],
+        where: 'script IS NOT NULL',
+        orderBy: 'position',
+        limit: 200,
+      ),
     };
   }
 
@@ -462,6 +570,7 @@ WHERE novel_id = ? AND content IS NOT NULL
     final List<
       ({
         NovelInfo info,
+        String source,
         int ord,
         double offset,
         List<ChapterRef> chapters,
@@ -471,6 +580,7 @@ WHERE novel_id = ? AND content IS NOT NULL
     >
     novels;
     final Map<String, String> settings;
+    final List<Map<String, Object?>> sources;
     try {
       final root = data as Map;
       if (root['app'] != 'shoko') {
@@ -485,6 +595,8 @@ WHERE novel_id = ? AND content IS NOT NULL
               n['cover_url'] as String,
               n['latest_url'] as String,
             ),
+            // Backups antigos (versão 2) não têm fonte: tudo era do freewebnovel.
+            source: (n['source'] as String?) ?? 'freewebnovel',
             ord: n['pointer_ord'] as int,
             offset: (n['pointer_offset'] as num).toDouble(),
             chapters: [
@@ -505,20 +617,44 @@ WHERE novel_id = ? AND content IS NOT NULL
         for (final e in ((root['settings'] ?? const {}) as Map).entries)
           e.key as String: e.value as String,
       };
+      sources = [
+        for (final m in ((root['sources'] ?? const []) as List).cast<Map>())
+          {
+            'id': m['id'] as String,
+            'name': m['name'] as String,
+            'lang': m['lang'] as String,
+            'origins': m['origins'] as String,
+            'version': m['version'] as int,
+            'script': m['script'] as String,
+            'sha256': m['sha256'] as String?,
+            'repo_url': m['repo_url'] as String?,
+            'enabled': m['enabled'] as int,
+            'position': m['position'] as int,
+          },
+      ];
     } on TypeError {
       throw const FormatException('backup com formato inesperado');
     }
     return _db.transaction((tx) async {
       var added = 0;
+      // Fonte que já existe aqui fica como está (pode ser mais nova).
+      for (final source in sources) {
+        await tx.insert(
+          'sources',
+          source,
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+      }
       for (final n in novels) {
         final existing = await tx.query(
           'novels',
           columns: ['id'],
-          where: 'slug = ?',
-          whereArgs: [n.info.slug],
+          where: 'source = ? AND slug = ?',
+          whereArgs: [n.source, n.info.slug],
         );
         if (existing.isEmpty) {
           final id = await tx.insert('novels', {
+            'source': n.source,
             'slug': n.info.slug,
             'title': n.info.title,
             'cover_url': n.info.coverUrl,
@@ -846,6 +982,97 @@ WHERE content IS NOT NULL
     whereArgs: [novelId, ord],
   );
 
+  // ------------------------------------------------------------------ fontes
+
+  /// As fontes na ordem de prioridade, sem o script (a de fábrica não tem).
+  Future<List<SourceRow>> sources() async {
+    final rows = await _db.rawQuery('''
+SELECT id, name, lang, origins, version, sha256, repo_url, enabled, position,
+  script IS NOT NULL AS has_script
+FROM sources ORDER BY position, id LIMIT 200''');
+    return rows.map(SourceRow.fromMap).toList();
+  }
+
+  Future<String?> sourceScript(String id) async {
+    final rows = await _db.query(
+      'sources',
+      columns: ['script'],
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    return rows.isEmpty ? null : rows.first['script'] as String?;
+  }
+
+  /// Instala ou atualiza uma fonte de script. Uma fonte nova vai para o fim da
+  /// lista; numa atualização, posição e ligada/desligada ficam como estavam.
+  Future<void> saveSource(SourceRow row, String script) => _db.transaction((
+    tx,
+  ) async {
+    final data = {
+      'name': row.name,
+      'lang': row.lang,
+      'origins': jsonEncode(row.origins),
+      'version': row.version,
+      'script': script,
+      'sha256': row.sha256,
+      'repo_url': row.repoUrl,
+    };
+    final updated = await tx.update(
+      'sources',
+      data,
+      where: 'id = ?',
+      whereArgs: [row.id],
+    );
+    if (updated > 0) return;
+    final last = await tx.rawQuery(
+      // MAX sobre a tabela inteira de propósito: são poucas linhas (as fontes).
+      'SELECT COALESCE(MAX(position), 0) AS p FROM sources WHERE position >= 0',
+    );
+    await tx.insert('sources', {
+      ...data,
+      'id': row.id,
+      'position': (last.first['p'] as int) + 1,
+    });
+  });
+
+  Future<void> setSourceEnabled(String id, bool enabled) => _db.update(
+    'sources',
+    {'enabled': enabled ? 1 : 0},
+    where: 'id = ?',
+    whereArgs: [id],
+  );
+
+  /// Grava a ordem de prioridade: [ids] do primeiro ao último.
+  Future<void> reorderSources(List<String> ids) => _db.transaction((tx) async {
+    for (final (i, id) in ids.indexed) {
+      await tx.update(
+        'sources',
+        {'position': i},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    }
+  });
+
+  /// Remove uma fonte de script; a de fábrica (sem script) nunca sai. As obras
+  /// dela ficam na biblioteca, "sem fonte". Devolve se removeu.
+  Future<bool> deleteSource(String id) async =>
+      await _db.delete(
+        'sources',
+        where: 'id = ? AND script IS NOT NULL',
+        whereArgs: [id],
+      ) >
+      0;
+
+  /// Quantas obras da biblioteca vêm de cada fonte.
+  Future<int> novelsOfSource(String id) async {
+    final rows = await _db.rawQuery(
+      'SELECT COUNT(*) AS n FROM novels WHERE source = ?',
+      [id],
+    );
+    return rows.first['n'] as int;
+  }
+
   // ------------------------------------------------------- registros de erro
 
   /// Guarda um registro ([level]: ERRO, AVISO ou INFO) e mantém só os 500 mais novos.
@@ -935,6 +1162,7 @@ WHERE content IS NOT NULL
     ]) {
       await t.delete(table, where: '1 = 1');
     }
+    await t.delete('sources', where: 'script IS NOT NULL');
   });
 
   Future<String?> getSetting(String key) async {

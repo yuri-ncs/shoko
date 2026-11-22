@@ -1,0 +1,114 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shoko/db.dart';
+import 'package:shoko/models.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+/// O esquema como era na versão 9, antes das fontes.
+const _v9 = [
+  '''CREATE TABLE novels(id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL,
+  cover_url TEXT NOT NULL, latest_url TEXT NOT NULL, pointer_ord INTEGER NOT NULL DEFAULT 0,
+  pointer_offset REAL NOT NULL DEFAULT 0, checked_at INTEGER, cover BLOB,
+  notify INTEGER NOT NULL DEFAULT 1, shelf TEXT NOT NULL DEFAULT 'Lendo',
+  pointer_done INTEGER NOT NULL DEFAULT 1, author TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT '', synopsis TEXT NOT NULL DEFAULT '')''',
+  '''CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INTEGER NOT NULL,
+  title TEXT NOT NULL, url TEXT NOT NULL, content TEXT, translated TEXT, added_at INTEGER,
+  UNIQUE(novel_id, ord), UNIQUE(novel_id, url))''',
+  'CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+  '''CREATE TABLE events(id INTEGER PRIMARY KEY, novel_id INTEGER, kind TEXT NOT NULL,
+  title TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL,
+  read INTEGER NOT NULL DEFAULT 0)''',
+  '''CREATE TABLE history(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INTEGER NOT NULL,
+  title TEXT NOT NULL, read_at INTEGER NOT NULL, UNIQUE(novel_id, ord))''',
+  '''CREATE TABLE logs(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, level TEXT NOT NULL,
+  source TEXT NOT NULL, message TEXT NOT NULL)''',
+  'CREATE INDEX logs_at ON logs(at)',
+];
+
+void main() {
+  sqfliteFfiInit();
+
+  test('banco da versão 9 abre na nova sem perder nada', () async {
+    final dir = await Directory.systemTemp.createTemp('shoko-mig');
+    final path = '${dir.path}/shoko.db';
+    addTearDown(() => dir.delete(recursive: true));
+
+    final old = await databaseFactoryFfi.openDatabase(path);
+    for (final sql in _v9) {
+      await old.execute(sql);
+    }
+    await old.insert('novels', {
+      'id': 7,
+      'slug': 'obra-antiga',
+      'title': 'Obra Antiga',
+      'cover_url': 'https://freewebnovel.com/c.jpg',
+      'latest_url': 'https://freewebnovel.com/novel/obra-antiga/chapter-3',
+      'pointer_ord': 2,
+      'pointer_offset': .38,
+      'pointer_done': 0,
+      'notify': 2,
+      'shelf': 'Favoritos',
+      'author': 'Autora',
+      'cover': Uint8List.fromList([1, 2, 3]),
+    });
+    for (var n = 1; n <= 3; n++) {
+      await old.insert('chapters', {
+        'novel_id': 7,
+        'ord': n,
+        'title': 'C$n',
+        'url': 'https://freewebnovel.com/novel/obra-antiga/chapter-$n',
+        'content': n == 2 ? 'texto guardado' : null,
+        'translated': n == 2 ? 'tradução guardada' : null,
+      });
+    }
+    await old.insert('settings', {'key': 'app_theme', 'value': 'light'});
+    await old.insert('history', {
+      'novel_id': 7,
+      'ord': 2,
+      'title': 'C2',
+      'read_at': 1000,
+    });
+    await old.execute('PRAGMA user_version = 9');
+    await old.close();
+
+    final db = await Db.open(path: path, factory: databaseFactoryFfi);
+    addTearDown(db.close);
+
+    final n = (await db.novels()).single;
+    expect(n.id, 7); // capítulos, histórico e avisos apontam para este id
+    expect(n.source, 'freewebnovel');
+    expect(
+      [n.slug, n.title, n.pointerOrd, n.pointerOffset, n.pointerDone],
+      ['obra-antiga', 'Obra Antiga', 2, .38, false],
+    );
+    expect([n.notifyLevel, n.shelf, n.author], [2, 'Favoritos', 'Autora']);
+    expect(n.cover, [1, 2, 3]);
+    expect([n.total, n.downloaded, n.unread], [3, 1, 2]);
+    final c2 = (await db.chapter(7, 2))!;
+    expect([c2.content, c2.translated], ['texto guardado', 'tradução guardada']);
+    expect(await db.getSetting('app_theme'), 'light');
+    expect((await db.history()).single.ord, 2);
+
+    // A fonte de fábrica já existe, ligada.
+    final sources = await db.sources();
+    expect(sources.single.id, 'freewebnovel');
+    expect(sources.single.enabled, isTrue);
+    expect(sources.single.builtin, isTrue);
+
+    // O mesmo slug pode existir em outra fonte, e repetir na mesma não duplica.
+    const info = NovelInfo('obra-antiga', 'Homônima', '', 'https://x.example/c1');
+    final other = await db.addNovel(info, const [
+      ChapterRef('C1', 'https://x.example/c1'),
+    ], DateTime(2026), source: 'fulano/site-x');
+    expect(other, isNot(7));
+    expect(
+      await db.addNovel(info, const [], DateTime(2026), source: 'fulano/site-x'),
+      other,
+    );
+    expect(await db.addNovel(info, const [], DateTime(2026)), 7);
+    expect((await db.novels()).length, 2);
+  });
+}

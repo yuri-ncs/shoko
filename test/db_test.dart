@@ -70,6 +70,108 @@ void main() {
     expect(chapters.firstWhere((c) => c.ord == 7).addedAt, t1);
   });
 
+  test('fontes: instalar, ordenar, desligar e remover', () async {
+    const row = SourceRow(
+      id: 'fulano/site-x',
+      name: 'Site X',
+      lang: 'pt-BR',
+      origins: ['https://site-x.example'],
+      version: 1,
+      sha256: 'abc',
+      repoUrl: 'https://repo.example/shoko.json',
+    );
+    await db.saveSource(row, 'registerSource({})');
+    var all = await db.sources();
+    expect(all.map((s) => s.id), ['freewebnovel', 'fulano/site-x']);
+    expect(all.last.builtin, isFalse);
+    expect(all.last.origins, ['https://site-x.example']);
+    expect(await db.sourceScript('fulano/site-x'), 'registerSource({})');
+    expect(await db.sourceScript('freewebnovel'), isNull);
+
+    await db.reorderSources(['fulano/site-x', 'freewebnovel']);
+    await db.setSourceEnabled('freewebnovel', false);
+    all = await db.sources();
+    expect(all.map((s) => s.id), ['fulano/site-x', 'freewebnovel']);
+    expect(all.last.enabled, isFalse);
+
+    // Atualizar a fonte troca script e versão, mas não a posição nem a chave.
+    await db.setSourceEnabled('fulano/site-x', false);
+    await db.saveSource(
+      const SourceRow(
+        id: 'fulano/site-x',
+        name: 'Site X',
+        lang: 'pt-BR',
+        origins: ['https://site-x.example'],
+        version: 2,
+      ),
+      'novo',
+    );
+    all = await db.sources();
+    expect([all.first.id, all.first.version, all.first.enabled], ['fulano/site-x', 2, false]);
+    expect(await db.sourceScript('fulano/site-x'), 'novo');
+
+    expect(await db.deleteSource('freewebnovel'), isFalse); // a de fábrica fica
+    expect(await db.deleteSource('fulano/site-x'), isTrue);
+    expect((await db.sources()).single.id, 'freewebnovel');
+  });
+
+  test('backup leva a fonte de cada obra e as fontes instaladas', () async {
+    await db.saveSource(
+      const SourceRow(
+        id: 'fulano/site-x',
+        name: 'Site X',
+        lang: 'en',
+        origins: ['https://site-x.example'],
+        version: 3,
+        sha256: 'abc',
+        repoUrl: 'https://repo.example/shoko.json',
+      ),
+      'registerSource({})',
+    );
+    await db.addNovel(
+      const NovelInfo('x', 'Homônima do Site X', '', 'https://site-x.example/c1'),
+      const [ChapterRef('C1', 'https://site-x.example/c1')],
+      t0,
+      source: 'fulano/site-x',
+    );
+    final data = await db.exportData();
+    expect(data['version'], 3);
+
+    final other = await Db.open(path: inMemoryDatabasePath, factory: databaseFactoryFfi);
+    addTearDown(other.close);
+    expect(await other.importData(data, t1), 2);
+    final novels = await other.novels();
+    // Mesmo slug "x", uma em cada fonte: as duas entram.
+    expect(novels.map((n) => n.source).toSet(), {'freewebnovel', 'fulano/site-x'});
+    expect((await other.sources()).map((s) => s.id), ['freewebnovel', 'fulano/site-x']);
+    expect(await other.sourceScript('fulano/site-x'), 'registerSource({})');
+    expect(await other.importData(data, t1), 0); // repetir não duplica
+
+    // Backup antigo (versão 2), sem fonte: tudo entra como freewebnovel.
+    final old = {
+      'app': 'shoko',
+      'version': 2,
+      'novels': [
+        {
+          'slug': 'antiga',
+          'title': 'Antiga',
+          'cover_url': '',
+          'latest_url': ch(1),
+          'pointer_ord': 1,
+          'pointer_offset': 0.0,
+          'chapters': [
+            {'title': 'C1', 'url': ch(1)},
+          ],
+        },
+      ],
+    };
+    expect(await other.importData(old, t1), 1);
+    expect(
+      (await other.novels()).firstWhere((n) => n.slug == 'antiga').source,
+      'freewebnovel',
+    );
+  });
+
   test('categorias, registros, redefinir e apagar tudo', () async {
     await db.setShelf([id], 'Isekai');
     expect(await db.shelfCounts(), {'Isekai': 1});
