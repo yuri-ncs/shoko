@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'checker.dart' show downloadChapters;
 import 'db.dart';
 import 'gaps.dart';
 import 'main.dart' show db;
@@ -40,6 +41,20 @@ class _NovelPageState extends State<NovelPage> {
     }
   }
 
+  bool _downloading = false;
+
+  /// Baixa os próximos 20 capítulos a partir do ponto de leitura.
+  Future<void> _download() async {
+    final novel = _novel;
+    if (novel == null || _downloading) return;
+    setState(() => _downloading = true);
+    final n = await downloadChapters(db, novel.id, afterOrd: novel.pointerOrd);
+    if (!mounted) return;
+    setState(() => _downloading = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(n == 0 ? 'Nenhum capítulo baixado' : '$n capítulo(s) prontos para ler sem internet')));
+  }
+
   Future<void> _read(int ord) async {
     await Navigator.push(
         context, MaterialPageRoute<void>(builder: (_) => ReaderPage(novelId: widget.novelId, ord: ord)));
@@ -69,7 +84,14 @@ class _NovelPageState extends State<NovelPage> {
     if (novel == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     final current = _chapters.where((c) => c.ord == novel.pointerOrd).firstOrNull;
     return Scaffold(
-      appBar: AppBar(title: Text(novel.title)),
+      appBar: AppBar(title: Text(novel.title), actions: [
+        _downloading
+            ? const Padding(
+                padding: EdgeInsets.all(14),
+                child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)))
+            : IconButton(
+                icon: const Icon(Icons.download), tooltip: 'Baixar os próximos 20 capítulos', onPressed: _download),
+      ]),
       body: Column(
         children: [
           if (_chapters.isNotEmpty)

@@ -152,4 +152,54 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     expect((await migrated.novel(n.id))!.cover, [9]);
     await migrated.close();
   });
+
+  test('chaptersToDownload: só sem texto, depois do ponteiro, em ordem e com limite', () async {
+    await db.saveContent((await db.chapter(id, 3))!.id, 'texto');
+    await db.openChapter(id, 1);
+    final list = await db.chaptersToDownload(id, 1, 2);
+    expect(list.map((c) => c.ord), [2, 4]);
+  });
+
+  group('backup', () {
+    Future<Db> fresh() => Db.open(path: inMemoryDatabasePath, factory: databaseFactoryFfi);
+
+    test('exporta e restaura biblioteca, progresso e configurações num banco vazio', () async {
+      await db.openChapter(id, 3);
+      await db.saveScroll(id, 3, 120.0);
+      await db.setSetting('font_size', '20');
+      final data = await db.exportData();
+      await db.close();
+      db = await fresh();
+      expect(await db.importData(data, t1), 1);
+      final n = (await db.novels()).single;
+      expect((n.slug, n.title, n.pointerOrd, n.pointerOffset, n.unread), ('x', 'X Novel', 3, 120.0, 2));
+      expect((await db.chapter(n.id, 5))!.url, ch(5));
+      expect(await db.getSetting('font_size'), '20');
+    });
+
+    test('importar sobre novel existente só avança o progresso', () async {
+      await db.openChapter(id, 2);
+      final behind = await db.exportData();
+      await db.openChapter(id, 4);
+      final ahead = await db.exportData();
+      expect(await db.importData(behind, t1), 0);
+      expect((await db.novel(id))!.pointerOrd, 4);
+      await db.setPointer(id, 1);
+      expect(await db.importData(ahead, t1), 0);
+      expect((await db.novel(id))!.pointerOrd, 4);
+      expect((await db.chapters(id)).length, 5);
+    });
+
+    test('arquivo que não é backup do Shoko é recusado sem alterar nada', () async {
+      for (final bad in <Object?>[
+        {'app': 'outro', 'novels': []},
+        {'app': 'shoko', 'novels': 'x'},
+        {'app': 'shoko', 'novels': [{'slug': 1}]},
+        [1, 2],
+      ]) {
+        await expectLater(db.importData(bad, t1), throwsFormatException);
+      }
+      expect((await db.novels()).length, 1);
+    });
+  });
 }

@@ -42,6 +42,9 @@ void main() {
         return http.Response(File('test/fixtures/challenge.html').readAsStringSync(), 200);
       }
       if (crash.contains(slug)) throw Exception('boom');
+      if (r.url.pathSegments.length == 3) {
+        return http.Response('<span class="chapter">C</span><div id="article"><p>texto de ${r.url.pathSegments[2]}</p></div>', 200);
+      }
       final total = site[slug]!;
       if (r.url.queryParameters['ajax'] == 'chapters') {
         final indexed = total - (lag[slug] ?? 0);
@@ -127,5 +130,24 @@ void main() {
     lag['a'] = 0;
     expect(await checkNovel(db, (await db.novel(n.id))!, client: client, now: t1), 1);
     expect((await db.novel(n.id))!.latestUrl, ch('a', 7));
+  });
+
+  test('capítulo novo já vem com o texto baixado', () async {
+    site['a'] = 7;
+    final n = await add('a', 5);
+    await db.openChapter(n.id, 5);
+    await checkAll(db, client: client, gap: Duration.zero);
+    expect((await db.chapter(n.id, 6))!.content, 'texto de chapter-6');
+    expect((await db.chapter(n.id, 7))!.content, 'texto de chapter-7');
+    expect((await db.chapter(n.id, 5))!.content, isNull);
+  });
+
+  test('downloadChapters respeita o limite e para na primeira falha', () async {
+    site['a'] = 9;
+    final n = await add('a', 9);
+    expect(await downloadChapters(db, n.id, afterOrd: 0, limit: 3, client: client, gap: Duration.zero), 3);
+    expect((await db.chapter(n.id, 4))!.content, isNull);
+    blocked.add('a');
+    expect(await downloadChapters(db, n.id, afterOrd: 0, limit: 3, client: client, gap: Duration.zero), 0);
   });
 }

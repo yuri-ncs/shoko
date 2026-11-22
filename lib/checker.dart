@@ -34,6 +34,29 @@ Future<int> checkNovel(Db db, NovelRow novel, {http.Client? client, DateTime? no
       novel.id, fresh, caughtUp ? info.latestChapterUrl : novel.latestUrl, now ?? DateTime.now());
 }
 
+/// Baixa o texto dos próximos capítulos sem texto depois de [afterOrd].
+/// Para na primeira falha (o leitor baixa ao abrir) e devolve quantos baixou.
+Future<int> downloadChapters(
+  Db db,
+  int novelId, {
+  required int afterOrd,
+  int limit = 20,
+  http.Client? client,
+  Duration gap = const Duration(seconds: 1),
+}) async {
+  var done = 0;
+  for (final c in await db.chaptersToDownload(novelId, afterOrd, limit)) {
+    if (done > 0) await Future<void>.delayed(gap); // não martelar o site
+    try {
+      await db.saveContent(c.id, (await fetchChapter(c.url, client: client)).text);
+    } on Exception {
+      break;
+    }
+    done++;
+  }
+  return done;
+}
+
 class CheckResult {
   final Map<NovelRow, int> added;
   final int failed;
@@ -61,6 +84,8 @@ Future<CheckResult> checkAll(
       if (n > 0) {
         added[novel] = n;
         await onNew?.call(novel, n);
+        // Depois do aviso: deixa os próximos capítulos prontos para ler sem rede.
+        await downloadChapters(db, novel.id, afterOrd: novel.pointerOrd, client: client, gap: gap);
       }
     } on FetchException catch (e) {
       failed++;

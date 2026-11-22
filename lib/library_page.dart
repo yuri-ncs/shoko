@@ -1,4 +1,8 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -113,6 +117,32 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
+  void _say(String text) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _exportBackup() async {
+    final bytes = utf8.encode(jsonEncode(await db.exportData()));
+    final saved = await FilePicker.saveFile(
+        fileName: 'shoko-backup.json', bytes: Uint8List.fromList(bytes), mimeType: 'application/json');
+    if (saved != null) _say('Backup salvo');
+  }
+
+  Future<void> _importBackup() async {
+    final file = await FilePicker.pickFile();
+    if (file == null) return;
+    try {
+      final bytes = await file.xFile.readAsBytes();
+      final added = await db.importData(jsonDecode(utf8.decode(bytes)), DateTime.now());
+      await _load();
+      _say('Backup restaurado: $added novel(s) adicionada(s)');
+    } on FormatException {
+      _say('Esse arquivo não é um backup do Shoko');
+    } on FileSystemException {
+      _say('Não deu para ler o arquivo');
+    }
+  }
+
   Future<void> _settings() async {
     final oldUa = await customUserAgent(db);
     var detectGaps = await db.getSetting(detectGapsKey) == '1';
@@ -141,6 +171,24 @@ class _LibraryPageState extends State<LibraryPage> {
                   labelText: 'Navegador anunciado (User-Agent)',
                   helperText: 'Vazio = o do navegador do aparelho',
                 ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  TextButton(
+                      onPressed: () {
+                        Navigator.pop(ctx, false);
+                        _exportBackup();
+                      },
+                      child: const Text('Exportar backup')),
+                  TextButton(
+                      onPressed: () {
+                        Navigator.pop(ctx, false);
+                        _importBackup();
+                      },
+                      child: const Text('Importar backup')),
+                ],
               ),
             ],
           ),

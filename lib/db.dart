@@ -142,6 +142,100 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
     return rows.isEmpty ? null : ChapterRow.fromMap(rows.first);
   }
 
+  /// Próximos capítulos ainda sem texto guardado, depois de [afterOrd].
+  Future<List<ChapterRow>> chaptersToDownload(int novelId, int afterOrd, int limit) async {
+    final rows = await _db.query('chapters',
+        columns: ['id', 'novel_id', 'ord', 'title', 'url'],
+        where: 'novel_id = ? AND ord > ? AND content IS NULL',
+        whereArgs: [novelId, afterOrd],
+        orderBy: 'ord',
+        limit: limit);
+    return rows.map(ChapterRow.fromMap).toList();
+  }
+
+  // ---------------------------------------------------------------- backup
+
+  /// Biblioteca, progresso e configurações. Texto dos capítulos e capas ficam
+  /// de fora: são grandes e o app baixa de novo.
+  Future<Map<String, Object?>> exportData() async {
+    // Histórico inteiro de propósito: é um backup. LIMIT como teto de segurança.
+    final novels = await _db.query('novels',
+        columns: ['id', 'slug', 'title', 'cover_url', 'latest_url', 'pointer_ord', 'pointer_offset'],
+        orderBy: 'id',
+        limit: 500);
+    final settings = await _db.query('settings', limit: 200);
+    return {
+      'app': 'shoko',
+      'version': 1,
+      'novels': [
+        for (final n in novels)
+          {
+            ...n,
+            'chapters': await _db.query('chapters',
+                columns: ['title', 'url'], where: 'novel_id = ?', whereArgs: [n['id']], orderBy: 'ord'),
+          }..remove('id'),
+      ],
+      'settings': {for (final s in settings) s['key'] as String: s['value']},
+    };
+  }
+
+  /// Restaura um backup por cima do que existe: novels novas entram inteiras;
+  /// nas que já existem, o ponto de leitura só avança. Devolve quantas entraram.
+  /// Lança [FormatException] sem alterar nada se [data] não for um backup válido.
+  Future<int> importData(Object? data, DateTime now) async {
+    final List<({NovelInfo info, int ord, double offset, List<ChapterRef> chapters})> novels;
+    final Map<String, String> settings;
+    try {
+      final root = data as Map;
+      if (root['app'] != 'shoko') throw const FormatException('não é um backup do Shoko');
+      novels = [
+        for (final n in (root['novels'] as List).cast<Map>())
+          (
+            info: NovelInfo(n['slug'] as String, n['title'] as String, n['cover_url'] as String,
+                n['latest_url'] as String),
+            ord: n['pointer_ord'] as int,
+            offset: (n['pointer_offset'] as num).toDouble(),
+            chapters: [
+              for (final c in (n['chapters'] as List).cast<Map>())
+                ChapterRef(c['title'] as String, c['url'] as String),
+            ],
+          ),
+      ];
+      settings = {
+        for (final e in ((root['settings'] ?? const {}) as Map).entries) e.key as String: e.value as String,
+      };
+    } on TypeError {
+      throw const FormatException('backup com formato inesperado');
+    }
+    return _db.transaction((tx) async {
+      var added = 0;
+      for (final n in novels) {
+        final existing = await tx.query('novels', columns: ['id'], where: 'slug = ?', whereArgs: [n.info.slug]);
+        if (existing.isEmpty) {
+          final id = await tx.insert('novels', {
+            'slug': n.info.slug,
+            'title': n.info.title,
+            'cover_url': n.info.coverUrl,
+            'latest_url': n.info.latestChapterUrl,
+            'pointer_ord': n.ord,
+            'pointer_offset': n.offset,
+            'checked_at': now.millisecondsSinceEpoch,
+          });
+          await _insertChapters(tx, id, n.chapters, 0);
+          added++;
+        } else {
+          await tx.update('novels', {'pointer_ord': n.ord, 'pointer_offset': n.offset},
+              where: 'id = ? AND pointer_ord < ?', whereArgs: [existing.first['id'], n.ord]);
+        }
+      }
+      for (final e in settings.entries) {
+        await tx.insert('settings', {'key': e.key, 'value': e.value},
+            conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      return added;
+    });
+  }
+
   Future<String?> lastChapterUrl(int novelId) async {
     final rows = await _db.query('chapters',
         columns: ['url'], where: 'novel_id = ?', whereArgs: [novelId], orderBy: 'ord DESC', limit: 1);
