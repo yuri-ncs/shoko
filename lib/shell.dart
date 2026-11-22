@@ -306,7 +306,8 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const SizedBox(width: 13),
+                                  // Solto, o ícone fica no centro dos 50; ativo, 16 de cada lado.
+                                  SizedBox(width: 13 + 3 * t),
                                   Icon(
                                     icon,
                                     fill: t > .5 ? 1 : 0,
@@ -448,12 +449,14 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(height / 2),
-                  boxShadow: const [
+                  boxShadow: [
                     BoxShadow(
-                      color: Color(0x99000000),
+                      color: palette.light
+                          ? const Color(0x401F1B17)
+                          : const Color(0x99000000),
                       blurRadius: 34,
-                      offset: Offset(0, 14),
-                      spreadRadius: -8,
+                      offset: const Offset(0, 14),
+                      spreadRadius: palette.light ? -10 : -8,
                     ),
                   ],
                 ),

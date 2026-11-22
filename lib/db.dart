@@ -156,6 +156,9 @@ class HistoryRow {
   final Uint8List? cover;
   final DateTime readAt;
 
+  /// "terminado", "38%" ou vazio: até onde este capítulo foi lido.
+  final String progress;
+
   HistoryRow.fromMap(Map<String, Object?> m)
     : id = m['id'] as int,
       novelId = m['novel_id'] as int,
@@ -164,7 +167,8 @@ class HistoryRow {
       novelTitle = m['novel_title'] as String,
       coverUrl = m['cover_url'] as String,
       cover = m['cover'] as Uint8List?,
-      readAt = DateTime.fromMillisecondsSinceEpoch(m['read_at'] as int);
+      readAt = DateTime.fromMillisecondsSinceEpoch(m['read_at'] as int),
+      progress = (m['progress'] as String?) ?? '';
 }
 
 // UNIQUE(novel_id, ord): reler o mesmo capítulo atualiza a linha, não duplica.
@@ -602,7 +606,14 @@ WHERE id IN (${_marks(novelIds)})''', novelIds);
   Future<List<HistoryRow>> history() async {
     final rows = await _db.rawQuery('''
 SELECT h.id, h.novel_id, h.ord, h.title, h.read_at,
-  n.title AS novel_title, n.cover_url, n.cover
+  n.title AS novel_title, n.cover_url, n.cover,
+  CASE
+    WHEN h.ord < n.pointer_ord OR (h.ord = n.pointer_ord AND n.pointer_done = 1)
+      THEN 'terminado'
+    WHEN h.ord = n.pointer_ord AND n.pointer_offset > 0 AND n.pointer_offset <= 1
+      THEN CAST(ROUND(n.pointer_offset * 100) AS INTEGER) || '%'
+    ELSE ''
+  END AS progress
 FROM history h JOIN novels n ON n.id = h.novel_id
 ORDER BY h.read_at DESC, h.id DESC LIMIT 300''');
     return rows.map(HistoryRow.fromMap).toList();

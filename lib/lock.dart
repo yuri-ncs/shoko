@@ -177,6 +177,10 @@ class _LockPageState extends State<LockPage> {
         });
       }
     } else if (_typed == await readPin()) {
+      if (!mounted) return;
+      // Confirma em verde por um instante antes de abrir.
+      setState(() => _unlocked = true);
+      await Future<void>.delayed(const Duration(milliseconds: 380));
       if (mounted) Navigator.pop(context, true);
     } else {
       HapticFeedback.heavyImpact();
@@ -189,7 +193,10 @@ class _LockPageState extends State<LockPage> {
     }
   }
 
+  bool _unlocked = false;
+
   String get _title {
+    if (_unlocked) return 'Desbloqueado';
     if (widget.create) {
       if (_error) return 'Os PINs não batem';
       return _first.isEmpty ? 'Crie um PIN' : 'Repita o PIN';
@@ -207,28 +214,30 @@ class _LockPageState extends State<LockPage> {
     height: 76,
     child: digit == null && icon == null
         ? null
-        : Material(
-            // Só os números têm o disco; digital e apagar ficam soltos.
-            color: digit == null ? Colors.transparent : palette.surface,
-            shape: const CircleBorder(),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: onTap ?? () => _press(digit!),
-              child: Center(
-                child: digit != null
-                    ? Text(
-                        digit,
-                        style: const TextStyle(
-                          fontSize: 30,
-                          fontWeight: FontWeight.w500,
+        : Press(
+            child: Material(
+              // Só os números têm o disco; digital e apagar ficam soltos.
+              color: digit == null ? Colors.transparent : palette.surface,
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: onTap ?? () => _press(digit!),
+                child: Center(
+                  child: digit != null
+                      ? Text(
+                          digit,
+                          style: const TextStyle(
+                            fontSize: 30,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        )
+                      : Icon(
+                          icon,
+                          size: 28,
+                          color: shokoSoft,
+                          semanticLabel: label,
                         ),
-                      )
-                    : Icon(
-                        icon,
-                        size: 28,
-                        color: shokoSoft,
-                        semanticLabel: label,
-                      ),
+                ),
               ),
             ),
           ),
@@ -260,7 +269,11 @@ class _LockPageState extends State<LockPage> {
                   style: GoogleFonts.instrumentSerif(
                     fontSize: 30,
                     height: 1.1,
-                    color: _error ? scheme.error : null,
+                    color: _unlocked
+                        ? shokoSuccess
+                        : _error
+                        ? scheme.error
+                        : null,
                   ),
                 ),
               ),
@@ -277,12 +290,16 @@ class _LockPageState extends State<LockPage> {
                         height: 14,
                         margin: const EdgeInsets.symmetric(horizontal: 9),
                         decoration: BoxDecoration(
-                          color: i < _typed.length
+                          color: _unlocked
+                              ? shokoSuccess
+                              : i < _typed.length
                               ? accent
                               : Colors.transparent,
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: i < _typed.length
+                            color: _unlocked
+                                ? shokoSuccess
+                                : i < _typed.length
                                 ? accent
                                 : palette.ink(.35),
                             width: 1.5,

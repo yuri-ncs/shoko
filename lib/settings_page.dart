@@ -772,138 +772,176 @@ class _LogsState extends State<LogsPage> {
               }, track: palette.surface),
             ),
             Expanded(
-              child: _logs.isEmpty
-                  ? Center(
-                      child: Text(
-                        'Nenhum registro por aqui.',
-                        style: TextStyle(fontSize: 13.5, color: palette.muted),
-                      ),
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.only(top: 8, bottom: 20),
-                      itemCount: _logs.length,
-                      itemBuilder: (_, i) {
-                        final l = _logs[i];
-                        final (bg, fg) = _colors(l.level);
-                        return Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 22,
-                            vertical: 12,
-                          ),
-                          decoration: BoxDecoration(
-                            border: Border(
-                              bottom: BorderSide(color: palette.ink(.06)),
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            spacing: 5,
-                            children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: bg,
-                                      borderRadius: BorderRadius.circular(5),
-                                    ),
-                                    child: Text(
-                                      l.level,
-                                      style: mono.copyWith(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: .6,
-                                        color: fg,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      l.source,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                  Text(
-                                    _time(l.at),
-                                    style: mono.copyWith(
-                                      fontSize: 11.5,
-                                      color: shokoDim,
-                                    ),
-                                  ),
-                                ],
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: _logs.isEmpty
+                        ? Center(
+                            child: Text(
+                              'Nenhum registro por aqui.',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                color: palette.muted,
                               ),
-                              Text(
-                                l.message,
-                                style: mono.copyWith(
-                                  fontSize: 12.5,
-                                  height: 1.5,
-                                  color: shokoSoft,
+                            ),
+                          )
+                        : ListView.builder(
+                            padding: const EdgeInsets.only(top: 8, bottom: 130),
+                            itemCount: _logs.length,
+                            itemBuilder: (_, i) {
+                              final l = _logs[i];
+                              final (bg, fg) = _colors(l.level);
+                              return Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 22,
+                                  vertical: 12,
+                                ),
+                                decoration: BoxDecoration(
+                                  border: Border(
+                                    bottom: BorderSide(color: palette.ink(.06)),
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  spacing: 5,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: bg,
+                                            borderRadius: BorderRadius.circular(
+                                              5,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            l.level,
+                                            style: mono.copyWith(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w700,
+                                              letterSpacing: .6,
+                                              color: fg,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            l.source,
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                        Text(
+                                          _time(l.at),
+                                          style: mono.copyWith(
+                                            fontSize: 11.5,
+                                            color: shokoDim,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    Text(
+                                      l.message,
+                                      style: mono.copyWith(
+                                        fontSize: 12.5,
+                                        height: 1.5,
+                                        color: shokoSoft,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(18, 24, 18, 14),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.bottomCenter,
+                          end: Alignment.topCenter,
+                          colors: [
+                            palette.bg,
+                            palette.bg,
+                            palette.bg.withValues(alpha: 0),
+                          ],
+                          stops: const [0, .72, 1],
+                        ),
+                      ),
+                      child: Row(
+                        spacing: 10,
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size.fromHeight(52),
+                                foregroundColor: palette.fg,
+                                side: BorderSide(color: palette.ink(.22)),
+                                textStyle: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
-                            ],
+                              icon: const Icon(
+                                Symbols.content_copy_rounded,
+                                size: 19,
+                              ),
+                              label: const Text('Copiar'),
+                              onPressed: _logs.isEmpty
+                                  ? null
+                                  : () async {
+                                      await Clipboard.setData(
+                                        ClipboardData(text: _text),
+                                      );
+                                      _say('Registros copiados');
+                                    },
+                            ),
                           ),
-                        );
-                      },
-                    ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 8, 18, 14),
-              child: Row(
-                spacing: 10,
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52),
-                        foregroundColor: palette.fg,
-                        side: BorderSide(color: palette.ink(.22)),
-                        textStyle: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                        ),
+                          Expanded(
+                            child: FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size.fromHeight(52),
+                                backgroundColor: accent,
+                                foregroundColor: shokoOnAccent,
+                                textStyle: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              icon: const Icon(
+                                Symbols.ios_share_rounded,
+                                size: 19,
+                              ),
+                              label: const Text('Salvar'),
+                              onPressed: _logs.isEmpty
+                                  ? null
+                                  : () async {
+                                      final saved = await FilePicker.saveFile(
+                                        fileName: 'shoko-registros.txt',
+                                        bytes: Uint8List.fromList(
+                                          utf8.encode(_text),
+                                        ),
+                                        mimeType: 'text/plain',
+                                      );
+                                      if (saved != null) {
+                                        _say('Registros salvos');
+                                      }
+                                    },
+                            ),
+                          ),
+                        ],
                       ),
-                      icon: const Icon(Symbols.content_copy_rounded, size: 19),
-                      label: const Text('Copiar'),
-                      onPressed: _logs.isEmpty
-                          ? null
-                          : () async {
-                              await Clipboard.setData(
-                                ClipboardData(text: _text),
-                              );
-                              _say('Registros copiados');
-                            },
-                    ),
-                  ),
-                  Expanded(
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52),
-                        backgroundColor: accent,
-                        foregroundColor: shokoOnAccent,
-                        textStyle: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      icon: const Icon(Symbols.ios_share_rounded, size: 19),
-                      label: const Text('Salvar'),
-                      onPressed: _logs.isEmpty
-                          ? null
-                          : () async {
-                              final saved = await FilePicker.saveFile(
-                                fileName: 'shoko-registros.txt',
-                                bytes: Uint8List.fromList(utf8.encode(_text)),
-                                mimeType: 'text/plain',
-                              );
-                              if (saved != null) _say('Registros salvos');
-                            },
                     ),
                   ),
                 ],

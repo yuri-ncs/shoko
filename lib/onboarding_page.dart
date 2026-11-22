@@ -3,6 +3,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'main.dart' show db;
+import 'backup_page.dart';
 import 'theme.dart';
 import 'translator.dart';
 
@@ -166,15 +167,19 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 onPressed: () => setState(() => _step = 0),
               ),
               const SizedBox(width: 10),
-              Expanded(
-                child: Container(
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: accent,
-                    borderRadius: BorderRadius.circular(2),
+              // Dois passos (boas-vindas e preferências), os dois já percorridos aqui.
+              for (var i = 0; i < 2; i++) ...[
+                if (i > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: Container(
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: accent,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
-              ),
+              ],
               TextButton(
                 style: TextButton.styleFrom(foregroundColor: palette.muted),
                 onPressed: () => _finish(skipped: true),
@@ -340,13 +345,72 @@ class _OnboardingPageState extends State<OnboardingPage> {
         children: [
           Positioned.fill(child: _step == 0 ? _hero() : _preferences()),
           Positioned(
-            left: 24,
-            right: 24,
-            bottom: 34 + MediaQuery.paddingOf(context).bottom,
-            child: FilledButton(
-              onPressed: () =>
-                  _step == 0 ? setState(() => _step = 1) : _finish(),
-              child: Text(_step == 0 ? 'Começar' : 'Entrar no Shoko'),
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Container(
+              padding: EdgeInsets.fromLTRB(
+                24,
+                28,
+                24,
+                (_step == 0 ? 12 : 34) + MediaQuery.paddingOf(context).bottom,
+              ),
+              // Degradê: a lista de preferências some por baixo do botão.
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.bottomCenter,
+                  end: Alignment.topCenter,
+                  colors: [
+                    palette.bg,
+                    palette.bg,
+                    palette.bg.withValues(alpha: 0),
+                  ],
+                  stops: const [0, .72, 1],
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(56),
+                      textStyle: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    onPressed: () =>
+                        _step == 0 ? setState(() => _step = 1) : _finish(),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(_step == 0 ? 'Começar' : 'Entrar no Shoko'),
+                        const SizedBox(width: 8),
+                        const Icon(Symbols.arrow_forward_rounded, size: 20),
+                      ],
+                    ),
+                  ),
+                  if (_step == 0)
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size.fromHeight(46),
+                        foregroundColor: shokoSoft,
+                        textStyle: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => const BackupPage(),
+                        ),
+                      ),
+                      child: const Text('Restaurar um backup'),
+                    ),
+                ],
+              ),
             ),
           ),
         ],

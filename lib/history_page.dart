@@ -113,7 +113,7 @@ class _HistoryPageState extends State<HistoryPage> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Cap. ${h.ord} · ${h.readAt.hour.toString().padLeft(2, '0')}:${h.readAt.minute.toString().padLeft(2, '0')}',
+                        'Cap. ${h.ord}${h.progress.isEmpty ? '' : ' · ${h.progress}'} · ${h.readAt.hour.toString().padLeft(2, '0')}:${h.readAt.minute.toString().padLeft(2, '0')}',
                         style: TextStyle(fontSize: 12.5, color: palette.muted),
                       ),
                     ],

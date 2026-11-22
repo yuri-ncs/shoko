@@ -266,6 +266,9 @@ ThemeData buildShokoTheme() {
         textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
       ),
     ),
+    iconButtonTheme: IconButtonThemeData(
+      style: ButtonStyle(foregroundBuilder: _pressFx),
+    ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         backgroundBuilder: _pressFx,
