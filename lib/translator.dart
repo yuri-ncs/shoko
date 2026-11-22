@@ -86,6 +86,14 @@ Future<int> syncTranslationCache(Db db) async {
   return db.clearTranslations();
 }
 
+/// Endereço da rede de casa ou do próprio aparelho (Ollama e afins).
+bool _isLocal(String host) =>
+    host == 'localhost' ||
+    host.endsWith('.local') ||
+    RegExp(
+      r'^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)',
+    ).hasMatch(host);
+
 /// [maxChars] pequeno o bastante para a janela de contexto padrão de modelos locais.
 Future<String> aiTranslate(
   AiConfig cfg,
@@ -116,8 +124,7 @@ Future<String> aiTranslate(
   String? effort = url.host.endsWith('googleapis.com') ? 'low' : null;
   final c = client ?? http.Client();
   try {
-    final out = <String>[];
-    for (final chunk in chunkParagraphs(text, maxChars)) {
+    Future<String> one(String chunk) async {
       http.Response r;
       // Servidor lotado (503) ou limite por minuto (429): espera e tenta de novo.
       for (var attempt = 0; ; attempt++) {
@@ -187,7 +194,16 @@ Future<String> aiTranslate(
           'resposta da IA fora do formato esperado',
         );
       }
-      out.add(translated.trim());
+      return translated.trim();
+    }
+
+    final chunks = chunkParagraphs(text, maxChars);
+    // Servidor na nuvem atende vários pedidos ao mesmo tempo: manda os pedaços
+    // de três em três. Servidor local (uma placa só) continua um por vez.
+    final step = _isLocal(url.host) ? 1 : 3;
+    final out = <String>[];
+    for (var i = 0; i < chunks.length; i += step) {
+      out.addAll(await Future.wait(chunks.skip(i).take(step).map(one)));
     }
     return out.join('\n\n');
   } finally {

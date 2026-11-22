@@ -100,6 +100,27 @@ void main() {
       expect(bodies[1].containsKey('reasoning_effort'), isFalse);
     });
 
+    test('nuvem: pedaços em paralelo, na ordem certa; rede local: um por vez', () async {
+      var open = 0, peak = 0;
+      Future<http.Response> slow(http.Request r) async {
+        peak = ++open > peak ? open : peak;
+        final text = ((jsonDecode(r.body) as Map)['messages'] as List).last['content'] as String;
+        // O primeiro pedaço demora mais: a ordem final não pode depender de quem volta antes.
+        await Future<void>.delayed(Duration(milliseconds: text == 'um' ? 30 : 5));
+        open--;
+        return reply('T-$text');
+      }
+
+      const cloud = AiConfig(url: 'https://api.example.com/v1', model: 'm', key: '');
+      expect(await aiTranslate(cloud, 'um\n\ndois\n\ntres', client: MockClient(slow), maxChars: 3),
+          'T-um\n\nT-dois\n\nT-tres');
+      expect(peak, 3);
+      peak = 0;
+      const home = AiConfig(url: 'http://192.168.1.10:11434/v1', model: 'm', key: '');
+      await aiTranslate(home, 'um\n\ndois\n\ntres', client: MockClient(slow), maxChars: 3);
+      expect(peak, 1);
+    });
+
     test('servidor lotado: tenta de novo e traduz; o erro traz o motivo do servidor', () async {
       var calls = 0;
       final out = await aiTranslate(cfg, 'a',
