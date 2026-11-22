@@ -212,40 +212,44 @@ class _OnboardingPageState extends State<OnboardingPage> {
                         button: true,
                         selected: i == _theme,
                         label: 'Tema ${t.label}',
-                        child: GestureDetector(
-                          onTap: () => setState(() => _theme = i),
-                          child: Container(
-                            height: 66,
-                            decoration: BoxDecoration(
-                              color: t.bg,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: i == _theme ? accent : palette.ink(.12),
-                                width: i == _theme ? 2 : 1,
+                        child: Press(
+                          child: GestureDetector(
+                            onTap: () => setState(() => _theme = i),
+                            child: Container(
+                              height: 66,
+                              decoration: BoxDecoration(
+                                color: t.bg,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: i == _theme
+                                      ? accent
+                                      : palette.ink(.12),
+                                  width: i == _theme ? 2 : 1,
+                                ),
                               ),
-                            ),
-                            child: ExcludeSemantics(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text(
-                                    'Aa',
-                                    style: GoogleFonts.instrumentSerif(
-                                      fontSize: 24,
-                                      height: 1,
-                                      color: t.fg,
+                              child: ExcludeSemantics(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      'Aa',
+                                      style: GoogleFonts.instrumentSerif(
+                                        fontSize: 24,
+                                        height: 1,
+                                        color: t.fg,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 1),
-                                  Text(
-                                    t.label,
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: t.fg,
+                                    const SizedBox(height: 1),
+                                    Text(
+                                      t.label,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: t.fg,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -298,7 +302,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                         ],
                       ),
                     ),
-                    Switch(
+                    ShokoSwitch(
                       value: _translate,
                       onChanged: (v) => setState(() => _translate = v),
                     ),

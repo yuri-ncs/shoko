@@ -137,42 +137,44 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
                   button: true,
                   selected: i == theme,
                   label: 'Tema ${p.label}',
-                  child: GestureDetector(
-                    onTap: () => setPref(readerThemeKey, p.label),
-                    child: AnimatedOpacity(
-                      duration: const Duration(milliseconds: 200),
-                      opacity: 1,
-                      child: Container(
-                        height: 60,
-                        decoration: BoxDecoration(
-                          color: p.bg,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: i == theme ? accent : palette.ink(.15),
-                            width: i == theme ? 2 : 1,
+                  child: Press(
+                    child: GestureDetector(
+                      onTap: () => setPref(readerThemeKey, p.label),
+                      child: AnimatedOpacity(
+                        duration: const Duration(milliseconds: 200),
+                        opacity: 1,
+                        child: Container(
+                          height: 60,
+                          decoration: BoxDecoration(
+                            color: p.bg,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: i == theme ? accent : palette.ink(.15),
+                              width: i == theme ? 2 : 1,
+                            ),
                           ),
-                        ),
-                        child: ExcludeSemantics(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                'Aa',
-                                style: GoogleFonts.instrumentSerif(
-                                  fontSize: 22,
-                                  height: 1,
-                                  color: p.fg,
+                          child: ExcludeSemantics(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  'Aa',
+                                  style: GoogleFonts.instrumentSerif(
+                                    fontSize: 22,
+                                    height: 1,
+                                    color: p.fg,
+                                  ),
                                 ),
-                              ),
-                              Text(
-                                p.label,
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: p.fg,
+                                Text(
+                                  p.label,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: p.fg,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),

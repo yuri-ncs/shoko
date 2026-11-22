@@ -172,30 +172,34 @@ class _PrivacyPageState extends State<PrivacyPage> {
                                         child: Semantics(
                                           button: true,
                                           selected: seconds == _after,
-                                          child: GestureDetector(
-                                            onTap: () =>
-                                                _set(lockAfterKey, '$seconds'),
-                                            child: AnimatedContainer(
-                                              duration: const Duration(
-                                                milliseconds: 200,
+                                          child: Press(
+                                            child: GestureDetector(
+                                              onTap: () => _set(
+                                                lockAfterKey,
+                                                '$seconds',
                                               ),
-                                              height: 34,
-                                              alignment: Alignment.center,
-                                              decoration: BoxDecoration(
-                                                color: seconds == _after
-                                                    ? palette.selected
-                                                    : Colors.transparent,
-                                                borderRadius:
-                                                    BorderRadius.circular(10),
-                                              ),
-                                              child: Text(
-                                                label,
-                                                style: TextStyle(
-                                                  fontSize: 12.5,
-                                                  fontWeight: FontWeight.w600,
+                                              child: AnimatedContainer(
+                                                duration: const Duration(
+                                                  milliseconds: 200,
+                                                ),
+                                                height: 34,
+                                                alignment: Alignment.center,
+                                                decoration: BoxDecoration(
                                                   color: seconds == _after
-                                                      ? palette.fg
-                                                      : palette.muted,
+                                                      ? palette.selected
+                                                      : Colors.transparent,
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
+                                                ),
+                                                child: Text(
+                                                  label,
+                                                  style: TextStyle(
+                                                    fontSize: 12.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: seconds == _after
+                                                        ? palette.fg
+                                                        : palette.muted,
+                                                  ),
                                                 ),
                                               ),
                                             ),

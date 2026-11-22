@@ -236,53 +236,55 @@ class _AppearancePageState extends State<AppearancePage> {
       button: true,
       selected: on,
       label: 'Tema $label, $sub',
-      child: GestureDetector(
-        onTap: () => _apply(theme: id),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: on ? accent : Colors.transparent,
-              width: 2,
+      child: Press(
+        child: GestureDetector(
+          onTap: () => _apply(theme: id),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: on ? accent : Colors.transparent,
+                width: 2,
+              ),
             ),
-          ),
-          child: ExcludeSemantics(
-            child: Row(
-              children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: own.bg,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: palette.ink(.1)),
+            child: ExcludeSemantics(
+              child: Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: own.bg,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: palette.ink(.1)),
+                    ),
+                    child: Icon(icon, size: 20, color: own.fg),
                   ),
-                  child: Icon(icon, size: 20, color: own.fg),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        label,
-                        style: const TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w600,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          label,
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                      ),
-                      Text(
-                        sub,
-                        style: TextStyle(fontSize: 12, color: palette.muted),
-                      ),
-                    ],
+                        Text(
+                          sub,
+                          style: TextStyle(fontSize: 12, color: palette.muted),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -370,29 +372,31 @@ class _AppearancePageState extends State<AppearancePage> {
                       button: true,
                       selected: label == accentName,
                       label: 'Destaque $label',
-                      child: GestureDetector(
-                        onTap: () => _apply(accentLabel: label),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: color,
-                            shape: BoxShape.circle,
-                            // Anel duplo no selecionado: fundo da tela e depois a própria cor.
-                            boxShadow: label == accentName
-                                ? [
-                                    BoxShadow(color: color, spreadRadius: 5),
-                                    BoxShadow(color: p.bg, spreadRadius: 3),
-                                  ]
-                                : const [],
+                      child: Press(
+                        child: GestureDetector(
+                          onTap: () => _apply(accentLabel: label),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              color: color,
+                              shape: BoxShape.circle,
+                              // Anel duplo no selecionado: fundo da tela e depois a própria cor.
+                              boxShadow: label == accentName
+                                  ? [
+                                      BoxShadow(color: color, spreadRadius: 5),
+                                      BoxShadow(color: p.bg, spreadRadius: 3),
+                                    ]
+                                  : const [],
+                            ),
+                            child: label == accentName
+                                ? const Icon(
+                                    Symbols.check_rounded,
+                                    color: shokoOnAccent,
+                                  )
+                                : null,
                           ),
-                          child: label == accentName
-                              ? const Icon(
-                                  Symbols.check_rounded,
-                                  color: shokoOnAccent,
-                                )
-                              : null,
                         ),
                       ),
                     ),
@@ -425,26 +429,28 @@ class _AppearancePageState extends State<AppearancePage> {
                       button: true,
                       selected: alias == _icon,
                       label: 'Ícone $label',
-                      child: GestureDetector(
-                        onTap: () => _setIcon(alias),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
-                          width: 56,
-                          height: 56,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(13),
-                            boxShadow: alias == _icon
-                                ? [
-                                    BoxShadow(color: accent, spreadRadius: 5),
-                                    BoxShadow(color: p.bg, spreadRadius: 3),
-                                  ]
-                                : const [],
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(13),
-                            child: Image.asset(
-                              'assets/icon/shoko-$file-1024.png',
-                              cacheWidth: 168,
+                      child: Press(
+                        child: GestureDetector(
+                          onTap: () => _setIcon(alias),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            width: 56,
+                            height: 56,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(13),
+                              boxShadow: alias == _icon
+                                  ? [
+                                      BoxShadow(color: accent, spreadRadius: 5),
+                                      BoxShadow(color: p.bg, spreadRadius: 3),
+                                    ]
+                                  : const [],
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(13),
+                              child: Image.asset(
+                                'assets/icon/shoko-$file-1024.png',
+                                cacheWidth: 168,
+                              ),
                             ),
                           ),
                         ),

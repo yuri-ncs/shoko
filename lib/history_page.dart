@@ -180,7 +180,7 @@ class _HistoryPageState extends State<HistoryPage> {
                       ],
                     ),
                   ),
-                  Switch(
+                  ShokoSwitch(
                     value: anon,
                     onChanged: (v) => setState(() => anonymous.value = v),
                   ),

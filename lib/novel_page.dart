@@ -124,6 +124,7 @@ class _NovelPageState extends State<NovelPage> {
   Future<void> _chapterMenu(ChapterRow c) async {
     final set = await showModalBottomSheet<bool>(
       context: context,
+      sheetAnimationStyle: shokoSheetMotion,
       builder: (ctx) => SafeArea(
         child: ListTile(
           leading: Icon(Symbols.bookmark_rounded),

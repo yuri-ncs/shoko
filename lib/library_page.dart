@@ -306,6 +306,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final count = _selected.length;
     final target = await showModalBottomSheet<String>(
       context: context,
+      sheetAnimationStyle: shokoSheetMotion,
       isScrollControlled: true,
       builder: (ctx) => SafeArea(
         child: Padding(
@@ -427,132 +428,138 @@ class _LibraryPageState extends State<LibraryPage> {
       selected: _selecting ? picked : null,
       label:
           '${n.title}${n.unread > 0 ? ', ${n.unread} capítulos não lidos' : ''}',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _selecting ? _toggle(n.id) : _open(n),
-        onLongPress: () => _toggle(n.id),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AspectRatio(
-              aspectRatio: 2 / 3,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    coverImage(n.coverUrl, n.cover),
-                    if (_selecting)
-                      // Marcado = escurece, com anel na cor de destaque e visto (tela 24).
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 150),
-                        decoration: BoxDecoration(
-                          color: picked
-                              ? const Color(0x66141210)
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: picked ? accent : Colors.transparent,
-                            width: 3,
-                          ),
-                        ),
-                        alignment: Alignment.topLeft,
-                        padding: const EdgeInsets.all(3),
-                        child: Icon(
-                          picked
-                              ? Symbols.check_circle_rounded
-                              : Symbols.radio_button_unchecked_rounded,
-                          fill: picked ? 1 : 0,
-                          color: picked ? accent : const Color(0xFFF2EDE4),
-                        ),
-                      )
-                    else ...[
-                      if (_badge && n.unread > 0)
-                        Positioned(
-                          top: 6,
-                          right: 6,
-                          child: Container(
-                            constraints: const BoxConstraints(minWidth: 22),
-                            height: 22,
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: scheme.primary,
-                              borderRadius: BorderRadius.circular(11),
+      child: Press(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _selecting ? _toggle(n.id) : _open(n),
+          onLongPress: () => _toggle(n.id),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AspectRatio(
+                aspectRatio: 2 / 3,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      coverImage(n.coverUrl, n.cover),
+                      if (_selecting)
+                        // Marcado = escurece, com anel na cor de destaque e visto (tela 24).
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 150),
+                          decoration: BoxDecoration(
+                            color: picked
+                                ? const Color(0x66141210)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: picked ? accent : Colors.transparent,
+                              width: 3,
                             ),
-                            child: Text(
-                              '${n.unread}',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                color: scheme.onPrimary,
+                          ),
+                          alignment: Alignment.topLeft,
+                          padding: const EdgeInsets.all(3),
+                          child: Icon(
+                            picked
+                                ? Symbols.check_circle_rounded
+                                : Symbols.radio_button_unchecked_rounded,
+                            fill: picked ? 1 : 0,
+                            color: picked ? accent : const Color(0xFFF2EDE4),
+                          ),
+                        )
+                      else ...[
+                        if (_badge && n.unread > 0)
+                          Positioned(
+                            top: 6,
+                            right: 6,
+                            child: Container(
+                              constraints: const BoxConstraints(minWidth: 22),
+                              height: 22,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                              ),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: scheme.primary,
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                              child: Text(
+                                '${n.unread}',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: scheme.onPrimary,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      if (_type)
-                        Positioned(
-                          left: 6,
-                          bottom: 9,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 5,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xD1141210),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: const Text(
-                              'NOVEL',
-                              style: TextStyle(
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: .76,
-                                color: Color(0xFFF2EDE4),
+                        if (_type)
+                          Positioned(
+                            left: 6,
+                            bottom: 9,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xD1141210),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: const Text(
+                                'NOVEL',
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: .76,
+                                  color: Color(0xFFF2EDE4),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                    ],
-                    // Progresso de leitura.
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      height: 3,
-                      child: ColoredBox(
-                        color: const Color(0x73000000),
-                        child: FractionallySizedBox(
-                          alignment: Alignment.centerLeft,
-                          widthFactor: n.total == 0
-                              ? 0
-                              : (n.pointerOrd / n.total).clamp(0, 1).toDouble(),
-                          child: ColoredBox(color: scheme.primary),
+                      ],
+                      // Progresso de leitura.
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        height: 3,
+                        child: ColoredBox(
+                          color: const Color(0x73000000),
+                          child: FractionallySizedBox(
+                            alignment: Alignment.centerLeft,
+                            widthFactor: n.total == 0
+                                ? 0
+                                : (n.pointerOrd / n.total)
+                                      .clamp(0, 1)
+                                      .toDouble(),
+                            child: ColoredBox(color: scheme.primary),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 7),
-            Text(
-              n.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                height: 1.25,
-              ),
-            ),
-            if (stale != null)
+              const SizedBox(height: 7),
               Text(
-                stale,
-                style: TextStyle(fontSize: 11.5, color: scheme.error),
+                n.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  height: 1.25,
+                ),
               ),
-          ],
+              if (stale != null)
+                Text(
+                  stale,
+                  style: TextStyle(fontSize: 11.5, color: scheme.error),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -727,37 +734,40 @@ class _LibraryPageState extends State<LibraryPage> {
               child: Semantics(
                 button: true,
                 selected: s == _shelf,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => setState(() => _shelf = s),
-                  child: Container(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(
-                          color: s == _shelf ? accent : Colors.transparent,
-                          width: 2,
+                child: Press(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => _shelf = s),
+                    child: Container(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(
+                            color: s == _shelf ? accent : Colors.transparent,
+                            width: 2,
+                          ),
                         ),
                       ),
-                    ),
-                    child: Text.rich(
-                      TextSpan(
-                        text: s,
-                        children: [
-                          TextSpan(
-                            text: '  ${all.where((n) => n.shelf == s).length}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: shokoDim,
+                      child: Text.rich(
+                        TextSpan(
+                          text: s,
+                          children: [
+                            TextSpan(
+                              text:
+                                  '  ${all.where((n) => n.shelf == s).length}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: shokoDim,
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: s == _shelf ? palette.fg : shokoDim,
+                          ],
+                        ),
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: s == _shelf ? palette.fg : shokoDim,
+                        ),
                       ),
                     ),
                   ),

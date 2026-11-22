@@ -476,6 +476,7 @@ class _AdvancedState extends State<AdvancedPage> {
   Future<void> _askWipe() async {
     final choice = await showModalBottomSheet<String>(
       context: context,
+      sheetAnimationStyle: shokoSheetMotion,
       backgroundColor: palette.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),

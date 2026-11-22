@@ -16,13 +16,13 @@
 <div style="display:flex;align-items:center;gap:6px">
 <div title="Capítulo anterior" style="width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center"><span class="material-symbols-rounded">skip_previous</span></div>
 <div style="flex:1;display:flex;flex-direction:column;gap:6px">
-<div onClick="{{ mSeek }}" style="height:24px;position:relative;cursor:pointer"><div style="position:absolute;left:0;right:0;top:10px;height:4px;border-radius:2px;background:rgba(242,237,228,.15)"></div><div style="position:absolute;top:10px;height:4px;border-radius:2px;background:#F0764F;left:{{ mFillL }};width:{{ mFillW }}"></div><div style="position:absolute;top:4px;width:16px;height:16px;margin-left:-8px;border-radius:8px;background:#F0764F;box-shadow:0 0 0 4px rgba(240,118,79,.25);left:{{ mThumb }}"></div></div>
+<div onClick="{{ mSeek }}" style-active="transform:scale(.96);opacity:.8;transition-duration:.08s" style="height:24px;position:relative;cursor:pointer;transition:transform .45s cubic-bezier(.3,1.35,.5,1),opacity .3s ease"><div style="position:absolute;left:0;right:0;top:10px;height:4px;border-radius:2px;background:rgba(242,237,228,.15)"></div><div style="position:absolute;top:10px;height:4px;border-radius:2px;background:#F0764F;left:{{ mFillL }};width:{{ mFillW }}"></div><div style="position:absolute;top:4px;width:16px;height:16px;margin-left:-8px;border-radius:8px;background:#F0764F;box-shadow:0 0 0 4px rgba(240,118,79,.25);left:{{ mThumb }}"></div></div>
 <div style="display:flex;justify-content:space-between;font-size:11.5px;color:#a8a196;font-variant-numeric:tabular-nums"><span>{{ mLeftN }}</span><span style="color:#f2ede4;font-weight:600">{{ mCounter }}</span><span>{{ mRightN }}</span></div>
 </div>
 <div title="Próximo capítulo" style="width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center"><span class="material-symbols-rounded">skip_next</span></div>
 </div>
 <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:0 4px">
-<sc-for list="{{ mModes }}" as="m" hint-placeholder-count="4"><div onClick="{{ m.onClick }}" style="height:58px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;transition:all .2s;background:{{ m.bg }};color:{{ m.color }};box-shadow:inset 0 0 0 1px {{ m.ring }}"><span class="material-symbols-rounded" style="font-size:22px">{{ m.icon }}</span><span style="font-size:11.5px;font-weight:600">{{ m.l }}</span></div></sc-for>
+<sc-for list="{{ mModes }}" as="m" hint-placeholder-count="4"><div onClick="{{ m.onClick }}" style-active="transform:scale(.96);opacity:.8;transition-duration:.08s" style="height:58px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;transition:all .2s;background:{{ m.bg }};color:{{ m.color }};box-shadow:inset 0 0 0 1px {{ m.ring }}"><span class="material-symbols-rounded" style="font-size:22px">{{ m.icon }}</span><span style="font-size:11.5px;font-weight:600">{{ m.l }}</span></div></sc-for>
 </div>
 </div>
 </sc-if>

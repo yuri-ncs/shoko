@@ -85,121 +85,123 @@ class _HomePageState extends State<HomePage> {
     return Semantics(
       button: true,
       label: 'Continuar ${n.title}, capítulo ${n.pointerOrd}',
-      child: GestureDetector(
-        onTap: () => _push(ReaderPage(novelId: n.id, ord: n.pointerOrd)),
-        child: Opacity(
-          opacity: _offline && !n.currentDownloaded ? .5 : 1,
-          child: Container(
-            width: 290,
-            padding: EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainer,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: SizedBox(
-                    width: 64,
-                    height: 92,
-                    child: coverImage(n.coverUrl, n.cover),
+      child: Press(
+        child: GestureDetector(
+          onTap: () => _push(ReaderPage(novelId: n.id, ord: n.pointerOrd)),
+          child: Opacity(
+            opacity: _offline && !n.currentDownloaded ? .5 : 1,
+            child: Container(
+              width: 290,
+              padding: EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainer,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: SizedBox(
+                      width: 64,
+                      height: 92,
+                      child: coverImage(n.coverUrl, n.cover),
+                    ),
                   ),
-                ),
-                SizedBox(width: 14),
-                Expanded(
-                  child: SizedBox(
-                    height: 92,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'NOVEL · CAP. ${n.pointerOrd}',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.05,
-                            color: scheme.onSurfaceVariant,
+                  SizedBox(width: 14),
+                  Expanded(
+                    child: SizedBox(
+                      height: 92,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'NOVEL · CAP. ${n.pointerOrd}',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.05,
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
-                        ),
-                        SizedBox(height: 4),
-                        Text(
-                          n.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            height: 1.2,
-                          ),
-                        ),
-                        if (_offline) ...[
                           SizedBox(height: 4),
-                          Row(
-                            children: [
-                              Icon(
-                                n.currentDownloaded
-                                    ? Symbols.download_done_rounded
-                                    : Symbols.cloud_off_rounded,
-                                size: 16,
-                                color: n.currentDownloaded
-                                    ? shokoSuccess
-                                    : scheme.onSurfaceVariant,
-                              ),
-                              SizedBox(width: 4),
-                              Text(
-                                n.currentDownloaded
-                                    ? 'Baixado'
-                                    : 'Precisa de internet',
-                                style: TextStyle(
-                                  fontSize: 12.5,
+                          Text(
+                            n.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              height: 1.2,
+                            ),
+                          ),
+                          if (_offline) ...[
+                            SizedBox(height: 4),
+                            Row(
+                              children: [
+                                Icon(
+                                  n.currentDownloaded
+                                      ? Symbols.download_done_rounded
+                                      : Symbols.cloud_off_rounded,
+                                  size: 16,
                                   color: n.currentDownloaded
                                       ? shokoSuccess
                                       : scheme.onSurfaceVariant,
+                                ),
+                                SizedBox(width: 4),
+                                Text(
+                                  n.currentDownloaded
+                                      ? 'Baixado'
+                                      : 'Precisa de internet',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: n.currentDownloaded
+                                        ? shokoSuccess
+                                        : scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          Spacer(),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(2),
+                                  child: LinearProgressIndicator(
+                                    value: n.total == 0
+                                        ? 0
+                                        : n.pointerOrd / n.total,
+                                    minHeight: 4,
+                                    backgroundColor: palette.ink(.12),
+                                    color: scheme.primary,
+                                  ),
+                                ),
+                              ),
+                              SizedBox(width: 10),
+                              Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: scheme.primary,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  Symbols.play_arrow_rounded,
+                                  fill: 1,
+                                  size: 22,
+                                  color: scheme.onPrimary,
                                 ),
                               ),
                             ],
                           ),
                         ],
-                        Spacer(),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(2),
-                                child: LinearProgressIndicator(
-                                  value: n.total == 0
-                                      ? 0
-                                      : n.pointerOrd / n.total,
-                                  minHeight: 4,
-                                  backgroundColor: palette.ink(.12),
-                                  color: scheme.primary,
-                                ),
-                              ),
-                            ),
-                            SizedBox(width: 10),
-                            Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: scheme.primary,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                Symbols.play_arrow_rounded,
-                                fill: 1,
-                                size: 22,
-                                color: scheme.onPrimary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

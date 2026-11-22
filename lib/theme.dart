@@ -199,6 +199,9 @@ ThemeData buildShokoTheme() {
           error: error,
         );
   return ThemeData(
+    // Toque em linha: realce cinza que some em 250 ms, sem onda (revisão de movimento).
+    splashFactory: NoSplash.splashFactory,
+    highlightColor: const Color(0x1F7F7F7F),
     useMaterial3: true,
     colorScheme: scheme,
     scaffoldBackgroundColor: p.bg,
@@ -258,11 +261,20 @@ ThemeData buildShokoTheme() {
         foregroundColor: shokoOnAccent,
         minimumSize: const Size(0, 52),
         shape: const StadiumBorder(),
+        backgroundBuilder: _pressFx,
+        foregroundBuilder: _pressFx,
         textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        backgroundBuilder: _pressFx,
+        foregroundBuilder: _pressFx,
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
+        foregroundBuilder: _pressFx,
         foregroundColor: accentText,
         textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
       ),
@@ -385,6 +397,135 @@ class Kicker extends StatelessWidget {
   );
 }
 
+// ------------------------------------------------------------- movimento
+
+/// Mola do design: passa um pouco do ponto e volta (toque, chave).
+const shokoSpring = Cubic(.3, 1.35, .5, 1);
+
+/// Folhas: sobem em 500 ms desacelerando; descem rápido.
+const shokoSheetMotion = AnimationStyle(
+  duration: Duration(milliseconds: 500),
+  reverseDuration: Duration(milliseconds: 220),
+  curve: Cubic(.32, .72, 0, 1),
+  reverseCurve: Curves.easeIn,
+);
+
+/// A mesma resposta ao toque do [Press], para os botões do Material.
+Widget _pressFx(BuildContext context, Set<WidgetState> states, Widget? child) {
+  final down =
+      states.contains(WidgetState.pressed) &&
+      !MediaQuery.disableAnimationsOf(context);
+  return AnimatedScale(
+    scale: down ? .96 : 1,
+    duration: Duration(milliseconds: down ? 80 : 450),
+    curve: down ? Curves.easeOut : shokoSpring,
+    child: AnimatedOpacity(
+      opacity: down ? .8 : 1,
+      duration: Duration(milliseconds: down ? 80 : 300),
+      child: child,
+    ),
+  );
+}
+
+/// Resposta ao toque: afunda para 96% e 80% de opacidade em 80 ms; ao soltar,
+/// volta na mola. Só observa o ponteiro — o toque continua sendo do filho.
+class Press extends StatefulWidget {
+  final Widget child;
+  const Press({super.key, required this.child});
+
+  @override
+  State<Press> createState() => _PressState();
+}
+
+class _PressState extends State<Press> {
+  bool _down = false;
+
+  void _set(bool down) {
+    if (mounted && down != _down) setState(() => _down = down);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    return Listener(
+      onPointerDown: (_) => _set(true),
+      onPointerUp: (_) => _set(false),
+      onPointerCancel: (_) => _set(false),
+      child: AnimatedScale(
+        scale: _down && !still ? .96 : 1,
+        duration: Duration(milliseconds: _down ? 80 : 450),
+        curve: _down ? Curves.easeOut : shokoSpring,
+        child: AnimatedOpacity(
+          opacity: _down ? .8 : 1,
+          duration: Duration(milliseconds: _down ? 80 : 300),
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Chave 52x32 do design: a bolinha cresce e desliza na mola; a cor preenche.
+/// [off] troca a cor do contorno e da bolinha desligada (folhas do leitor).
+class ShokoSwitch extends StatelessWidget {
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final Color? off;
+  const ShokoSwitch({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.off,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    final knob = value ? 24.0 : 16.0;
+    return Semantics(
+      toggled: value,
+      enabled: onChanged != null,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onChanged == null ? null : () => onChanged!(!value),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          width: 52,
+          height: 32,
+          decoration: BoxDecoration(
+            color: value ? accent : Colors.transparent,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              width: 2,
+              color: value ? accent : (off ?? palette.ink(.3)),
+            ),
+          ),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              AnimatedPositioned(
+                duration: Duration(milliseconds: still ? 150 : 450),
+                curve: still ? Curves.linear : shokoSpring,
+                left: value ? 22 : 5,
+                top: (28 - knob) / 2,
+                width: knob,
+                height: knob,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  decoration: BoxDecoration(
+                    color: value ? shokoOnAccent : (off ?? palette.muted),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Cartão que agrupa linhas de ajuste (raio 20, sobre `surfaceContainer`).
 class GroupCard extends StatelessWidget {
   final List<Widget> children;
@@ -451,7 +592,7 @@ class SettingRow extends StatelessWidget {
               ),
             ),
             if (toggle != null)
-              Switch(value: toggle!, onChanged: onToggle)
+              ShokoSwitch(value: toggle!, onChanged: onToggle)
             else ...[
               if (value != null)
                 ConstrainedBox(

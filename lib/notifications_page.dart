@@ -103,7 +103,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                       ],
                     ),
                   ),
-                  Switch(value: _enabled, onChanged: _toggleAll),
+                  ShokoSwitch(value: _enabled, onChanged: _toggleAll),
                 ],
               ),
             ),

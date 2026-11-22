@@ -272,6 +272,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     setState(() => _sheetOpen = true);
     await showModalBottomSheet<void>(
       context: context,
+      sheetAnimationStyle: shokoSheetMotion,
       barrierColor:
           Colors.transparent, // o texto continua visível para ver o efeito
       backgroundColor: Colors.transparent,
@@ -546,7 +547,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                               height: 24,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : Switch(
+                          : ShokoSwitch(
+                              off: p.mute,
                               value: _translated,
                               onChanged: (_) async {
                                 await _toggleTranslation();
@@ -925,7 +927,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   style: TextStyle(fontSize: 14.5, color: p.fg),
                 ),
               ),
-              Switch(
+              ShokoSwitch(
+                off: p.mute,
                 value: _autoAdvance,
                 onChanged: (v) {
                   setState(() => _autoAdvance = v);

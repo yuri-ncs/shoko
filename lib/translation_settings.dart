@@ -814,8 +814,10 @@ class _TranslationState extends State<TranslationPage> {
                 ],
               ),
             ),
-            if (_mode == 'device') _deviceSection(),
-            if (_mode == 'ai') _aiSection(),
+            if (_mode == 'device')
+              _In(key: const ValueKey('device'), child: _deviceSection()),
+            if (_mode == 'ai')
+              _In(key: const ValueKey('ai'), child: _aiSection()),
             const GroupTitle('AUTOMÁTICO'),
             _card(
               Opacity(
@@ -848,7 +850,7 @@ class _TranslationState extends State<TranslationPage> {
                           ],
                         ),
                       ),
-                      Switch(
+                      ShokoSwitch(
                         value: _auto && !off,
                         onChanged: off
                             ? null
@@ -891,4 +893,24 @@ class _TranslationState extends State<TranslationPage> {
       ),
     );
   }
+}
+
+/// Entrada das seções ao trocar de modo: surge subindo 8 px (450 ms).
+class _In extends StatelessWidget {
+  final Widget child;
+  const _In({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(begin: 0, end: 1),
+    duration: Duration(
+      milliseconds: MediaQuery.disableAnimationsOf(context) ? 150 : 450,
+    ),
+    curve: const Cubic(.32, .72, 0, 1),
+    builder: (_, t, child) => Opacity(
+      opacity: t,
+      child: Transform.translate(offset: Offset(0, 8 * (1 - t)), child: child),
+    ),
+    child: child,
+  );
 }

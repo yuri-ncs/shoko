@@ -62,42 +62,74 @@ class SegBar extends StatelessWidget {
       color: track ?? palette.bg,
       borderRadius: BorderRadius.circular(14),
     ),
-    child: Row(
-      children: [
-        for (final (i, label) in labels.indexed)
-          Expanded(
-            child: Semantics(
-              button: true,
-              selected: i == selected,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onChanged(i),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  height: height,
-                  alignment: Alignment.center,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
+    child: LayoutBuilder(
+      builder: (context, box) {
+        final w = box.maxWidth / labels.length;
+        final still = MediaQuery.disableAnimationsOf(context);
+        return SizedBox(
+          height: height,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              // Uma pílula só, que desliza até a opção escolhida.
+              AnimatedPositioned(
+                duration: Duration(milliseconds: still ? 150 : 500),
+                curve: still ? Curves.linear : const Cubic(.3, 1.25, .5, 1),
+                left: selected * w,
+                top: 0,
+                bottom: 0,
+                width: w,
+                child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: i == selected
-                        ? palette.selected
-                        : Colors.transparent,
+                    color: palette.selected,
                     borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: fontSize,
-                      fontWeight: FontWeight.w600,
-                      color: i == selected ? palette.fg : palette.muted,
-                    ),
                   ),
                 ),
               ),
-            ),
+              Row(
+                children: [
+                  for (final (i, label) in labels.indexed)
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        selected: i == selected,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => onChanged(i),
+                          child: Press(
+                            child: Container(
+                              height: height,
+                              alignment: Alignment.center,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              child: AnimatedDefaultTextStyle(
+                                duration: const Duration(milliseconds: 200),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: DefaultTextStyle.of(
+                                    context,
+                                  ).style.fontFamily,
+                                  fontSize: fontSize,
+                                  fontWeight: FontWeight.w600,
+                                  color: i == selected
+                                      ? palette.fg
+                                      : palette.muted,
+                                ),
+                                child: Text(label),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
           ),
-      ],
+        );
+      },
     ),
   );
 }
@@ -241,6 +273,7 @@ Future<int?> pickOption(
   List<String>? subs,
 }) => showModalBottomSheet<int>(
   context: context,
+  sheetAnimationStyle: shokoSheetMotion,
   isScrollControlled: true,
   backgroundColor: palette.surface,
   shape: const RoundedRectangleBorder(
@@ -270,6 +303,7 @@ Future<Set<String>?> pickMany(
   final chosen = {...current};
   return showModalBottomSheet<Set<String>>(
     context: context,
+    sheetAnimationStyle: shokoSheetMotion,
     isScrollControlled: true,
     backgroundColor: palette.surface,
     shape: const RoundedRectangleBorder(

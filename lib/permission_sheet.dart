@@ -19,6 +19,7 @@ Future<void> maybeAskNotifications(BuildContext context) async {
   final scheme = Theme.of(context).colorScheme;
   final accept = await showModalBottomSheet<bool>(
     context: context,
+    sheetAnimationStyle: shokoSheetMotion,
     isScrollControlled: true,
     builder: (ctx) => SafeArea(
       child: Padding(
