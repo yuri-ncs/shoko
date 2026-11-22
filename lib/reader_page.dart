@@ -11,6 +11,7 @@ import 'gaps.dart';
 import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
 import 'models.dart';
+import 'shelves.dart';
 import 'theme.dart';
 import 'translator.dart';
 import 'verify_page.dart';
@@ -82,7 +83,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _savePosition() {
     final s = _scroll;
-    if (s != null && s.hasClients) {
+    if (s != null && s.hasClients && !anonymous.value) {
       db.saveScroll(widget.novelId, widget.ord, s.offset);
     }
   }
@@ -105,7 +106,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         chapter = await db.chapter(widget.novelId, widget.ord);
       }
       // Só conta como aberto depois que o texto existe.
-      await db.openChapter(widget.novelId, widget.ord);
+      if (!anonymous.value) {
+        await db.openChapter(widget.novelId, widget.ord);
+        await db.addHistory(
+          widget.novelId,
+          widget.ord,
+          chapter?.title ?? '',
+          DateTime.now(),
+        );
+      }
       final novel = await db.novel(widget.novelId);
       final next = await db.chapter(widget.novelId, widget.ord + 1);
       final autoAdvance = await db.getSetting(autoAdvanceKey) != '0';

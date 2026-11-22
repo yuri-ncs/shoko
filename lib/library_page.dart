@@ -11,9 +11,11 @@ import 'db.dart';
 import 'freewebnovel.dart' show httpClient;
 import 'main.dart' show db;
 import 'novel_page.dart';
-import 'shell.dart' show libraryChanged, shellTab;
-import 'updates_page.dart';
+import 'shell.dart' show islandHidden, libraryChanged, shellTab;
+import 'shelves.dart';
 import 'theme.dart';
+import 'translator.dart' show autoTranslator;
+import 'updates_page.dart';
 import 'verify_page.dart';
 
 /// Capas de resultados de busca, só em memória. As da biblioteca ficam no banco.
@@ -55,7 +57,7 @@ Widget cover(String url, [Uint8List? saved]) => ClipRRect(
   child: SizedBox(width: 40, height: 60, child: coverImage(url, saved)),
 );
 
-/// Aba Biblioteca (tela 03): grade de capas com não lidos e progresso.
+/// Aba Biblioteca (telas 03, 20 e 24): estantes, grade de capas e seleção múltipla.
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key});
 
@@ -65,15 +67,22 @@ class LibraryPage extends StatefulWidget {
 
 class _LibraryPageState extends State<LibraryPage> {
   List<NovelRow>? _novels;
-  bool _grid = true;
+  List<String> _shelves = defaultShelves;
+  Set<String> _hidden = const {};
+  String _shelf = defaultShelves.first;
+  bool _grid = true, _working = false;
+  final _selected = <int>{}; // ids marcados; não vazio = modo seleção
   final _coverTried =
       <int>{}; // uma tentativa de baixar a capa por abertura do app
+
+  bool get _selecting => _selected.isNotEmpty;
 
   @override
   void initState() {
     super.initState();
     _load();
     libraryChanged.addListener(_load);
+    hiddenUnlocked.addListener(_load);
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => maybeShowBatteryPrompt(context, db),
     );
@@ -82,12 +91,24 @@ class _LibraryPageState extends State<LibraryPage> {
   @override
   void dispose() {
     libraryChanged.removeListener(_load);
+    hiddenUnlocked.removeListener(_load);
+    islandHidden.value = false;
     super.dispose();
   }
 
   Future<void> _load() async {
     var novels = await db.novels();
-    if (mounted) setState(() => _novels = novels);
+    final shelves = await loadShelves(db);
+    final hidden = hiddenUnlocked.value
+        ? <String>{}
+        : await loadHiddenShelves(db);
+    if (!mounted) return;
+    setState(() {
+      _novels = novels;
+      _hidden = hidden;
+      _shelves = shelves.where((s) => !hidden.contains(s)).toList();
+      if (!_shelves.contains(_shelf)) _shelf = _shelves.first;
+    });
     // Novels sem capa guardada (adicionadas antes, ou cuja capa falhou): baixa uma vez.
     var saved = false;
     for (final n in novels.where(
@@ -111,7 +132,7 @@ class _LibraryPageState extends State<LibraryPage> {
     if (result.failed > 0 && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Não foi possível checar ${result.failed} novel(s)'),
+          content: Text('Não foi possível checar ${result.failed} obra(s)'),
           action: result.blocked
               ? SnackBarAction(
                   label: 'Verificar',
@@ -125,26 +146,22 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  Future<void> _remove(NovelRow n) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Remover ${n.title}?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text('Cancelar'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text('Remover'),
-          ),
-        ],
-      ),
-    );
-    if (ok == true) {
-      await db.deleteNovel(n.id);
-      libraryChanged.value++;
+  void _setSelection(Set<int> ids) {
+    setState(() {
+      _selected
+        ..clear()
+        ..addAll(ids);
+    });
+    islandHidden.value = _selecting;
+  }
+
+  void _toggle(int id) => _setSelection(
+    _selected.contains(id) ? ({..._selected}..remove(id)) : {..._selected, id},
+  );
+
+  void _say(String text) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
     }
   }
 
@@ -156,17 +173,209 @@ class _LibraryPageState extends State<LibraryPage> {
     await _load();
   }
 
+  Future<String?> _askShelfName() async {
+    final text = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Nova categoria'),
+        content: TextField(
+          controller: text,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(labelText: 'Nome'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Criar'),
+          ),
+        ],
+      ),
+    );
+    final name = text.text.trim();
+    text.dispose();
+    if (ok != true || name.isEmpty) return null;
+    if (!await addShelf(db, name)) {
+      _say('Já existe uma categoria com esse nome');
+      return null;
+    }
+    return name;
+  }
+
+  Future<void> _newShelf() async {
+    final name = await _askShelfName();
+    if (name == null) return;
+    await _load();
+    if (mounted) setState(() => _shelf = name);
+  }
+
+  // ------------------------------------------------- ações da seleção
+
+  Future<void> _markRead() async {
+    final ids = _selected.toList();
+    await db.markNovelsRead(ids);
+    _setSelection({});
+    libraryChanged.value++;
+    _say('${ids.length} obra(s) marcada(s) como lida(s)');
+  }
+
+  Future<void> _downloadSelected() async {
+    final targets = _novels!.where((n) => _selected.contains(n.id)).toList();
+    _setSelection({});
+    setState(() => _working = true);
+    var total = 0;
+    final translate = await autoTranslator(db);
+    for (final n in targets) {
+      total += await downloadChapters(
+        db,
+        n.id,
+        afterOrd: n.pointerOrd,
+        translate: translate,
+      );
+    }
+    libraryChanged.value++;
+    if (mounted) setState(() => _working = false);
+    _say(
+      total == 0
+          ? 'Nenhum capítulo baixado'
+          : '$total capítulo(s) prontos para ler sem internet',
+    );
+  }
+
+  Future<void> _moveSelected() async {
+    final count = _selected.length;
+    final target = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 10, 22, 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: palette.ink(.25),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                count == 1 ? 'Mover 1 obra para' : 'Mover $count obras para',
+                style: GoogleFonts.instrumentSerif(fontSize: 28, height: 1.1),
+              ),
+              const SizedBox(height: 10),
+              for (final s in _shelves)
+                InkWell(
+                  onTap: () => Navigator.pop(ctx, s),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 50),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(color: palette.ink(.06)),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          s == _shelf
+                              ? Symbols.radio_button_checked_rounded
+                              : Symbols.radio_button_unchecked_rounded,
+                          fill: s == _shelf ? 1 : 0,
+                          color: s == _shelf ? accentText : shokoFaint,
+                        ),
+                        const SizedBox(width: 14),
+                        Text(s, style: const TextStyle(fontSize: 15)),
+                      ],
+                    ),
+                  ),
+                ),
+              InkWell(
+                onTap: () => Navigator.pop(ctx, ''),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 50),
+                  child: Row(
+                    children: [
+                      Icon(Symbols.add_rounded, color: accentText),
+                      const SizedBox(width: 14),
+                      Text(
+                        'Nova categoria',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: accentText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (target == null) return;
+    final shelf = target.isEmpty ? await _askShelfName() : target;
+    if (shelf == null) return;
+    await db.setShelf(_selected.toList(), shelf);
+    _setSelection({});
+    await _load();
+    _say('Movido para $shelf');
+  }
+
+  Future<void> _removeSelected() async {
+    final count = _selected.length;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(count == 1 ? 'Remover 1 obra?' : 'Remover $count obras?'),
+        content: const Text(
+          'O progresso e os capítulos baixados serão apagados.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Remover'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await db.deleteNovels(_selected.toList());
+    _setSelection({});
+    libraryChanged.value++;
+  }
+
+  // ------------------------------------------------------------ peças
+
   Widget _card(NovelRow n) {
     final scheme = Theme.of(context).colorScheme;
     final stale = staleLabel(n.checkedAt, DateTime.now());
+    final picked = _selected.contains(n.id);
     return Semantics(
       button: true,
+      selected: _selecting ? picked : null,
       label:
           '${n.title}${n.unread > 0 ? ', ${n.unread} capítulos não lidos' : ''}',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => _open(n),
-        onLongPress: () => _remove(n),
+        onTap: () => _selecting ? _toggle(n.id) : _open(n),
+        onLongPress: () => _toggle(n.id),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -178,52 +387,78 @@ class _LibraryPageState extends State<LibraryPage> {
                   fit: StackFit.expand,
                   children: [
                     coverImage(n.coverUrl, n.cover),
-                    if (n.unread > 0)
-                      Positioned(
-                        top: 6,
-                        right: 6,
-                        child: Container(
-                          constraints: BoxConstraints(minWidth: 22),
-                          height: 22,
-                          padding: EdgeInsets.symmetric(horizontal: 6),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: scheme.primary,
-                            borderRadius: BorderRadius.circular(11),
+                    if (_selecting)
+                      // Marcado = anel na cor de destaque e visto; os demais escurecem.
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 150),
+                        decoration: BoxDecoration(
+                          color: picked
+                              ? Colors.transparent
+                              : const Color(0x8C141210),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: picked ? accent : Colors.transparent,
+                            width: 3,
                           ),
-                          child: Text(
-                            '${n.unread}',
+                        ),
+                        alignment: Alignment.topLeft,
+                        padding: const EdgeInsets.all(3),
+                        child: Icon(
+                          picked
+                              ? Symbols.check_circle_rounded
+                              : Symbols.radio_button_unchecked_rounded,
+                          fill: picked ? 1 : 0,
+                          color: picked ? accent : const Color(0xFFF2EDE4),
+                        ),
+                      )
+                    else ...[
+                      if (n.unread > 0)
+                        Positioned(
+                          top: 6,
+                          right: 6,
+                          child: Container(
+                            constraints: const BoxConstraints(minWidth: 22),
+                            height: 22,
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: scheme.primary,
+                              borderRadius: BorderRadius.circular(11),
+                            ),
+                            child: Text(
+                              '${n.unread}',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: scheme.onPrimary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      Positioned(
+                        left: 6,
+                        bottom: 9,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xD1141210),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: const Text(
+                            'NOVEL',
                             style: TextStyle(
-                              fontSize: 11.5,
+                              fontSize: 9.5,
                               fontWeight: FontWeight.w700,
-                              color: scheme.onPrimary,
+                              letterSpacing: .76,
+                              color: Color(0xFFF2EDE4),
                             ),
                           ),
                         ),
                       ),
-                    Positioned(
-                      left: 6,
-                      bottom: 9,
-                      child: Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Color(0xD1141210),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          'NOVEL',
-                          style: TextStyle(
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: .76,
-                            color: Color(0xFFF2EDE4),
-                          ),
-                        ),
-                      ),
-                    ),
+                    ],
                     // Progresso de leitura.
                     Positioned(
                       left: 0,
@@ -231,7 +466,7 @@ class _LibraryPageState extends State<LibraryPage> {
                       bottom: 0,
                       height: 3,
                       child: ColoredBox(
-                        color: Color(0x73000000),
+                        color: const Color(0x73000000),
                         child: FractionallySizedBox(
                           alignment: Alignment.centerLeft,
                           widthFactor: n.total == 0
@@ -245,12 +480,12 @@ class _LibraryPageState extends State<LibraryPage> {
                 ),
               ),
             ),
-            SizedBox(height: 7),
+            const SizedBox(height: 7),
             Text(
               n.title,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
+              style: const TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
                 height: 1.25,
@@ -271,11 +506,11 @@ class _LibraryPageState extends State<LibraryPage> {
     final scheme = Theme.of(context).colorScheme;
     final stale = staleLabel(n.checkedAt, DateTime.now());
     return ListTile(
-      contentPadding: EdgeInsets.symmetric(horizontal: 22),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 22),
       leading: cover(n.coverUrl, n.cover),
       title: Text(
         n.title,
-        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
       ),
       subtitle: Text(
         stale ?? 'Cap. ${n.pointerOrd} de ${n.total}',
@@ -286,7 +521,11 @@ class _LibraryPageState extends State<LibraryPage> {
       ),
       trailing: n.unread > 0 ? Badge(label: Text('${n.unread}')) : null,
       onTap: () => _open(n),
-      onLongPress: () => _remove(n),
+      onLongPress: () {
+        // A seleção acontece na grade.
+        setState(() => _grid = true);
+        _toggle(n.id);
+      },
     );
   }
 
@@ -299,25 +538,25 @@ class _LibraryPageState extends State<LibraryPage> {
         angle: angle,
         child: CustomPaint(
           painter: DashedBorder(palette.ink(.22), radius: 8),
-          child: SizedBox(width: 66, height: 96),
+          child: const SizedBox(width: 66, height: 96),
         ),
       ),
     );
     return Column(
       children: [
-        SizedBox(height: 56),
+        const SizedBox(height: 56),
         SizedBox(
           width: 150,
           height: 130,
           child: Stack(
             children: [
-              ghost(-.17, Alignment(-.75, .5)),
-              ghost(.17, Alignment(.75, .5)),
+              ghost(-.17, const Alignment(-.75, .5)),
+              ghost(.17, const Alignment(.75, .5)),
               Align(
-                alignment: Alignment(0, -.6),
+                alignment: const Alignment(0, -.6),
                 child: CustomPaint(
                   painter: DashedBorder(
-                    scheme.primary.withValues(alpha: .6),
+                    accent.withValues(alpha: .6),
                     radius: 8,
                   ),
                   child: Container(
@@ -334,14 +573,14 @@ class _LibraryPageState extends State<LibraryPage> {
             ],
           ),
         ),
-        SizedBox(height: 14),
+        const SizedBox(height: 14),
         Text(
           'Sua estante está vazia',
           style: GoogleFonts.instrumentSerif(fontSize: 30, height: 1.05),
         ),
-        SizedBox(height: 14),
+        const SizedBox(height: 14),
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: 34),
+          padding: const EdgeInsets.symmetric(horizontal: 34),
           child: Text(
             'Adicione obras pela busca, com o título ou o link da página.',
             textAlign: TextAlign.center,
@@ -352,23 +591,23 @@ class _LibraryPageState extends State<LibraryPage> {
             ),
           ),
         ),
-        SizedBox(height: 28),
+        const SizedBox(height: 28),
         GroupCard(
           children: [
             InkWell(
               onTap: () => shellTab.value = 2,
               child: Container(
-                constraints: BoxConstraints(minHeight: 58),
-                padding: EdgeInsets.fromLTRB(16, 8, 14, 8),
+                constraints: const BoxConstraints(minHeight: 58),
+                padding: const EdgeInsets.fromLTRB(16, 8, 14, 8),
                 child: Row(
                   children: [
                     Icon(Symbols.explore_rounded, color: accentText),
-                    SizedBox(width: 14),
+                    const SizedBox(width: 14),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
+                          const Text(
                             'Buscar uma obra',
                             style: TextStyle(fontSize: 15),
                           ),
@@ -397,75 +636,303 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
+  /// Estante sem nada (as outras têm obras): bloco curto, como na tela 03.
+  Widget _emptyShelf() => Padding(
+    padding: const EdgeInsets.fromLTRB(40, 60, 40, 0),
+    child: Column(
+      children: [
+        Icon(Symbols.book_5_rounded, size: 36, color: shokoFaint),
+        const SizedBox(height: 10),
+        Text('Nada por aqui', style: GoogleFonts.instrumentSerif(fontSize: 24)),
+        const SizedBox(height: 10),
+        Text(
+          'Nenhuma obra nesta estante. Segure uma capa para mover.',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 13.5, height: 1.5, color: palette.muted),
+        ),
+      ],
+    ),
+  );
+
+  Widget _tabs(List<NovelRow> all) => Container(
+    decoration: BoxDecoration(
+      border: Border(bottom: BorderSide(color: shokoLine)),
+    ),
+    child: SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(22, 18, 22, 0),
+      child: Row(
+        children: [
+          for (final s in _shelves)
+            Padding(
+              padding: const EdgeInsets.only(right: 24),
+              child: Semantics(
+                button: true,
+                selected: s == _shelf,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => _shelf = s),
+                  child: Container(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: s == _shelf ? accent : Colors.transparent,
+                          width: 2,
+                        ),
+                      ),
+                    ),
+                    child: Text.rich(
+                      TextSpan(
+                        text: s,
+                        children: [
+                          TextSpan(
+                            text: '  ${all.where((n) => n.shelf == s).length}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: shokoDim,
+                            ),
+                          ),
+                        ],
+                      ),
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: s == _shelf ? palette.fg : shokoDim,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: IconButton(
+              icon: Icon(Symbols.add_rounded, size: 20, color: shokoDim),
+              tooltip: 'Nova categoria',
+              visualDensity: VisualDensity.compact,
+              onPressed: _newShelf,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _action(
+    IconData icon,
+    String label,
+    VoidCallback onTap, {
+    Color? color,
+  }) => InkWell(
+    borderRadius: BorderRadius.circular(16),
+    onTap: onTap,
+    child: SizedBox(
+      width: 70,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: color ?? palette.fg),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: color ?? palette.fg,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final novels = _novels;
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    final unread = novels?.fold<int>(0, (a, n) => a + n.unread) ?? 0;
-    return SafeArea(
-      bottom: false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ScreenTitle(
-            'Biblioteca',
-            actions: [
-              IconButton(
-                icon: Icon(Symbols.update_rounded),
-                tooltip: 'Atualizações',
-                onPressed: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(builder: (_) => UpdatesPage()),
-                  );
-                  await _load();
-                },
-              ),
-              IconButton(
-                icon: Icon(
-                  _grid ? Symbols.view_list_rounded : Symbols.grid_view_rounded,
-                ),
-                tooltip: _grid ? 'Ver em lista' : 'Ver em grade',
-                onPressed: () => setState(() => _grid = !_grid),
-              ),
-            ],
-          ),
-          if (novels != null && novels.isNotEmpty)
-            Padding(
-              padding: EdgeInsets.fromLTRB(22, 14, 22, 12),
-              child: Text(
-                '${novels.length} ${novels.length == 1 ? 'obra' : 'obras'} · $unread capítulos novos',
-                style: TextStyle(fontSize: 12.5, color: muted),
-              ),
-            ),
-          Expanded(
-            child: novels == null
-                ? SizedBox.shrink()
-                : RefreshIndicator(
-                    onRefresh: _refresh,
-                    child: novels.isEmpty
-                        // ListView para o gesto de puxar funcionar mesmo vazio.
-                        ? ListView(
-                            padding: EdgeInsets.only(bottom: 130),
-                            children: [_empty()],
-                          )
-                        : _grid
-                        ? GridView.count(
-                            crossAxisCount: 3,
-                            mainAxisSpacing: 18,
-                            crossAxisSpacing: 12,
-                            // Capa 2:3 mais duas linhas de título e o aviso de checagem.
-                            childAspectRatio: .5,
-                            padding: EdgeInsets.fromLTRB(22, 0, 22, 130),
-                            children: novels.map(_card).toList(),
-                          )
-                        : ListView(
-                            padding: EdgeInsets.only(bottom: 130),
-                            children: novels.map(_row).toList(),
+    final scheme = Theme.of(context).colorScheme;
+    final visible =
+        novels?.where((n) => !_hidden.contains(n.shelf)).toList() ??
+        const <NovelRow>[];
+    final shown = visible.where((n) => n.shelf == _shelf).toList();
+    final unread = shown.fold<int>(0, (a, n) => a + n.unread);
+    return PopScope(
+      // Voltar sai da seleção antes de sair do app.
+      canPop: !_selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _setSelection({});
+      },
+      child: SafeArea(
+        bottom: false,
+        child: Stack(
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_selecting)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 6, 10, 0),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Symbols.close_rounded),
+                          tooltip: 'Sair da seleção',
+                          onPressed: () => _setSelection({}),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            _selected.length == 1
+                                ? '1 selecionada'
+                                : '${_selected.length} selecionadas',
+                            style: const TextStyle(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Symbols.select_all_rounded),
+                          tooltip: 'Selecionar tudo',
+                          onPressed: () =>
+                              _setSelection(shown.map((n) => n.id).toSet()),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  ScreenTitle(
+                    'Biblioteca',
+                    actions: [
+                      IconButton(
+                        icon: const Icon(Symbols.update_rounded),
+                        tooltip: 'Atualizações',
+                        onPressed: () async {
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => const UpdatesPage(),
+                            ),
+                          );
+                          await _load();
+                        },
+                      ),
+                      IconButton(
+                        icon: Icon(
+                          _grid
+                              ? Symbols.view_list_rounded
+                              : Symbols.grid_view_rounded,
+                        ),
+                        tooltip: _grid ? 'Ver em lista' : 'Ver em grade',
+                        onPressed: () => setState(() => _grid = !_grid),
+                      ),
+                    ],
                   ),
-          ),
-        ],
+                if (visible.isNotEmpty ||
+                    _shelves.length > defaultShelves.length)
+                  _tabs(visible),
+                if (shown.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 14, 22, 12),
+                    child: Text(
+                      '${shown.length} ${shown.length == 1 ? 'obra' : 'obras'} · $unread capítulos novos',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                if (_working) const LinearProgressIndicator(minHeight: 2),
+                Expanded(
+                  child: novels == null
+                      ? const SizedBox.shrink()
+                      : RefreshIndicator(
+                          onRefresh: _refresh,
+                          child: shown.isEmpty
+                              // ListView para o gesto de puxar funcionar mesmo vazio.
+                              ? ListView(
+                                  padding: const EdgeInsets.only(bottom: 130),
+                                  children: [
+                                    visible.isEmpty ? _empty() : _emptyShelf(),
+                                  ],
+                                )
+                              : _grid
+                              ? GridView.count(
+                                  crossAxisCount: 3,
+                                  mainAxisSpacing: 18,
+                                  crossAxisSpacing: 12,
+                                  // Capa 2:3 mais duas linhas de título e o aviso de checagem.
+                                  childAspectRatio: .5,
+                                  padding: const EdgeInsets.fromLTRB(
+                                    22,
+                                    0,
+                                    22,
+                                    130,
+                                  ),
+                                  children: shown.map(_card).toList(),
+                                )
+                              : ListView(
+                                  padding: const EdgeInsets.only(bottom: 130),
+                                  children: shown.map(_row).toList(),
+                                ),
+                        ),
+                ),
+              ],
+            ),
+            if (_selecting)
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: 30,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: palette.pill,
+                    borderRadius: BorderRadius.circular(28),
+                    border: Border.all(color: palette.ink(.09)),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x99000000),
+                        blurRadius: 34,
+                        offset: Offset(0, 14),
+                        spreadRadius: -8,
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      _action(Symbols.done_all_rounded, 'Lido', _markRead),
+                      _action(
+                        Symbols.download_rounded,
+                        'Baixar',
+                        _downloadSelected,
+                      ),
+                      _action(
+                        Symbols.drive_file_move_rounded,
+                        'Mover',
+                        _moveSelected,
+                        color: accentText,
+                      ),
+                      _action(
+                        Symbols.delete_rounded,
+                        'Remover',
+                        _removeSelected,
+                        color: scheme.error,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

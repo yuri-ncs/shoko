@@ -8,6 +8,7 @@ import 'browser_client.dart';
 import 'db.dart';
 import 'freewebnovel.dart' show httpClient;
 import 'shell.dart';
+import 'shelves.dart';
 import 'novel_page.dart';
 import 'session.dart';
 import 'theme.dart';
@@ -34,6 +35,7 @@ Future<void> main() async {
   );
   await initNotifications(openNovel);
   final launchId = await launchNovelId();
+  anonymous.value = await db.getSetting(alwaysAnonymousKey) == '1';
   watchConnectivity();
   runApp(const ShokoApp());
   unawaited(scheduleDaily());

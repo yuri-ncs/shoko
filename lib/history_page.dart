@@ -1,0 +1,235 @@
+import 'package:google_fonts/google_fonts.dart';
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'db.dart';
+import 'inbox_page.dart' show dayLabel;
+import 'library_page.dart' show coverImage;
+import 'main.dart' show db;
+import 'reader_page.dart';
+import 'shelves.dart';
+import 'theme.dart';
+
+/// Tela 25: o que foi lido, por dia, e a chave do modo anônimo.
+class HistoryPage extends StatefulWidget {
+  const HistoryPage({super.key});
+
+  @override
+  State<HistoryPage> createState() => _HistoryPageState();
+}
+
+class _HistoryPageState extends State<HistoryPage> {
+  List<HistoryRow> _rows = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final rows = await db.history();
+    if (mounted) setState(() => _rows = rows);
+  }
+
+  Future<void> _clear() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Limpar o histórico?'),
+        content: const Text('O progresso de leitura das obras não muda.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Limpar'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await db.clearHistory();
+      await _load();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final now = DateTime.now();
+    final anon = anonymous.value;
+    final items = <Widget>[];
+    String? lastDay;
+    for (final h in _rows) {
+      final day = dayLabel(h.readAt, now);
+      if (day != lastDay) {
+        items.add(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 20, 22, 6),
+            child: Text(day, style: GoogleFonts.instrumentSerif(fontSize: 22)),
+          ),
+        );
+        lastDay = day;
+      }
+      items.add(
+        InkWell(
+          onTap: () async {
+            await Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => ReaderPage(novelId: h.novelId, ord: h.ord),
+              ),
+            );
+            await _load();
+          },
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 8, 8, 8),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: SizedBox(
+                    width: 40,
+                    height: 56,
+                    child: coverImage(h.coverUrl, h.cover),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        h.novelTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Cap. ${h.ord} · ${h.readAt.hour.toString().padLeft(2, '0')}:${h.readAt.minute.toString().padLeft(2, '0')}',
+                        style: TextStyle(fontSize: 12.5, color: palette.muted),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  icon: Icon(Symbols.close_rounded, size: 20, color: shokoDim),
+                  tooltip: 'Remover do histórico',
+                  onPressed: () async {
+                    await db.deleteHistory(h.id);
+                    await _load();
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PageHeader(
+              'Histórico',
+              actions: [
+                IconButton(
+                  icon: const Icon(Symbols.delete_sweep_rounded),
+                  tooltip: 'Limpar histórico',
+                  onPressed: _rows.isEmpty ? null : _clear,
+                ),
+              ],
+            ),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+              padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
+              decoration: BoxDecoration(
+                color: anon
+                    ? accent.withValues(alpha: .14)
+                    : scheme.surfaceContainer,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Symbols.visibility_off_rounded),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Modo anônimo',
+                          style: TextStyle(fontSize: 15),
+                        ),
+                        Text(
+                          'Não salva histórico nem progresso',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: palette.muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Switch(
+                    value: anon,
+                    onChanged: (v) => setState(() => anonymous.value = v),
+                  ),
+                ],
+              ),
+            ),
+            if (anon)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 10, 22, 0),
+                child: Text(
+                  'Ativo — o que você ler agora não entra aqui. Desliga sozinho ao fechar o app.',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.45,
+                    color: accentText,
+                  ),
+                ),
+              ),
+            Expanded(
+              child: AnimatedOpacity(
+                opacity: anon ? .5 : 1,
+                duration: const Duration(milliseconds: 200),
+                child: _rows.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Symbols.history_rounded,
+                              size: 34,
+                              color: shokoFaint,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Histórico limpo',
+                              style: GoogleFonts.instrumentSerif(fontSize: 24),
+                            ),
+                          ],
+                        ),
+                      )
+                    : ListView(
+                        padding: const EdgeInsets.only(bottom: 40),
+                        children: items,
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

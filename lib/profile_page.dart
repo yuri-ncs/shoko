@@ -8,6 +8,7 @@ import 'backup_page.dart';
 import 'browser_client.dart';
 import 'freewebnovel.dart' show httpClient;
 import 'gaps.dart' show detectGapsKey;
+import 'history_page.dart';
 import 'main.dart' show db;
 import 'notifications_page.dart';
 import 'session.dart';
@@ -430,6 +431,11 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
           ]),
           _group('DADOS', [
+            SettingRow(
+              Symbols.history_rounded,
+              'Histórico',
+              onTap: () => _open(const HistoryPage()),
+            ),
             SettingRow(
               Symbols.backup_rounded,
               'Backup e restauração',

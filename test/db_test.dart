@@ -149,6 +149,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     expect(n.pointerOrd, 3);
     expect(n.cover, isNull);
     expect(n.notify, isTrue);
+    expect(n.shelf, 'Lendo');
     await migrated.appendChapters(n.id, refs(1, 1), ch(1), t1);
     await migrated.saveTranslation((await migrated.chapter(n.id, 1))!.id, 'pt');
     expect((await migrated.chapter(n.id, 1))!.translated, 'pt');
@@ -289,5 +290,38 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     expect((await db.novel(id))!.currentDownloaded, isFalse);
     await db.saveContent((await db.chapter(id, 2))!.id, 'texto');
     expect((await db.novel(id))!.currentDownloaded, isTrue);
+  });
+
+  test('estantes: padrão Lendo, mover e marcar como lido em lote', () async {
+    final other = await db.addNovel(NovelInfo('y', 'Y', '', ch(2)), refs(1, 2), t0);
+    expect((await db.novel(id))!.shelf, 'Lendo');
+    await db.setShelf([id, other], 'Concluídos');
+    expect((await db.novels()).map((n) => n.shelf).toSet(), {'Concluídos'});
+    await db.markNovelsRead([id]);
+    expect((await db.novel(id))!.unread, 0);
+    expect((await db.novel(other))!.unread, 2);
+    await db.deleteNovels([id, other]);
+    expect(await db.novels(), isEmpty);
+    expect(await db.chapter(other, 1), isNull);
+  });
+
+  test('histórico: reler o mesmo capítulo não duplica; apagar um e limpar tudo', () async {
+    await db.addHistory(id, 1, 'C1', t0);
+    await db.addHistory(id, 2, 'C2', t0);
+    await db.addHistory(id, 1, 'C1', t1);
+    final h = await db.history();
+    expect(h.map((e) => (e.ord, e.novelTitle, e.readAt)), [(1, 'X Novel', t1), (2, 'X Novel', t0)]);
+    await db.deleteHistory(h.last.id);
+    expect((await db.history()).single.ord, 1);
+    await db.clearHistory();
+    expect(await db.history(), isEmpty);
+  });
+
+  test('remover a obra leva junto o histórico e os avisos dela', () async {
+    await db.addHistory(id, 1, 'C1', t0);
+    await db.addEvent(id, 'chapters', 'X Novel', '1 capítulo novo', t0);
+    await db.deleteNovel(id);
+    expect(await db.history(), isEmpty);
+    expect(await db.events(), isEmpty);
   });
 }

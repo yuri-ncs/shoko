@@ -26,6 +26,9 @@ class NovelRow {
   /// O capítulo do ponto de leitura já tem o texto guardado (dá para continuar sem rede).
   final bool currentDownloaded;
 
+  /// Estante (categoria) em que a obra está: Lendo, Planejo, Concluídos ou uma própria.
+  final String shelf;
+
   NovelRow.fromMap(Map<String, Object?> m)
     : id = m['id'] as int,
       slug = m['slug'] as String,
@@ -42,7 +45,8 @@ class NovelRow {
       downloaded = m['downloaded'] as int,
       cover = m['cover'] as Uint8List?,
       notify = m['notify'] != 0,
-      currentDownloaded = m['current_downloaded'] == 1;
+      currentDownloaded = m['current_downloaded'] == 1,
+      shelf = (m['shelf'] as String?) ?? 'Lendo';
 }
 
 class ChapterRow {
@@ -91,6 +95,29 @@ CREATE TABLE events(id INTEGER PRIMARY KEY, novel_id INTEGER, kind TEXT NOT NULL
   title TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL,
   read INTEGER NOT NULL DEFAULT 0)''';
 
+/// Uma leitura registrada no histórico.
+class HistoryRow {
+  final int id, novelId, ord;
+  final String title, novelTitle, coverUrl;
+  final Uint8List? cover;
+  final DateTime readAt;
+
+  HistoryRow.fromMap(Map<String, Object?> m)
+    : id = m['id'] as int,
+      novelId = m['novel_id'] as int,
+      ord = m['ord'] as int,
+      title = m['title'] as String,
+      novelTitle = m['novel_title'] as String,
+      coverUrl = m['cover_url'] as String,
+      cover = m['cover'] as Uint8List?,
+      readAt = DateTime.fromMillisecondsSinceEpoch(m['read_at'] as int);
+}
+
+// UNIQUE(novel_id, ord): reler o mesmo capítulo atualiza a linha, não duplica.
+const _historyTable = '''
+CREATE TABLE history(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INTEGER NOT NULL,
+  title TEXT NOT NULL, read_at INTEGER NOT NULL, UNIQUE(novel_id, ord))''';
+
 class Db {
   final Database _db;
   Db._(this._db);
@@ -100,7 +127,7 @@ class Db {
     final db = await f.openDatabase(
       path ?? p.join(await f.getDatabasesPath(), 'shoko.db'),
       options: OpenDatabaseOptions(
-        version: 5,
+        version: 6,
         // A tela e a tarefa diária abrem o mesmo arquivo; com instância única,
         // o close() de uma fecharia a conexão da outra.
         singleInstance: false,
@@ -117,13 +144,19 @@ class Db {
             );
           }
           if (from < 5) await db.execute(_eventsTable);
+          if (from < 6) {
+            await db.execute(
+              "ALTER TABLE novels ADD COLUMN shelf TEXT NOT NULL DEFAULT 'Lendo'",
+            );
+            await db.execute(_historyTable);
+          }
         },
         onCreate: (db, _) async {
           await db.execute('''
 CREATE TABLE novels(id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL,
   cover_url TEXT NOT NULL, latest_url TEXT NOT NULL, pointer_ord INTEGER NOT NULL DEFAULT 0,
   pointer_offset REAL NOT NULL DEFAULT 0, checked_at INTEGER, cover BLOB,
-  notify INTEGER NOT NULL DEFAULT 1)''');
+  notify INTEGER NOT NULL DEFAULT 1, shelf TEXT NOT NULL DEFAULT 'Lendo')''');
           // As duas UNIQUE são os índices que atendem todo WHERE novel_id = ?.
           await db.execute('''
 CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INTEGER NOT NULL,
@@ -133,6 +166,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
             'CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)',
           );
           await db.execute(_eventsTable);
+          await db.execute(_historyTable);
         },
       ),
     );
@@ -216,6 +250,8 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
 
   Future<void> deleteNovel(int id) => _db.transaction((tx) async {
     await tx.delete('chapters', where: 'novel_id = ?', whereArgs: [id]);
+    await tx.delete('history', where: 'novel_id = ?', whereArgs: [id]);
+    await tx.delete('events', where: 'novel_id = ?', whereArgs: [id]);
     await tx.delete('novels', where: 'id = ?', whereArgs: [id]);
   });
 
@@ -449,6 +485,60 @@ WHERE novel_id = ? AND content IS NOT NULL
     );
     return rows.isEmpty ? null : rows.first['url'] as String;
   }
+
+  // -------------------------------------------------------------- estantes
+
+  static String _marks(List<int> ids) =>
+      List.filled(ids.length, '?').join(', ');
+
+  Future<void> setShelf(List<int> novelIds, String shelf) async {
+    if (novelIds.isEmpty) return;
+    await _db.rawUpdate(
+      'UPDATE novels SET shelf = ? WHERE id IN (${_marks(novelIds)})',
+      [shelf, ...novelIds],
+    );
+  }
+
+  /// Põe o ponto de leitura no último capítulo de cada obra.
+  Future<void> markNovelsRead(List<int> novelIds) async {
+    if (novelIds.isEmpty) return;
+    await _db.rawUpdate('''
+UPDATE novels SET pointer_offset = 0,
+  pointer_ord = COALESCE((SELECT MAX(ord) FROM chapters WHERE chapters.novel_id = novels.id), 0)
+WHERE id IN (${_marks(novelIds)})''', novelIds);
+  }
+
+  Future<void> deleteNovels(List<int> novelIds) async {
+    for (final id in novelIds) {
+      await deleteNovel(id);
+    }
+  }
+
+  // ------------------------------------------------------------- histórico
+
+  Future<void> addHistory(int novelId, int ord, String title, DateTime now) =>
+      _db.insert('history', {
+        'novel_id': novelId,
+        'ord': ord,
+        'title': title,
+        'read_at': now.millisecondsSinceEpoch,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+
+  /// As leituras mais recentes primeiro.
+  Future<List<HistoryRow>> history() async {
+    final rows = await _db.rawQuery('''
+SELECT h.id, h.novel_id, h.ord, h.title, h.read_at,
+  n.title AS novel_title, n.cover_url, n.cover
+FROM history h JOIN novels n ON n.id = h.novel_id
+ORDER BY h.read_at DESC, h.id DESC LIMIT 300''');
+    return rows.map(HistoryRow.fromMap).toList();
+  }
+
+  Future<void> deleteHistory(int id) =>
+      _db.delete('history', where: 'id = ?', whereArgs: [id]);
+
+  /// Apaga o histórico inteiro, de propósito: é o botão "Limpar histórico".
+  Future<void> clearHistory() => _db.delete('history', where: 'read_at >= 0');
 
   // ------------------------------------------------- central de notificações
 

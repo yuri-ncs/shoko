@@ -20,6 +20,9 @@ final libraryChanged = ValueNotifier<int>(0);
 /// Aba atual; as telas trocam de aba escrevendo aqui (ex.: "Ver tudo").
 final shellTab = ValueNotifier<int>(1);
 
+/// Esconde a ilha (a biblioteca mostra a barra de ações da seleção no lugar).
+final islandHidden = ValueNotifier<bool>(false);
+
 const _tabs = [
   (Symbols.home_rounded, 'Início'),
   (Symbols.book_5_rounded, 'Biblioteca'),
@@ -45,11 +48,13 @@ class _ShellState extends State<Shell> {
   void initState() {
     super.initState();
     shellTab.addListener(_onTab);
+    islandHidden.addListener(_onTab);
   }
 
   @override
   void dispose() {
     shellTab.removeListener(_onTab);
+    islandHidden.removeListener(_onTab);
     super.dispose();
   }
 
@@ -92,8 +97,15 @@ class _ShellState extends State<Shell> {
             left: 0,
             right: 0,
             bottom: 30,
-            child: Center(
-              child: _Island(index: _tab, onTap: (i) => shellTab.value = i),
+            child: IgnorePointer(
+              ignoring: islandHidden.value,
+              child: AnimatedOpacity(
+                opacity: islandHidden.value ? 0 : 1,
+                duration: const Duration(milliseconds: 200),
+                child: Center(
+                  child: _Island(index: _tab, onTap: (i) => shellTab.value = i),
+                ),
+              ),
             ),
           ),
         ],
