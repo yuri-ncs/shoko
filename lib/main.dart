@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'dart:async';
 
@@ -67,6 +68,14 @@ Future<void> main() async {
     }
   });
   unawaited(scheduleDaily(db));
+  // Trocar de aba recarrega as telas: o que mudou numa aparece na outra.
+  shellTab.addListener(() => libraryChanged.value++);
+  // Diagnóstico: uma checagem em segundo plano pedida de fora do app.
+  if (kDebugMode && await db.getSetting('debug_bg_once') == '1') {
+    await db.setSetting('debug_bg_once', '0');
+    unawaited(runBackgroundCheckNow());
+    return;
+  }
   _checkNow();
   if (launchId != null) {
     WidgetsBinding.instance.addPostFrameCallback((_) => openNovel(launchId));
@@ -123,6 +132,7 @@ class _ShokoAppState extends State<ShokoApp> with WidgetsBindingObserver {
       supportedLocales: const [Locale('pt', 'BR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       navigatorKey: navigatorKey,
+      navigatorObservers: [_RefreshOnBack()],
       theme: buildShokoTheme(),
       home: const Shell(),
     ),
@@ -133,3 +143,11 @@ class _ShokoAppState extends State<ShokoApp> with WidgetsBindingObserver {
 void _checkNow() => unawaited(
   checkOnOpen(db, onNew: announceNew, onDone: () => libraryChanged.value++),
 );
+
+/// Voltar de qualquer tela recarrega as abas: o que mudou lá dentro (progresso,
+/// downloads, ajustes) aparece na hora, sem depender de cada tela avisar.
+class _RefreshOnBack extends NavigatorObserver {
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      libraryChanged.value++;
+}

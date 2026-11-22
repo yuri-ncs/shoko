@@ -10,7 +10,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'about_page.dart';
 import 'appearance_page.dart';
 import 'backup_page.dart';
-import 'checker.dart' show scheduleDaily;
+import 'checker.dart' show runBackgroundCheckNow, scheduleDaily;
 import 'db.dart';
 import 'downloads_page.dart' show formatBytes;
 import 'gaps.dart';
@@ -629,6 +629,15 @@ class _AdvancedState extends State<AdvancedPage> {
                     ),
                   ),
                 ),
+              ),
+              _row(
+                Symbols.cloud_sync_rounded,
+                'Testar checagem em segundo plano',
+                'Roda agora, como a diária; o resultado vai para os registros',
+                onTap: () async {
+                  await runBackgroundCheckNow();
+                  _say('Checagem pedida — veja os registros em um minuto');
+                },
               ),
               SettingRow(
                 Symbols.receipt_long_rounded,

@@ -345,7 +345,7 @@ class LibrarySettingsPage extends StatefulWidget {
 }
 
 class _LibrarySettingsState extends State<LibrarySettingsPage> with Prefs {
-  static const _every = ['0', '12', '24', '168'];
+  static const _every = ['0', '1', '3', '12', '24'];
   static const _cells = [
     Color(0xFF8A4A3C),
     Color(0xFF3F6E8C),
@@ -391,7 +391,7 @@ class _LibrarySettingsState extends State<LibrarySettingsPage> with Prefs {
   @override
   Widget build(BuildContext context) {
     final every = _every
-        .indexOf(pref(checkEveryKey, '24'))
+        .indexOf(pref(checkEveryKey, '$defaultCheckHours'))
         .clamp(0, _every.length - 1);
     final layout = (int.tryParse(pref(libLayoutKey, '0')) ?? 0).clamp(0, 2);
     final cols = (int.tryParse(pref(libColsKey, '3')) ?? 3).clamp(2, 4);
@@ -408,7 +408,7 @@ class _LibrarySettingsState extends State<LibrarySettingsPage> with Prefs {
           SegRow(
             Symbols.update_rounded,
             'Automática',
-            const ['Desligado', '12 h', '24 h', 'Semanal'],
+            const ['Não', '1 h', '3 h', '12 h', '24 h'],
             every,
             (i) => _check(checkEveryKey, _every[i]),
           ),

@@ -72,6 +72,11 @@ const checkEveryKey =
     downloadShelvesKey =
         'dl_new_shelves'; // JSON; ausente = todas as categorias
 
+/// De quantas em quantas horas checar quando o dono não escolheu. Uma vez por
+/// dia era pouco: o capítulo saía de manhã e o aviso só vinha à noite.
+const defaultCheckHours = 3;
+const _scheduledHoursKey = 'scheduled_hours';
+
 /// Ajuste "Baixar só no Wi-Fi".
 const wifiOnlyKey = 'wifi_only';
 
@@ -325,11 +330,31 @@ Future<void> checkOnOpen(
   }
 }
 
+/// Roda agora, uma vez, a mesma checagem da tarefa diária — em segundo plano,
+/// como o Android faria. O resultado aparece em Avançado → Registros.
+Future<void> runBackgroundCheckNow() async {
+  await Workmanager().initialize(callbackDispatcher);
+  await Workmanager().registerOneOffTask(
+    'check-now',
+    _dailyTask,
+    constraints: Constraints(networkType: NetworkType.connected),
+    existingWorkPolicy: ExistingWorkPolicy.replace,
+  );
+}
+
 /// Agenda (ou cancela) a checagem em segundo plano conforme os ajustes.
 /// Com [changed], reagenda mesmo que já exista (o dono mexeu no intervalo ou no Wi-Fi).
 Future<void> scheduleDaily(Db db, {bool changed = false}) async {
   await Workmanager().initialize(callbackDispatcher);
-  final hours = int.tryParse(await db.getSetting(checkEveryKey) ?? '') ?? 24;
+  final hours =
+      int.tryParse(await db.getSetting(checkEveryKey) ?? '') ??
+      defaultCheckHours;
+  // Intervalo diferente do que está agendado (inclusive o padrão novo, para
+  // quem vinha das 24 h): reagenda em vez de manter o antigo.
+  if (await db.getSetting(_scheduledHoursKey) != '$hours') {
+    changed = true;
+    await db.setSetting(_scheduledHoursKey, '$hours');
+  }
   if (hours <= 0) {
     await Workmanager().cancelByUniqueName(_dailyTask);
     return;
