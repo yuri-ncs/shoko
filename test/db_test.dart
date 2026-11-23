@@ -14,6 +14,9 @@ List<ChapterRef> refs(int from, int to) => [
   for (var n = from; n <= to; n++) ChapterRef('C$n', ch(n)),
 ];
 
+/// Bytes que um texto ocupa em disco, comprimido como o app grava.
+int gz(String text) => gzip.encode(utf8.encode(text)).length;
+
 void main() {
   sqfliteFfiInit();
   late Db db;
@@ -385,7 +388,9 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     expect(n.notify, isTrue);
     expect(n.shelf, 'Lendo');
     await migrated.appendChapters(n.id, refs(1, 1), ch(1), t1);
-    await migrated.saveTranslation((await migrated.chapter(n.id, 1))!.id, 'pt');
+    final first = (await migrated.chapter(n.id, 1))!.id;
+    await migrated.saveContent(first, 'en');
+    await migrated.saveTranslation(first, 'pt');
     expect((await migrated.chapter(n.id, 1))!.translated, 'pt');
     await migrated.saveCover(n.id, Uint8List.fromList([9]));
     expect((await migrated.novel(n.id))!.cover, [9]);
@@ -487,7 +492,8 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
       await db.saveContent((await db.chapter(id, ord))!.id, 'x' * 10);
     }
     await db.saveTranslation((await db.chapter(id, 2))!.id, 'y' * 5);
-    expect(await db.downloadSizes(), {id: 35});
+    // O tamanho é o do disco: três originais e uma tradução, comprimidos.
+    expect(await db.downloadSizes(), {id: 3 * gz('x' * 10) + gz('y' * 5)});
     await db.openChapter(id, 3);
     // Por padrão ficam os 3 últimos lidos: com o ponto no 3, nada sai.
     expect(await db.clearReadContent(id), 0);
@@ -498,7 +504,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     expect((await db.chapter(id, 2))!.content, isNull);
     expect((await db.chapter(id, 2))!.translated, isNull);
     expect((await db.chapter(id, 4))!.content, isNotNull);
-    expect(await db.downloadSizes(), {id: 10});
+    expect(await db.downloadSizes(), {id: gz('x' * 10)});
   });
 
   test('sino por obra: ligado por padrão e guardado', () async {
@@ -533,7 +539,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
       await db.saveContent((await db.chapter(id, ord))!.id, 'x' * 10);
     }
     await db.openChapter(id, 3);
-    expect(await db.readDownloadSize(), 20);
+    expect(await db.readDownloadSize(), 2 * gz('x' * 10));
     expect(await db.clearAllReadContent(), 2);
     expect(await db.readDownloadSize(), 0);
     expect((await db.chapter(id, 4))!.content, isNotNull);
@@ -878,6 +884,45 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
       );
       expect((await db.novel(id))!.source, 'teste/curta');
       expect(await db.novel(taken), isNotNull);
+    },
+  );
+
+  test(
+    'texto em arquivos comprimidos: grava, lê, mede e apaga junto com a obra',
+    () async {
+      final long = List.filled(
+        400,
+        'A maré tinha recuado antes do amanhecer.',
+      ).join('\n\n');
+      final c = (await db.chapter(id, 1))!;
+      await db.saveContent(c.id, long);
+      await db.saveTranslation(c.id, 'tradução');
+      final file = File('${db.files.path}/$id/${c.id}.gz');
+      expect(file.existsSync(), isTrue);
+      expect(
+        file.lengthSync(),
+        lessThan(long.length ~/ 10),
+      ); // comprimido de verdade
+      final read = (await db.chapter(id, 1))!;
+      expect(
+        [read.content, read.translated, read.downloaded],
+        [long, 'tradução', true],
+      );
+      // O tamanho que o app mostra é o do disco.
+      expect(
+        (await db.downloadSizes())[id],
+        file.lengthSync() +
+            File('${db.files.path}/$id/${c.id}.pt.gz').lengthSync(),
+      );
+
+      // Arquivo sumiu por fora do app: o capítulo volta a "não baixado", sem erro.
+      file.deleteSync();
+      final gone = (await db.chapter(id, 1))!;
+      expect([gone.content, gone.downloaded], [null, false]);
+
+      await db.saveContent(c.id, long);
+      await db.deleteNovel(id);
+      expect(Directory('${db.files.path}/$id').existsSync(), isFalse);
     },
   );
 }

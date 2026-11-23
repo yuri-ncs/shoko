@@ -124,6 +124,7 @@ class ChapterRow {
       content = m['content'] as String?,
       translated = m['translated'] as String?,
       downloaded = m['downloaded'] == 1 || m['content'] != null,
+      // (content vem do arquivo: quem lê é Db.chapter)
       addedAt = m['added_at'] == null
           ? null
           : DateTime.fromMillisecondsSinceEpoch(m['added_at'] as int),
@@ -191,6 +192,15 @@ const _v13 = 'ALTER TABLE chapters ADD COLUMN published_at INTEGER';
 /// Versão 14: capítulo favoritado pelo dono.
 const _v14 =
     'ALTER TABLE chapters ADD COLUMN bookmarked INTEGER NOT NULL DEFAULT 0';
+
+/// Versão 15: o texto dos capítulos sai do banco e vai para arquivos
+/// comprimidos. `size` e `tsize` são os bytes em disco do original e da
+/// tradução; `size` NULL = capítulo não baixado. As colunas antigas `content`
+/// e `translated` ficam, vazias, só para a mudança ser feita aos poucos.
+Future<void> _v15(DatabaseExecutor db) async {
+  await db.execute('ALTER TABLE chapters ADD COLUMN size INTEGER');
+  await db.execute('ALTER TABLE chapters ADD COLUMN tsize INTEGER');
+}
 
 const _novelColumns =
     'id, slug, title, cover_url, latest_url, pointer_ord, pointer_offset, '
@@ -315,14 +325,111 @@ CREATE TABLE history(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INTE
 
 class Db {
   final Database _db;
-  Db._(this._db);
 
-  static Future<Db> open({String? path, DatabaseFactory? factory}) async {
+  /// Pasta dos capítulos baixados: `<obra>/<capítulo>.gz` (original) e
+  /// `<capítulo>.pt.gz` (tradução), texto UTF-8 comprimido com gzip.
+  final Directory files;
+  Db._(this._db, this.files);
+
+  File _text(int novelId, int chapterId, {bool translated = false}) =>
+      File('${files.path}/$novelId/$chapterId${translated ? '.pt' : ''}.gz');
+
+  /// Grava [text] comprimido e devolve os bytes em disco.
+  static Future<int> _write(File file, String text) async {
+    await file.parent.create(recursive: true);
+    final bytes = gzip.encode(utf8.encode(text));
+    await file.writeAsBytes(bytes, flush: true);
+    return bytes.length;
+  }
+
+  /// Null se o arquivo não existe ou não dá para ler.
+  static Future<String?> _read(File file) async {
+    try {
+      return utf8.decode(gzip.decode(await file.readAsBytes()));
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> _drop(Iterable<Map<String, Object?>> rows) async {
+    for (final r in rows) {
+      for (final translated in const [false, true]) {
+        final f = _text(
+          r['novel_id'] as int,
+          r['id'] as int,
+          translated: translated,
+        );
+        if (f.existsSync()) await f.delete();
+      }
+    }
+  }
+
+  Future<void> _dropNovel(int novelId) async {
+    final dir = Directory('${files.path}/$novelId');
+    if (dir.existsSync()) await dir.delete(recursive: true);
+  }
+
+  /// Quantos capítulos ainda têm texto dentro do banco (0 depois da mudança).
+  Future<int> textStillInDatabase() async {
+    final rows = await _db.rawQuery(
+      'SELECT COUNT(*) AS n FROM chapters WHERE content IS NOT NULL',
+    );
+    return rows.first['n'] as int;
+  }
+
+  /// Leva para arquivos o texto que ainda está no banco (quem atualiza o
+  /// app). Aos poucos e podendo ser retomado: cada capítulo só perde o texto
+  /// do banco depois de o arquivo estar gravado.
+  Future<void> _moveTextToFiles() async {
+    const done = 'text_in_files';
+    if (await getSetting(done) == '1') return;
+    var moved = 0;
+    while (true) {
+      // Sem índice em content: varre chapters, uma vez só na vida do banco.
+      final rows = await _db.query(
+        'chapters',
+        columns: ['id', 'novel_id', 'content', 'translated'],
+        where: 'content IS NOT NULL',
+        limit: 50,
+      );
+      if (rows.isEmpty) break;
+      moved += rows.length;
+      for (final r in rows) {
+        final novelId = r['novel_id'] as int, id = r['id'] as int;
+        final size = await _write(_text(novelId, id), r['content'] as String);
+        final translated = r['translated'] as String?;
+        final tsize = translated == null
+            ? null
+            : await _write(_text(novelId, id, translated: true), translated);
+        await _db.update(
+          'chapters',
+          {'size': size, 'tsize': tsize, 'content': null, 'translated': null},
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+      }
+    }
+    await setSetting(done, '1');
+    // O banco só devolve o espaço ao sistema depois de compactado.
+    if (moved > 0) await _db.execute('VACUUM');
+  }
+
+  /// [files] é a pasta dos capítulos; por padrão fica ao lado do banco (e
+  /// numa pasta temporária quando o banco é em memória, nos testes).
+  static Future<Db> open({
+    String? path,
+    DatabaseFactory? factory,
+    Directory? files,
+  }) async {
     final f = factory ?? databaseFactory;
+    final where = path ?? p.join(await f.getDatabasesPath(), 'shoko.db');
+    files ??= where == inMemoryDatabasePath
+        ? await Directory.systemTemp.createTemp('shoko-capitulos')
+        : Directory('$where.capitulos');
     final db = await f.openDatabase(
-      path ?? p.join(await f.getDatabasesPath(), 'shoko.db'),
+      where,
       options: OpenDatabaseOptions(
-        version: 14,
+        version: 15,
         // A tela e a tarefa diária abrem o mesmo arquivo; com instância única,
         // o close() de uma fecharia a conexão da outra.
         singleInstance: false,
@@ -361,6 +468,7 @@ class Db {
           if (from < 12) await db.execute(_v12);
           if (from < 13) await db.execute(_v13);
           if (from < 14) await db.execute(_v14);
+          if (from < 15) await _v15(db);
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -387,10 +495,19 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
           await db.execute(_v12);
           await db.execute(_v13);
           await db.execute(_v14);
+          await _v15(db);
         },
       ),
     );
-    return Db._(db);
+    final opened = Db._(db, files);
+    try {
+      await opened._moveTextToFiles();
+    } on Object catch (e) {
+      // Disco cheio, por exemplo: o app abre mesmo assim; o que não foi
+      // movido continua no banco e a mudança é retomada na próxima abertura.
+      await opened.addLog('ERRO', 'Armazenamento', 'mudança para arquivos: $e');
+    }
+    return opened;
   }
 
   Future<void> close() => _db.close();
@@ -399,9 +516,9 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
 n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.pointer_ord)
     + (n.pointer_ord > 0 AND n.pointer_done = 0) AS unread,
   (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id) AS total,
-  (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.content IS NOT NULL) AS downloaded,
+  (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.size IS NOT NULL) AS downloaded,
   EXISTS(SELECT 1 FROM chapters c WHERE c.novel_id = n.id AND c.ord = MAX(n.pointer_ord, 1)
-    AND c.content IS NOT NULL) AS current_downloaded''';
+    AND c.size IS NOT NULL) AS current_downloaded''';
 
   /// Insere a novel e seus capítulos. Slug já existente: devolve o id sem alterar nada.
   Future<int> addNovel(
@@ -484,41 +601,44 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
     String source,
     NovelInfo info,
     List<ChapterRef> chapters,
-  ) => _db.transaction((tx) async {
-    final taken = await tx.query(
-      'novels',
-      columns: ['id'],
-      where: 'source = ? AND slug = ? AND id != ?',
-      whereArgs: [source, info.slug, id],
-    );
-    if (taken.isNotEmpty) {
-      throw StateError('essa obra, nessa fonte, já está na biblioteca');
-    }
-    await tx.delete('chapters', where: 'novel_id = ?', whereArgs: [id]);
-    final count = await _insertChapters(tx, id, chapters, 0);
-    await tx.rawUpdate(
-      '''
+  ) async {
+    await _db.transaction((tx) async {
+      final taken = await tx.query(
+        'novels',
+        columns: ['id'],
+        where: 'source = ? AND slug = ? AND id != ?',
+        whereArgs: [source, info.slug, id],
+      );
+      if (taken.isNotEmpty) {
+        throw StateError('essa obra, nessa fonte, já está na biblioteca');
+      }
+      await tx.delete('chapters', where: 'novel_id = ?', whereArgs: [id]);
+      final count = await _insertChapters(tx, id, chapters, 0);
+      await tx.rawUpdate(
+        '''
 UPDATE novels SET source = ?, slug = ?, title = ?, cover_url = ?, cover = NULL,
   latest_url = ?, url = ?, author = ?, status = ?, synopsis = ?,
   pointer_offset = CASE WHEN pointer_ord > ? THEN 0 ELSE pointer_offset END,
   pointer_ord = MIN(pointer_ord, ?)
 WHERE id = ?''',
-      [
-        source,
-        info.slug,
-        info.title,
-        info.coverUrl,
-        info.latestChapterUrl,
-        info.url,
-        info.author,
-        info.status,
-        info.synopsis,
-        count,
-        count,
-        id,
-      ],
-    );
-  });
+        [
+          source,
+          info.slug,
+          info.title,
+          info.coverUrl,
+          info.latestChapterUrl,
+          info.url,
+          info.author,
+          info.status,
+          info.synopsis,
+          count,
+          count,
+          id,
+        ],
+      );
+    });
+    await _dropNovel(id);
+  }
 
   /// Outra obra da biblioteca com o mesmo título que [id] (a mesma obra vinda
   /// de outra fonte, quase sempre). Null se não houver.
@@ -563,12 +683,15 @@ LIMIT 1''',
     return rows.isEmpty ? null : NovelRow.fromMap(rows.first);
   }
 
-  Future<void> deleteNovel(int id) => _db.transaction((tx) async {
-    await tx.delete('chapters', where: 'novel_id = ?', whereArgs: [id]);
-    await tx.delete('history', where: 'novel_id = ?', whereArgs: [id]);
-    await tx.delete('events', where: 'novel_id = ?', whereArgs: [id]);
-    await tx.delete('novels', where: 'id = ?', whereArgs: [id]);
-  });
+  Future<void> deleteNovel(int id) async {
+    await _db.transaction((tx) async {
+      await tx.delete('chapters', where: 'novel_id = ?', whereArgs: [id]);
+      await tx.delete('history', where: 'novel_id = ?', whereArgs: [id]);
+      await tx.delete('events', where: 'novel_id = ?', whereArgs: [id]);
+      await tx.delete('novels', where: 'id = ?', whereArgs: [id]);
+    });
+    await _dropNovel(id);
+  }
 
   /// Mais novo primeiro, sem o texto (pode ser grande).
   Future<List<ChapterRow>> chapters(int novelId) async {
@@ -583,7 +706,7 @@ LIMIT 1''',
         'added_at',
         'published_at',
         'bookmarked',
-        'content IS NOT NULL AS downloaded',
+        'size IS NOT NULL AS downloaded',
       ],
       where: 'novel_id = ?',
       whereArgs: [novelId],
@@ -598,7 +721,29 @@ LIMIT 1''',
       where: 'novel_id = ? AND ord = ?',
       whereArgs: [novelId, ord],
     );
-    return rows.isEmpty ? null : ChapterRow.fromMap(rows.first);
+    if (rows.isEmpty) return null;
+    final row = rows.first;
+    final id = row['id'] as int;
+    final content = row['size'] == null
+        ? null
+        : await _read(_text(novelId, id));
+    if (row['size'] != null && content == null) {
+      // O arquivo sumiu por fora do app: volta a "não baixado".
+      await _db.update(
+        'chapters',
+        {'size': null, 'tsize': null},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    }
+    return ChapterRow.fromMap({
+      ...row,
+      'content': content,
+      'translated': content == null || row['tsize'] == null
+          ? null
+          : await _read(_text(novelId, id, translated: true)),
+      'downloaded': content == null ? 0 : 1,
+    });
   }
 
   /// Próximos capítulos ainda sem texto guardado, depois de [afterOrd].
@@ -613,7 +758,7 @@ LIMIT 1''',
       'chapters',
       columns: ['id', 'novel_id', 'ord', 'title', 'url'],
       where:
-          'novel_id = ? AND ord > ? AND content IS NULL'
+          'novel_id = ? AND ord > ? AND size IS NULL'
           '${ords == null ? '' : ' AND ord IN (${_marks(ords.toList())})'}',
       whereArgs: [novelId, afterOrd, ...?ords],
       orderBy: 'ord',
@@ -632,31 +777,50 @@ LIMIT 1''',
 
   /// Apaga o texto baixado (e a tradução) dos capítulos escolhidos. Devolve
   /// quantos tinham texto.
-  Future<int> clearContentOf(int novelId, List<int> ords) => _db.update(
-    'chapters',
-    {'content': null, 'translated': null},
-    where:
-        'novel_id = ? AND content IS NOT NULL AND ord IN (${_marks(ords.toList())})',
-    whereArgs: [novelId, ...ords],
+  Future<int> clearContentOf(int novelId, List<int> ords) => _clear(
+    'novel_id = ? AND size IS NOT NULL AND ord IN (${_marks(ords.toList())})',
+    [novelId, ...ords],
   );
 
-  /// Bytes aproximados de texto guardado (original + tradução) por obra.
+  /// Apaga os arquivos dos capítulos que casam com [where] e os marca como
+  /// não baixados. Devolve quantos eram.
+  Future<int> _clear(String where, List<Object?> args) async {
+    final rows = await _db.query(
+      'chapters',
+      columns: ['id', 'novel_id'],
+      where: where,
+      whereArgs: args,
+    );
+    if (rows.isEmpty) return 0;
+    await _drop(rows);
+    final ids = [for (final r in rows) r['id'] as int];
+    for (var i = 0; i < ids.length; i += 500) {
+      final part = ids.sublist(i, i + 500 > ids.length ? ids.length : i + 500);
+      await _db.update(
+        'chapters',
+        {'size': null, 'tsize': null},
+        where: 'id IN (${_marks(part)})',
+        whereArgs: part,
+      );
+    }
+    return rows.length;
+  }
+
+  /// Bytes em disco dos capítulos guardados (original + tradução) por obra.
   /// Varre os capítulos baixados de todas as obras: não há índice que ajude,
   /// e é chamado só ao abrir a aba Downloads.
   Future<Map<int, int>> downloadSizes() async {
     final rows = await _db.rawQuery('''
-SELECT novel_id, SUM(LENGTH(content) + COALESCE(LENGTH(translated), 0)) AS size
-FROM chapters WHERE content IS NOT NULL GROUP BY novel_id''');
+SELECT novel_id, SUM(size + COALESCE(tsize, 0)) AS size
+FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
     return {for (final r in rows) r['novel_id'] as int: r['size'] as int};
   }
 
   /// Apaga o texto dos capítulos já lidos, menos os [keep] últimos antes do
   /// ponto de leitura (para voltar um pouco sem baixar de novo). Devolve quantos.
-  Future<int> clearReadContent(int novelId, {int keep = 3}) => _db.rawUpdate(
-    '''
-UPDATE chapters SET content = NULL, translated = NULL
-WHERE novel_id = ? AND content IS NOT NULL
-  AND ord < (SELECT pointer_ord FROM novels WHERE id = ?) - ?''',
+  Future<int> clearReadContent(int novelId, {int keep = 3}) => _clear(
+    'novel_id = ? AND size IS NOT NULL '
+    'AND ord < (SELECT pointer_ord FROM novels WHERE id = ?) - ?',
     [novelId, novelId, keep],
   );
 
@@ -700,18 +864,42 @@ WHERE novel_id = ? AND content IS NOT NULL
           {
             ...n,
             if (!progress) ...{'pointer_ord': 0, 'pointer_offset': 0.0},
-            'chapters': await _db.query(
-              'chapters',
-              columns: [
-                'title',
-                'url',
-                'published_at',
-                if (content) ...['content', 'translated'],
-              ],
-              where: 'novel_id = ?',
-              whereArgs: [n['id']],
-              orderBy: 'ord',
-            ),
+            'chapters': [
+              for (final c in await _db.query(
+                'chapters',
+                columns: [
+                  'id',
+                  'title',
+                  'url',
+                  'published_at',
+                  'size',
+                  'tsize',
+                ],
+                where: 'novel_id = ?',
+                whereArgs: [n['id']],
+                orderBy: 'ord',
+              ))
+                {
+                  'title': c['title'],
+                  'url': c['url'],
+                  'published_at': c['published_at'],
+                  // O texto mora em arquivo; no backup vai por extenso.
+                  if (content && c['size'] != null) ...{
+                    'content': await _read(
+                      _text(n['id'] as int, c['id'] as int),
+                    ),
+                    'translated': c['tsize'] == null
+                        ? null
+                        : await _read(
+                            _text(
+                              n['id'] as int,
+                              c['id'] as int,
+                              translated: true,
+                            ),
+                          ),
+                  },
+                },
+            ],
           }..remove('id'),
       ],
       'settings': {for (final s in saved) s['key'] as String: s['value']},
@@ -826,7 +1014,10 @@ WHERE novel_id = ? AND content IS NOT NULL
     } on TypeError {
       throw const FormatException('backup com formato inesperado');
     }
-    return _db.transaction((tx) async {
+    // (obra, url do capítulo, texto, tradução): gravados em arquivo depois
+    // que as linhas existem.
+    final pendingTexts = <(int, String, String, String?)>[];
+    final added = await _db.transaction((tx) async {
       var added = 0;
       // Fonte que já existe aqui fica como está (pode ser mais nova).
       for (final source in sources) {
@@ -857,12 +1048,7 @@ WHERE novel_id = ? AND content IS NOT NULL
           });
           await _insertChapters(tx, id, n.chapters, 0);
           for (final t in n.texts.entries) {
-            await tx.update(
-              'chapters',
-              {'content': t.value.$1, 'translated': t.value.$2},
-              where: 'novel_id = ? AND url = ?',
-              whereArgs: [id, t.key],
-            );
+            pendingTexts.add((id, t.key, t.value.$1, t.value.$2));
           }
           added++;
         } else {
@@ -882,6 +1068,19 @@ WHERE novel_id = ? AND content IS NOT NULL
       }
       return added;
     });
+    for (final (novelId, url, text, translated) in pendingTexts) {
+      final rows = await _db.query(
+        'chapters',
+        columns: ['id'],
+        where: 'novel_id = ? AND url = ?',
+        whereArgs: [novelId, url],
+      );
+      if (rows.isEmpty) continue;
+      final id = rows.first['id'] as int;
+      await saveContent(id, text);
+      if (translated != null) await saveTranslation(id, translated);
+    }
+    return added;
   }
 
   Future<String?> lastChapterUrl(int novelId) async {
@@ -1023,26 +1222,30 @@ ORDER BY h.read_at DESC, h.id DESC LIMIT 300''');
   /// Varre os capítulos baixados; chamado só ao abrir a tela de armazenamento.
   Future<int> readDownloadSize() async {
     final rows = await _db.rawQuery('''
-SELECT SUM(LENGTH(c.content) + COALESCE(LENGTH(c.translated), 0)) AS size
+SELECT SUM(c.size + COALESCE(c.tsize, 0)) AS size
 FROM chapters c JOIN novels n ON n.id = c.novel_id
-WHERE c.content IS NOT NULL AND c.ord < n.pointer_ord''');
+WHERE c.size IS NOT NULL AND c.ord < n.pointer_ord''');
     return (rows.first['size'] as int?) ?? 0;
   }
 
   /// Apaga o texto de tudo o que já foi lido, em todas as obras. Devolve quantos capítulos.
-  Future<int> clearAllReadContent() => _db.rawUpdate(
-    '''
-UPDATE chapters SET content = NULL, translated = NULL
-WHERE content IS NOT NULL
-  AND ord < (SELECT pointer_ord FROM novels WHERE novels.id = chapters.novel_id)''',
+  Future<int> clearAllReadContent() => _clear(
+    'size IS NOT NULL AND ord < '
+    '(SELECT pointer_ord FROM novels WHERE novels.id = chapters.novel_id)',
+    const [],
   );
 
-  /// Tamanho do arquivo do banco, ou 0 se não der para medir (banco em memória).
+  /// Espaço ocupado pelo banco mais os capítulos guardados em arquivo.
   Future<int> fileSize() async {
+    final rows = await _db.rawQuery(
+      'SELECT SUM(size + COALESCE(tsize, 0)) AS n FROM chapters '
+      'WHERE size IS NOT NULL',
+    );
+    final texts = (rows.first['n'] as int?) ?? 0;
     try {
-      return await File(_db.path).length();
+      return await File(_db.path).length() + texts;
     } on FileSystemException {
-      return 0;
+      return texts;
     }
   }
 
@@ -1066,32 +1269,66 @@ WHERE content IS NOT NULL
     whereArgs: [novelId],
   );
 
-  Future<void> saveTranslation(int chapterId, String text) => _db.update(
-    'chapters',
-    {'translated': text},
-    where: 'id = ?',
-    whereArgs: [chapterId],
-  );
+  Future<int?> _novelOf(int chapterId) async {
+    final rows = await _db.query(
+      'chapters',
+      columns: ['novel_id'],
+      where: 'id = ?',
+      whereArgs: [chapterId],
+    );
+    return rows.isEmpty ? null : rows.first['novel_id'] as int;
+  }
+
+  Future<void> saveTranslation(int chapterId, String text) async {
+    final novelId = await _novelOf(chapterId);
+    if (novelId == null) return;
+    final bytes = await _write(
+      _text(novelId, chapterId, translated: true),
+      text,
+    );
+    await _db.update(
+      'chapters',
+      {'tsize': bytes},
+      where: 'id = ?',
+      whereArgs: [chapterId],
+    );
+  }
 
   /// Apaga as traduções guardadas (o original fica). Usado quando o tradutor
   /// muda: senão o leitor continuaria mostrando a tradução do tradutor antigo.
   /// Sem índice em translated: varre chapters; roda só na troca de tradutor.
-  Future<int> clearTranslations() => _db.update('chapters', {
-    'translated': null,
-  }, where: 'translated IS NOT NULL');
+  Future<int> clearTranslations() async {
+    final rows = await _db.query(
+      'chapters',
+      columns: ['id', 'novel_id'],
+      where: 'tsize IS NOT NULL',
+    );
+    for (final r in rows) {
+      final f = _text(r['novel_id'] as int, r['id'] as int, translated: true);
+      if (f.existsSync()) await f.delete();
+    }
+    return _db.update('chapters', {'tsize': null}, where: 'tsize IS NOT NULL');
+  }
 
   /// [published] = a data que a página do capítulo informou, se informou.
-  Future<void> saveContent(int chapterId, String text, {DateTime? published}) =>
-      _db.update(
-        'chapters',
-        {
-          'content': text,
-          if (published != null)
-            'published_at': published.millisecondsSinceEpoch,
-        },
-        where: 'id = ?',
-        whereArgs: [chapterId],
-      );
+  Future<void> saveContent(
+    int chapterId,
+    String text, {
+    DateTime? published,
+  }) async {
+    final novelId = await _novelOf(chapterId);
+    if (novelId == null) return;
+    final bytes = await _write(_text(novelId, chapterId), text);
+    await _db.update(
+      'chapters',
+      {
+        'size': bytes,
+        if (published != null) 'published_at': published.millisecondsSinceEpoch,
+      },
+      where: 'id = ?',
+      whereArgs: [chapterId],
+    );
+  }
 
   /// Acrescenta capítulos ainda desconhecidos e devolve quantos entraram.
   Future<int> appendChapters(
@@ -1355,19 +1592,22 @@ FROM sources ORDER BY position, id LIMIT 200''');
 
   /// Apaga tudo deste aparelho: biblioteca, progresso, downloads e ajustes.
   /// Sem recorte de propósito — é o "Apagar todos os dados", confirmado na tela.
-  Future<void> wipe() => _db.transaction((t) async {
-    for (final table in const [
-      'chapters',
-      'history',
-      'events',
-      'logs',
-      'novels',
-      'settings',
-    ]) {
-      await t.delete(table, where: '1 = 1');
-    }
-    await t.delete('sources', where: 'script IS NOT NULL');
-  });
+  Future<void> wipe() async {
+    await _db.transaction((t) async {
+      for (final table in const [
+        'chapters',
+        'history',
+        'events',
+        'logs',
+        'novels',
+        'settings',
+      ]) {
+        await t.delete(table, where: '1 = 1');
+      }
+      await t.delete('sources', where: 'script IS NOT NULL');
+    });
+    if (files.existsSync()) await files.delete(recursive: true);
+  }
 
   Future<String?> getSetting(String key) async {
     final rows = await _db.query(

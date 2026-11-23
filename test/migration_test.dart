@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -97,6 +98,13 @@ void main() {
       [c2.content, c2.translated],
       ['texto guardado', 'tradução guardada'],
     );
+    // v15: o texto saiu do banco e foi para um arquivo comprimido por
+    // capítulo; continua legível, e o arquivo é menor que o texto solto.
+    final file = File('${db.files.path}/7/${c2.id}.gz');
+    final translated = File('${db.files.path}/7/${c2.id}.pt.gz');
+    expect([file.existsSync(), translated.existsSync()], [true, true]);
+    expect(utf8.decode(gzip.decode(file.readAsBytesSync())), 'texto guardado');
+    expect(await db.textStillInDatabase(), 0);
     expect(await db.getSetting('app_theme'), 'light');
     expect((await db.history()).single.ord, 2);
 
