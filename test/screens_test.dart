@@ -233,8 +233,9 @@ void main() {
     String theme = 'dark',
     VoidCallback? before,
     Future<void> Function(WidgetTester tester)? act,
+    Size size = _size,
   }) async {
-    tester.view.physicalSize = _size * 2;
+    tester.view.physicalSize = size * 2;
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
     applyAppearance(
@@ -525,6 +526,27 @@ $js
         await t.pump(const Duration(milliseconds: 300));
         await t.enterText(find.byType(TextField), 'vale');
       },
+    ),
+  );
+
+  testWidgets(
+    '10-perfil-inteiro',
+    (t) => shot(
+      t,
+      '10-perfil-inteiro',
+      const Shell(),
+      before: () => shellTab.value = 4,
+      size: const Size(412, 1500),
+    ),
+  );
+  // A tela de Configurações inteira, sem cortar na altura do telefone.
+  testWidgets(
+    '42-configuracoes-inteira',
+    (t) => shot(
+      t,
+      '42-configuracoes-inteira',
+      const SettingsPage(),
+      size: const Size(412, 1660),
     ),
   );
 

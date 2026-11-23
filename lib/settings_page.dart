@@ -19,6 +19,7 @@ import 'content_page.dart';
 import 'db.dart';
 import 'downloads_page.dart' show formatBytes;
 import 'gaps.dart';
+import 'history_page.dart';
 import 'language_page.dart';
 import 'lock.dart';
 import 'main.dart' show db;
@@ -46,7 +47,10 @@ typedef _Entry = (
 
 /// Tela 42: índice de todas as configurações; cada linha leva à sua tela.
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key});
+  /// Com [header], a tela é a aba Perfil: o cabeçalho no lugar do título, sem
+  /// botão de voltar, e espaço embaixo para a ilha de navegação.
+  final Widget? header;
+  const SettingsPage({super.key, this.header});
 
   @override
   State<SettingsPage> createState() => _SettingsState();
@@ -215,6 +219,54 @@ class _SettingsState extends State<SettingsPage> {
     ),
   ];
 
+  /// A ordem e os grupos em que as linhas aparecem. O que ainda não existe
+  /// ("em breve") fica de fora: linha que não abre nada só ocupa espaço.
+  static const _layout = {
+    'LEITURA': ['Leitor de novel', 'Tradução'],
+    'BIBLIOTECA': [
+      'Biblioteca',
+      'Categorias',
+      'Downloads',
+      'Fontes',
+      'Conteúdo e filtros',
+    ],
+    'APLICATIVO': [
+      'Aparência',
+      'Idioma do app',
+      'Notificações',
+      'Privacidade e bloqueio',
+    ],
+    'SEUS DADOS': [
+      'Histórico',
+      'Backup e restauração',
+      'Armazenamento',
+      'Avançado',
+    ],
+    '': ['Sobre o Shoko'],
+  };
+
+  List<_Entry> get _arranged {
+    final all = {
+      for (final e in [
+        ..._entries,
+        (
+          '',
+          Symbols.history_rounded,
+          'Histórico',
+          'O que você leu, por dia',
+          () => const HistoryPage(),
+        ),
+      ])
+        e.$3: e,
+    };
+    return [
+      for (final group in _layout.entries)
+        for (final label in group.value)
+          if (all[label] case final e? when e.$5 != null)
+            (group.key, e.$2, e.$3, e.$4, e.$5),
+    ];
+  }
+
   Widget _row(_Entry e) {
     final (_, icon, label, sub, page) = e;
     if (page != null) {
@@ -288,7 +340,7 @@ class _SettingsState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final q = _query.trim().toLowerCase();
-    final entries = _entries;
+    final entries = _arranged;
     final found = entries
         .where((e) => '${e.$3} ${e.$4}'.toLowerCase().contains(q))
         .toList();
@@ -296,66 +348,68 @@ class _SettingsState extends State<SettingsPage> {
     for (final e in entries) {
       if (!groups.contains(e.$1)) groups.add(e.$1);
     }
-    return Scaffold(
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: 44),
-          children: [
-            const PageHeader('Configurações', size: 32),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: TextField(
-                onChanged: (v) => setState(() => _query = v),
-                textInputAction: TextInputAction.search,
-                style: const TextStyle(fontSize: 14.5),
-                decoration: InputDecoration(
-                  hintText: 'Buscar configuração',
-                  hintStyle: TextStyle(fontSize: 14.5, color: shokoDim),
-                  prefixIcon: Padding(
-                    padding: const EdgeInsets.only(left: 16, right: 10),
-                    child: Icon(
-                      Symbols.search_rounded,
-                      size: 20,
-                      color: shokoDim,
-                    ),
+    final embedded = widget.header != null;
+    final body = SafeArea(
+      bottom: !embedded,
+      child: ListView(
+        padding: EdgeInsets.only(bottom: embedded ? 130 : 44),
+        children: [
+          widget.header ?? const PageHeader('Configurações', size: 32),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: TextField(
+              onChanged: (v) => setState(() => _query = v),
+              textInputAction: TextInputAction.search,
+              style: const TextStyle(fontSize: 14.5),
+              decoration: InputDecoration(
+                hintText: 'Buscar configuração',
+                hintStyle: TextStyle(fontSize: 14.5, color: shokoDim),
+                prefixIcon: Padding(
+                  padding: const EdgeInsets.only(left: 16, right: 10),
+                  child: Icon(
+                    Symbols.search_rounded,
+                    size: 20,
+                    color: shokoDim,
                   ),
-                  prefixIconConstraints: const BoxConstraints(),
-                  filled: true,
-                  fillColor: palette.surface,
-                  isDense: true,
-                  // 46 de altura, como no design: a linha do texto mais 14 em cima e embaixo.
-                  constraints: const BoxConstraints.tightFor(height: 46),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(23),
-                    borderSide: BorderSide.none,
-                  ),
+                ),
+                prefixIconConstraints: const BoxConstraints(),
+                filled: true,
+                fillColor: palette.surface,
+                isDense: true,
+                // 46 de altura, como no design: a linha do texto mais 14 em cima e embaixo.
+                constraints: const BoxConstraints.tightFor(height: 46),
+                contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(23),
+                  borderSide: BorderSide.none,
                 ),
               ),
             ),
-            if (q.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              if (found.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(22),
-                  child: Text(
-                    'Nenhuma configuração com esse nome.',
-                    style: TextStyle(fontSize: 13.5, color: palette.muted),
-                  ),
-                )
-              else
-                GroupCard(children: found.map(_row).toList()),
-            ] else
-              for (final g in groups) ...[
-                GroupTitle(g),
-                GroupCard(
-                  children: entries.where((e) => e.$1 == g).map(_row).toList(),
+          ),
+          if (q.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            if (found.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(22),
+                child: Text(
+                  'Nenhuma configuração com esse nome.',
+                  style: TextStyle(fontSize: 13.5, color: palette.muted),
                 ),
-              ],
-          ],
-        ),
+              )
+            else
+              GroupCard(children: found.map(_row).toList()),
+          ] else
+            for (final g in groups) ...[
+              // Grupo sem nome (o "Sobre", no fim): só o respiro.
+              if (g.isEmpty) const SizedBox(height: 24) else GroupTitle(g),
+              GroupCard(
+                children: entries.where((e) => e.$1 == g).map(_row).toList(),
+              ),
+            ],
+        ],
       ),
     );
+    return embedded ? body : Scaffold(body: body);
   }
 }
 
