@@ -650,13 +650,14 @@ FROM chapters WHERE content IS NOT NULL GROUP BY novel_id''');
     return {for (final r in rows) r['novel_id'] as int: r['size'] as int};
   }
 
-  /// Apaga o texto dos capítulos anteriores ao ponto de leitura. Devolve quantos.
-  Future<int> clearReadContent(int novelId) => _db.rawUpdate(
+  /// Apaga o texto dos capítulos já lidos, menos os [keep] últimos antes do
+  /// ponto de leitura (para voltar um pouco sem baixar de novo). Devolve quantos.
+  Future<int> clearReadContent(int novelId, {int keep = 3}) => _db.rawUpdate(
     '''
 UPDATE chapters SET content = NULL, translated = NULL
 WHERE novel_id = ? AND content IS NOT NULL
-  AND ord < (SELECT pointer_ord FROM novels WHERE id = ?)''',
-    [novelId, novelId],
+  AND ord < (SELECT pointer_ord FROM novels WHERE id = ?) - ?''',
+    [novelId, novelId, keep],
   );
 
   // ---------------------------------------------------------------- backup
@@ -1376,6 +1377,9 @@ FROM sources ORDER BY position, id LIMIT 200''');
     );
     return rows.isEmpty ? null : rows.first['value'] as String;
   }
+
+  Future<void> deleteSetting(String key) =>
+      _db.delete('settings', where: 'key = ?', whereArgs: [key]);
 
   Future<void> setSetting(String key, String value) => _db.insert('settings', {
     'key': key,

@@ -244,4 +244,27 @@ void main() {
       );
     },
   );
+
+  test(
+    'idiomas das obras: fonte de idioma desmarcado sai da busca, não da biblioteca',
+    () async {
+      final client = _server(); // fonte pt-BR
+      await installRepo(
+        db,
+        await fetchRepo(url, client: client),
+        url,
+        client: client,
+      );
+      await loadSources(db);
+      expect(sourceRegistry.enabled.map((s) => s.id), [
+        'freewebnovel',
+        'teste/site-x',
+      ]);
+
+      await db.setSetting(contentLangsKey, jsonEncode(['en']));
+      await loadSources(db);
+      expect(sourceRegistry.enabled.map((s) => s.id), ['freewebnovel']);
+      expect(sourceRegistry.byId('teste/site-x'), isNotNull);
+    },
+  );
 }

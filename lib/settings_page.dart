@@ -15,6 +15,7 @@ import 'freewebnovel.dart' show httpClient;
 import 'session.dart';
 import 'sources.dart' show loadSources;
 import 'checker.dart' show runBackgroundCheckNow, scheduleDaily;
+import 'content_page.dart';
 import 'db.dart';
 import 'downloads_page.dart' show formatBytes;
 import 'gaps.dart';
@@ -55,6 +56,7 @@ class _SettingsState extends State<SettingsPage> {
   String _query = '', _backup = 'Nunca feito', _storage = '', _version = '';
   int _shelves = defaultShelves.length;
   String _translator = 'Desligado';
+  String _sources = 'Só a do app';
 
   @override
   void initState() {
@@ -68,12 +70,16 @@ class _SettingsState extends State<SettingsPage> {
     final last = int.tryParse(await db.getSetting(lastBackupKey) ?? '');
     final info = await PackageInfo.fromPlatform();
     final translator = await db.getSetting(translatorKey);
+    final added = (await db.sources()).where((s) => !s.builtin).length;
     if (!mounted) return;
     setState(() {
       _translator =
           const {'device': 'No aparelho', 'ai': 'Por IA'}[translator] ??
           'Desligado';
       _shelves = shelves.length;
+      _sources = added == 0
+          ? 'Só a do app'
+          : '$added ${added == 1 ? 'adicionada' : 'adicionadas'}';
       _storage = formatBytes(size);
       _version = 'v${info.version}';
       if (last != null) {
@@ -155,15 +161,15 @@ class _SettingsState extends State<SettingsPage> {
       'BIBLIOTECA',
       Symbols.extension_rounded,
       'Fontes',
-      'De onde as obras vêm',
+      _sources,
       () => const SourcesPage(),
     ),
     (
       'CONTEÚDO E PRIVACIDADE',
       Symbols.tune_rounded,
       'Conteúdo e filtros',
-      'Idiomas, +18, gêneros ocultos',
-      null,
+      'Idiomas das obras',
+      () => const ContentPage(),
     ),
     (
       'CONTEÚDO E PRIVACIDADE',

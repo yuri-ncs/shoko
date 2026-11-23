@@ -19,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shoko/about_page.dart';
 import 'package:shoko/appearance_page.dart';
 import 'package:shoko/backup_page.dart';
+import 'package:shoko/content_page.dart';
 import 'package:shoko/db.dart';
 import 'package:shoko/explore_page.dart';
 import 'package:shoko/history_page.dart';
@@ -316,6 +317,7 @@ void main() {
     '45-biblioteca': () => const LibrarySettingsPage(),
     '46-categorias': () => const CategoriesPage(),
     '47-downloads': () => const DownloadSettingsPage(),
+    '48-conteudo': () => const ContentPage(),
     '49-avancado': () => const AdvancedPage(),
     '50-registros': () => const LogsPage(),
     '51-alterar-pin': () => const ChangePinPage(),

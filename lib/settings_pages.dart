@@ -890,7 +890,7 @@ class _DownloadSettingsState extends State<DownloadSettingsPage> with Prefs {
           SettingRow(
             Symbols.auto_delete_rounded,
             'Apagar depois de ler',
-            subtitle: 'Libera espaço ao abrir o capítulo seguinte',
+            subtitle: 'Mantém os 3 últimos',
             toggle: isOn(autoDeleteReadKey),
             onToggle: (v) => setPref(autoDeleteReadKey, v ? '1' : '0'),
           ),

@@ -489,8 +489,10 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     await db.saveTranslation((await db.chapter(id, 2))!.id, 'y' * 5);
     expect(await db.downloadSizes(), {id: 35});
     await db.openChapter(id, 3);
+    // Por padrão ficam os 3 últimos lidos: com o ponto no 3, nada sai.
+    expect(await db.clearReadContent(id), 0);
     expect(
-      await db.clearReadContent(id),
+      await db.clearReadContent(id, keep: 0),
       2,
     ); // capítulos 1 e 2; o 4 ainda não foi lido
     expect((await db.chapter(id, 2))!.content, isNull);

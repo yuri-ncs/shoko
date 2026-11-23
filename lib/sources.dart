@@ -99,9 +99,11 @@ Future<void> loadSources(Db db) async {
       await db.addLog('ERRO', row.name, 'a fonte não pôde ser carregada: $e');
     }
   }
+  final langs = await contentLangs(db);
   sourceRegistry.set(all, {
     for (final row in rows)
-      if (row.enabled) row.id,
+      if (row.enabled && (langs == null || langs.contains(langOf(row.lang))))
+        row.id,
   });
 }
 
@@ -189,3 +191,21 @@ Future<List<SourceResults>> searchAll(
       }
     }(),
 ]);
+
+/// "Idiomas das obras" (tela 48): os idiomas cujas fontes entram na busca e
+/// no Explorar. Sem ajuste = todos.
+const contentLangsKey = 'content_langs';
+
+/// "pt-BR" e "pt" são o mesmo idioma para este filtro.
+String langOf(String lang) => lang.split(RegExp('[-_]')).first.toLowerCase();
+
+Future<Set<String>?> contentLangs(Db db) async {
+  try {
+    final raw = await db.getSetting(contentLangsKey);
+    return raw == null
+        ? null
+        : (jsonDecode(raw) as List).cast<String>().toSet();
+  } on Object {
+    return null;
+  }
+}
