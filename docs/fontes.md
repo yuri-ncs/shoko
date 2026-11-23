@@ -202,6 +202,16 @@ Não tente contornar. Se o site responder 403 ou 503 com desafio, o `fetch`
 falha, você lança o erro normalmente e o app oferece ao dono a tela de
 verificação no site da fonte. Depois dela, os cookies valem para o script.
 
+O app reconhece sozinho o desafio do Cloudflare. Se o site tem uma
+verificação própria (uma página "verificando o navegador" com outro
+formato), avise marcando o erro:
+
+```js
+throw Object.assign(new Error('o site pediu verificação'), { blocked: true })
+```
+
+Com `blocked: true` o app mostra o botão "Verificar" em vez de só o erro.
+
 ### Versões
 
 - Qualquer mudança no `.js` exige `sha256` novo e `version` maior no `.json`.

@@ -407,4 +407,18 @@ registerSource({});
       );
     },
   );
+
+  test('as fontes de tool/fontes se instalam sozinhas (cabeçalho válido)', () {
+    final files = Directory('tool/fontes')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.js'));
+    expect(files, isNotEmpty);
+    for (final f in files) {
+      final name = f.uri.pathSegments.last;
+      final source = parseSourceFile(f.readAsStringSync(), name).sources.single;
+      expect(source.id, isNot('freewebnovel'), reason: name);
+      expect(source.origins, isNotEmpty, reason: name);
+    }
+  });
 }

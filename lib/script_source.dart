@@ -229,7 +229,9 @@ class WebScriptRunner extends ScriptRunner {
     const data = await st.ops[${jsonEncode(op)}](...${jsonEncode(args)});
     send({ok: true, data: data === undefined ? null : data});
   } catch (e) {
-    send({ok: false, error: String(e), blocked: !!(st && st.blocked)});
+    // Bloqueio: o app viu um desafio do Cloudflare, ou o script avisou com
+    // um erro marcado `blocked = true` (verificação própria do site).
+    send({ok: false, error: String(e), blocked: !!((st && st.blocked) || (e && e.blocked))});
   }
 })();''',
     );
