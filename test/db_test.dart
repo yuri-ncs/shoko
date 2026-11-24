@@ -14,7 +14,7 @@ List<ChapterRef> refs(int from, int to) => [
   for (var n = from; n <= to; n++) ChapterRef('C$n', ch(n)),
 ];
 
-/// Bytes que um texto ocupa em disco, comprimido como o app grava.
+/// Bytes a text takes on disk, compressed the way the app writes it.
 int gz(String text) => gzip.encode(utf8.encode(text)).length;
 
 void main() {
@@ -36,16 +36,16 @@ void main() {
   });
   tearDown(() => db.close());
 
-  test('abrir não marca como lido; chegar ao fim marca', () async {
-    await db.openChapter(id, 5); // abriu o último e saiu no meio
+  test('opening does not mark as read; reaching the end does', () async {
+    await db.openChapter(id, 5); // opened the last one and left midway
     var n = (await db.novels()).single;
     expect(n.unread, 1);
     expect(n.isRead(4), isTrue);
     expect(n.isRead(5), isFalse);
-    expect(n.stoppedAt, ''); // abriu e ainda não rolou
+    expect(n.stoppedAt, ''); // opened and has not scrolled yet
     await db.saveScroll(id, 5, .38);
     expect((await db.novels()).single.stoppedAt, '38%');
-    await db.finishChapter(id, 4); // fim de outro capítulo não conta
+    await db.finishChapter(id, 4); // the end of another chapter does not count
     expect((await db.novels()).single.unread, 1);
     await db.finishChapter(id, 5);
     n = (await db.novels()).single;
@@ -54,7 +54,7 @@ void main() {
     expect(n.stoppedAt, 'Lido');
   });
 
-  test('trocar de tradutor apaga as traduções guardadas', () async {
+  test('switching translators clears the stored translations', () async {
     final c = (await db.chapters(id)).first;
     await db.saveContent(c.id, 'text');
     await db.saveTranslation(c.id, 'tradução do aparelho');
@@ -62,16 +62,16 @@ void main() {
     expect(
       await syncTranslationCache(db),
       0,
-    ); // primeira vez no aparelho: mantém
+    ); // first time on device: keeps them
     await db.setSetting(translatorKey, 'ai');
     await db.setSetting(aiModelKey, 'modelo-a');
-    expect(await syncTranslationCache(db), 1); // mudou para IA: traduz de novo
+    expect(await syncTranslationCache(db), 1); // now AI: translate again
     expect((await db.chapter(id, c.ord))!.translated, isNull);
     expect((await db.chapter(id, c.ord))!.content, 'text');
-    expect(await syncTranslationCache(db), 0); // nada mudou
+    expect(await syncTranslationCache(db), 0); // nothing changed
   });
 
-  test('dados da obra e data de chegada dos capítulos novos', () async {
+  test('novel data and arrival date of new chapters', () async {
     var n = (await db.novels()).single;
     expect(n.author, '');
     await db.saveMeta(
@@ -90,7 +90,7 @@ void main() {
     expect([n.author, n.status, n.synopsis], ['Autora', 'OnGoing', 'Resumo.']);
     await db.appendChapters(id, refs(6, 7), ch(7), t1);
     final chapters = await db.chapters(id);
-    // Os do cadastro não têm data; os que chegaram na checagem têm.
+    // Those added with the novel have no date; those from a check do.
     expect(chapters.where((c) => c.addedAt != null).map((c) => c.ord).toSet(), {
       6,
       7,
@@ -98,7 +98,7 @@ void main() {
     expect(chapters.firstWhere((c) => c.ord == 7).addedAt, t1);
   });
 
-  test('fontes: instalar, ordenar, desligar e remover', () async {
+  test('sources: install, reorder, disable and remove', () async {
     const row = SourceRow(
       id: 'fulano/site-x',
       name: 'Site X',
@@ -122,7 +122,7 @@ void main() {
     expect(all.map((s) => s.id), ['fulano/site-x', 'freewebnovel']);
     expect(all.last.enabled, isFalse);
 
-    // Atualizar a fonte troca script e versão, mas não a posição nem a chave.
+    // Updating the source swaps script and version, but not position or switch.
     await db.setSourceEnabled('fulano/site-x', false);
     await db.saveSource(
       const SourceRow(
@@ -141,12 +141,12 @@ void main() {
     );
     expect(await db.sourceScript('fulano/site-x'), 'novo');
 
-    expect(await db.deleteSource('freewebnovel'), isFalse); // a de fábrica fica
+    expect(await db.deleteSource('freewebnovel'), isFalse); // built-in stays
     expect(await db.deleteSource('fulano/site-x'), isTrue);
     expect((await db.sources()).single.id, 'freewebnovel');
   });
 
-  test('backup leva a fonte de cada obra e as fontes instaladas', () async {
+  test('backup carries each novel source and the installed sources', () async {
     await db.saveSource(
       SourceRow(
         id: 'fulano/site-x',
@@ -154,7 +154,7 @@ void main() {
         lang: 'en',
         origins: const ['https://site-x.example'],
         version: 3,
-        // O sha de verdade: na restauração ele é conferido de novo.
+        // The real sha: it is checked again on restore.
         sha256: sha256.convert(utf8.encode('registerSource({})')).toString(),
         repoUrl: 'https://repo.example/shoko.json',
       ),
@@ -181,7 +181,7 @@ void main() {
     addTearDown(other.close);
     expect(await other.importData(data, t1), 2);
     final novels = await other.novels();
-    // Mesmo slug "x", uma em cada fonte: as duas entram.
+    // Same slug "x", one in each source: both get in.
     expect(novels.map((n) => n.source).toSet(), {
       'freewebnovel',
       'fulano/site-x',
@@ -191,9 +191,9 @@ void main() {
       'fulano/site-x',
     ]);
     expect(await other.sourceScript('fulano/site-x'), 'registerSource({})');
-    expect(await other.importData(data, t1), 0); // repetir não duplica
+    expect(await other.importData(data, t1), 0); // repeating does not duplicate
 
-    // Backup antigo (versão 2), sem fonte: tudo entra como freewebnovel.
+    // Old backup (version 2), no source: everything comes in as freewebnovel.
     final old = {
       'app': 'shoko',
       'version': 2,
@@ -218,13 +218,13 @@ void main() {
     );
   });
 
-  test('categorias, registros, redefinir e apagar tudo', () async {
+  test('categories, logs, reset and wipe everything', () async {
     await db.setShelf([id], 'Isekai');
     expect(await db.shelfCounts(), {'Isekai': 1});
     await db.moveShelf(
       'Isekai',
       'Lendo',
-    ); // apagar a categoria devolve para Lendo
+    ); // deleting the category sends it back to Lendo
     expect((await db.novels()).single.shelf, 'Lendo');
 
     await db.addLog('ERRO', 'Download', 'falhou');
@@ -239,14 +239,14 @@ void main() {
     await db.setSetting('shelves', '["Isekai"]');
     await db.resetSettings();
     expect(await db.getSetting('app_theme'), isNull);
-    expect(await db.getSetting('shelves'), '["Isekai"]'); // categorias ficam
+    expect(await db.getSetting('shelves'), '["Isekai"]'); // categories stay
 
     await db.wipe();
     expect(await db.novels(), isEmpty);
     expect(await db.getSetting('shelves'), isNull);
   });
 
-  test('addNovel: tudo não lido, checado agora', () async {
+  test('addNovel: everything unread, checked now', () async {
     final n = (await db.novels()).single;
     expect(n.unread, 5);
     expect(n.pointerOrd, 0);
@@ -255,38 +255,38 @@ void main() {
     expect(await db.lastChapterUrl(id), ch(5));
   });
 
-  test('addNovel repetido não duplica', () async {
+  test('repeated addNovel does not duplicate', () async {
     expect(await db.addNovel(info, refs(1, 5), t1), id);
     expect((await db.chapters(id)).length, 5);
     expect((await db.novels()).single.checkedAt, t0);
   });
 
-  test('ponteiro só avança sozinho', () async {
+  test('pointer only moves forward on its own', () async {
     await db.openChapter(id, 3);
-    // Aberto mas não terminado: o 3 ainda conta como não lido.
+    // Opened but not finished: 3 still counts as unread.
     expect((await db.novel(id))!.unread, 3);
     await db.openChapter(id, 1);
     expect((await db.novel(id))!.pointerOrd, 3);
   });
 
-  test('saveScroll só grava no capítulo do ponteiro', () async {
+  test('saveScroll only writes on the pointer chapter', () async {
     await db.openChapter(id, 3);
     await db.saveScroll(id, 3, 120.0);
     await db.saveScroll(id, 1, 50.0);
     expect((await db.novel(id))!.pointerOffset, 120.0);
   });
 
-  test('setPointer volta de propósito', () async {
+  test('setPointer goes back on purpose', () async {
     await db.openChapter(id, 3);
     await db.saveScroll(id, 3, 120.0);
     await db.setPointer(id, 1);
     final n = (await db.novel(id))!;
     expect(n.pointerOrd, 1);
     expect(n.pointerOffset, 0);
-    expect(n.unread, 5); // voltou ao 1 sem terminar: os cinco estão por ler
+    expect(n.unread, 5); // back to 1 without finishing: all five unread
   });
 
-  test('appendChapters é idempotente', () async {
+  test('appendChapters is idempotent', () async {
     expect(await db.appendChapters(id, refs(6, 7), ch(7), t1), 2);
     var n = (await db.novel(id))!;
     expect(n.unread, 7);
@@ -299,7 +299,7 @@ void main() {
     expect((await db.chapters(id)).length, 7);
   });
 
-  test('conteúdo guardado sobrevive e a listagem não o carrega', () async {
+  test('stored content survives and the listing does not load it', () async {
     final c = (await db.chapter(id, 2))!;
     await db.saveContent(c.id, 'texto');
     await db.appendChapters(id, refs(6, 6), ch(6), t1);
@@ -309,7 +309,7 @@ void main() {
     expect(list.every((e) => e.content == null), isTrue);
   });
 
-  test('deleteNovel remove novel e capítulos', () async {
+  test('deleteNovel removes novel and chapters', () async {
     await db.deleteNovel(id);
     expect(await db.novels(), isEmpty);
     expect(await db.chapter(id, 1), isNull);
@@ -323,7 +323,7 @@ void main() {
   });
 
   test(
-    'fechar uma conexão não derruba outra no mesmo arquivo (tela x tarefa diária)',
+    'closing one connection does not kill another on the same file (screen vs daily task)',
     () async {
       final dir = Directory.systemTemp.createTempSync('shoko');
       addTearDown(() => dir.deleteSync(recursive: true));
@@ -337,19 +337,19 @@ void main() {
     },
   );
 
-  test('capa guardada volta na listagem', () async {
+  test('stored cover comes back in the listing', () async {
     expect((await db.novel(id))!.cover, isNull);
     await db.saveCover(id, Uint8List.fromList([1, 2, 3]));
     expect((await db.novels()).single.cover, [1, 2, 3]);
   });
 
-  test('appendChapters em novel removida não cria órfãos', () async {
+  test('appendChapters on a removed novel creates no orphans', () async {
     await db.deleteNovel(id);
     expect(await db.appendChapters(id, refs(6, 7), ch(7), t1), 0);
     expect(await db.chapter(id, 6), isNull);
   });
 
-  test('banco da versão 1 é migrado sem perder dados', () async {
+  test('version 1 database is migrated without losing data', () async {
     final dir = Directory.systemTemp.createTempSync('shoko');
     addTearDown(() => dir.deleteSync(recursive: true));
     final path = '${dir.path}/shoko.db';
@@ -398,7 +398,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
   });
 
   test(
-    'chaptersToDownload: só sem texto, depois do ponteiro, em ordem e com limite',
+    'chaptersToDownload: only without text, after the pointer, in order and limited',
     () async {
       await db.saveContent((await db.chapter(id, 3))!.id, 'texto');
       await db.openChapter(id, 1);
@@ -412,7 +412,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
         Db.open(path: inMemoryDatabasePath, factory: databaseFactoryFfi);
 
     test(
-      'exporta e restaura biblioteca, progresso e configurações num banco vazio',
+      'exports and restores library, progress and settings into an empty database',
       () async {
         await db.openChapter(id, 3);
         await db.saveScroll(id, 3, 120.0);
@@ -431,7 +431,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
       },
     );
 
-    test('importar sobre novel existente só avança o progresso', () async {
+    test('importing over an existing novel only advances progress', () async {
       await db.openChapter(id, 2);
       final behind = await db.exportData();
       await db.openChapter(id, 4);
@@ -445,7 +445,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     });
 
     test(
-      'arquivo que não é backup do Shoko é recusado sem alterar nada',
+      'a file that is not a Shoko backup is rejected without changing anything',
       () async {
         for (final bad in <Object?>[
           {'app': 'outro', 'novels': []},
@@ -466,7 +466,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
   });
 
   test(
-    'tradução guardada fica ao lado do original e fora da listagem',
+    'stored translation sits next to the original and out of the listing',
     () async {
       final c = (await db.chapter(id, 2))!;
       expect(c.translated, isNull);
@@ -487,33 +487,33 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     },
   );
 
-  test('tamanho baixado por obra e apagar o que já foi lido', () async {
+  test('downloaded size per novel and deleting what has been read', () async {
     for (final ord in [1, 2, 4]) {
       await db.saveContent((await db.chapter(id, ord))!.id, 'x' * 10);
     }
     await db.saveTranslation((await db.chapter(id, 2))!.id, 'y' * 5);
-    // O tamanho é o do disco: três originais e uma tradução, comprimidos.
+    // Size is the on-disk one: three originals and a translation, compressed.
     expect(await db.downloadSizes(), {id: 3 * gz('x' * 10) + gz('y' * 5)});
     await db.openChapter(id, 3);
-    // Por padrão ficam os 3 últimos lidos: com o ponto no 3, nada sai.
+    // By default the last 3 read are kept: with the pointer at 3, nothing goes.
     expect(await db.clearReadContent(id), 0);
     expect(
       await db.clearReadContent(id, keep: 0),
       2,
-    ); // capítulos 1 e 2; o 4 ainda não foi lido
+    ); // chapters 1 and 2; 4 has not been read yet
     expect((await db.chapter(id, 2))!.content, isNull);
     expect((await db.chapter(id, 2))!.translated, isNull);
     expect((await db.chapter(id, 4))!.content, isNotNull);
     expect(await db.downloadSizes(), {id: gz('x' * 10)});
   });
 
-  test('sino por obra: ligado por padrão e guardado', () async {
+  test('per-novel bell: on by default and persisted', () async {
     expect((await db.novel(id))!.notify, isTrue);
     await db.setNotify(id, false);
     expect((await db.novels()).single.notify, isFalse);
   });
 
-  test('backup com capítulos baixados e sem progresso', () async {
+  test('backup with downloaded chapters and without progress', () async {
     await db.openChapter(id, 3);
     await db.saveContent((await db.chapter(id, 2))!.id, 'texto');
     await db.saveTranslation((await db.chapter(id, 2))!.id, 'tradução');
@@ -534,7 +534,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     expect((await db.chapter(n.id, 1))!.content, isNull);
   });
 
-  test('apagar lidos de todas as obras e quanto isso libera', () async {
+  test('deleting read chapters of all novels and how much it frees', () async {
     for (final ord in [1, 2, 4]) {
       await db.saveContent((await db.chapter(id, ord))!.id, 'x' * 10);
     }
@@ -546,13 +546,13 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
   });
 
   test(
-    'central de notificações: registra, conta não lidas e marca como lido',
+    'notification center: records, counts unread and marks as read',
     () async {
       final old = t0.subtract(const Duration(days: 120));
       await db.addEvent(id, 'chapters', 'X Novel', '2 capítulos novos', old);
       await db.addEvent(id, 'chapters', 'X Novel', '1 capítulo novo', t0);
       await db.addEvent(id, 'download', 'X Novel', '3 capítulos baixados', t1);
-      // Registrar um evento novo descarta os de mais de 90 dias.
+      // Recording a new event discards those older than 90 days.
       final all = await db.events();
       expect(all.map((e) => e.body), [
         '3 capítulos baixados',
@@ -567,14 +567,14 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     },
   );
 
-  test('obra sabe se o capítulo atual está baixado', () async {
+  test('novel knows whether the current chapter is downloaded', () async {
     await db.openChapter(id, 2);
     expect((await db.novel(id))!.currentDownloaded, isFalse);
     await db.saveContent((await db.chapter(id, 2))!.id, 'texto');
     expect((await db.novel(id))!.currentDownloaded, isTrue);
   });
 
-  test('estantes: padrão Lendo, mover e marcar como lido em lote', () async {
+  test('shelves: Lendo by default, move and mark as read in bulk', () async {
     final other = await db.addNovel(
       NovelInfo('y', 'Y', '', ch(2)),
       refs(1, 2),
@@ -592,7 +592,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
   });
 
   test(
-    'histórico: reler o mesmo capítulo não duplica; apagar um e limpar tudo',
+    'history: rereading a chapter does not duplicate; delete one and clear all',
     () async {
       await db.addHistory(id, 1, 'C1', t0);
       await db.addHistory(id, 2, 'C2', t0);
@@ -609,7 +609,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     },
   );
 
-  test('remover a obra leva junto o histórico e os avisos dela', () async {
+  test('removing a novel takes its history and notifications along', () async {
     await db.addHistory(id, 1, 'C1', t0);
     await db.addEvent(id, 'chapters', 'X Novel', '1 capítulo novo', t0);
     await db.deleteNovel(id);
@@ -618,7 +618,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
   });
 
   test(
-    'endereço da obra: guardado ao adicionar, ao atualizar e no backup',
+    'novel address: stored when adding, when updating and in the backup',
     () async {
       final id = await db.addNovel(
         const NovelInfo(
@@ -656,7 +656,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
   );
 
   test(
-    'backup: só entra fonte com HTTPS e script que confere com o sha256',
+    'backup: only sources with HTTPS and a script matching the sha256 get in',
     () async {
       const script = 'registerSource({})';
       final sha = sha256.convert(utf8.encode(script)).toString();
@@ -688,7 +688,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
         ],
       }, DateTime(2026));
       expect(added, 0);
-      // Ler as fontes continua funcionando, e só a boa entrou.
+      // Reading the sources still works, and only the good one got in.
       expect((await db.sources()).map((s) => s.id), [
         'freewebnovel',
         'boa/fonte',
@@ -696,7 +696,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     },
   );
 
-  test('prévia: abrir uma obra da busca não a põe na biblioteca', () async {
+  test('preview: opening a search result keeps it off the library', () async {
     final previewId = await db.addNovel(
       const NovelInfo('previa', 'Prévia', '', 'https://x.example/p/2'),
       const [
@@ -707,7 +707,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
       source: 'teste/x',
       inLibrary: false,
     );
-    // Dá para abrir e ler, mas não aparece em nenhuma listagem da biblioteca.
+    // It can be opened and read, but shows up in no library listing.
     expect((await db.novel(previewId))!.inLibrary, isFalse);
     expect((await db.chapters(previewId)).length, 2);
     expect((await db.novels()).map((n) => n.id), [id]);
@@ -715,13 +715,13 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     expect(await db.novelsOfSource('teste/x'), 0);
     expect((await db.exportData())['novels'], hasLength(1));
 
-    // Ler na prévia guarda progresso; ao adicionar, ele continua lá.
+    // Reading in the preview stores progress; on add, it is still there.
     await db.openChapter(previewId, 2);
     await db.addToLibrary(previewId);
     final added = (await db.novels()).firstWhere((n) => n.id == previewId);
     expect([added.inLibrary, added.pointerOrd], [true, 2]);
 
-    // Prévia abandonada some com capítulos e histórico; a biblioteca fica.
+    // An abandoned preview goes away with chapters and history; library stays.
     final other = await db.addNovel(
       const NovelInfo('outra', 'Outra', '', 'https://x.example/o/1'),
       const [ChapterRef('C1', 'https://x.example/o/1')],
@@ -737,7 +737,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
   });
 
   test(
-    'data de lançamento: vem da lista ou de quando o capítulo é baixado',
+    'release date: comes from the list or from when the chapter is downloaded',
     () async {
       final day = DateTime(2026, 3, 4);
       final novel = await db.addNovel(
@@ -749,7 +749,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
         t0,
         source: 'teste/x',
       );
-      var list = await db.chapters(novel); // mais novo primeiro
+      var list = await db.chapters(novel); // newest first
       expect([list[1].publishedAt, list[0].publishedAt], [day, null]);
 
       await db.saveContent(
@@ -760,7 +760,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
       await db.saveContent(
         list[1].id,
         'texto',
-      ); // sem data: não apaga a que havia
+      ); // no date: does not erase the existing one
       list = await db.chapters(novel);
       expect(
         [list[1].publishedAt, list[0].publishedAt],
@@ -770,7 +770,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
   );
 
   test(
-    'capítulos: favoritar, baixar só os escolhidos e apagar o download',
+    'chapters: bookmark, download only the chosen ones and delete the download',
     () async {
       await db.setBookmarked(id, [2, 4], true);
       await db.setBookmarked(id, [4], false);
@@ -783,7 +783,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
         [2],
       );
 
-      // Só os escolhidos que ainda não têm texto entram na fila.
+      // Only the chosen ones that have no text yet enter the queue.
       await db.saveContent((await db.chapter(id, 3))!.id, 'já baixado');
       final queue = await db.chaptersToDownload(id, 0, 50, ords: {1, 3, 5});
       expect(queue.map((c) => c.ord), [1, 5]);
@@ -794,7 +794,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     },
   );
 
-  test('duplicada: mesma obra já na biblioteca por outra fonte', () async {
+  test('duplicate: same novel already in library via another source', () async {
     final title = (await db.novel(id))!.title;
     final other = await db.addNovel(
       NovelInfo(
@@ -808,13 +808,13 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
       source: 'teste/x',
       inLibrary: false,
     );
-    // A prévia acha a que já está na biblioteca; a da biblioteca não acha a prévia.
+    // The preview finds the one in the library, not the other way around.
     expect((await db.duplicateOf(other))!.id, id);
     expect(await db.duplicateOf(id), isNull);
   });
 
   test(
-    'trocar de fonte: mesma obra, capítulos novos, progresso e lugar mantidos',
+    'switching sources: same novel, new chapters, progress and place kept',
     () async {
       await db.setShelf([id], 'Planejo');
       await db.openChapter(id, 4);
@@ -850,11 +850,11 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
         [n.shelf, n.pointerOrd, n.pointerOffset, n.total],
         ['Planejo', 4, .5, 9],
       );
-      expect(n.downloaded, 0); // o texto era da fonte antiga
+      expect(n.downloaded, 0); // the text belonged to the old source
       expect((await db.chapter(id, 4))!.url, 'https://nova.example/o/4');
       expect((await db.history()).single.novelId, id);
 
-      // Fonte nova com menos capítulos: o ponto de leitura recua para o último.
+      // New source with fewer chapters: reading position falls back to last.
       await db.migrateNovel(
         id,
         'teste/curta',
@@ -866,7 +866,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
       );
       expect((await db.novel(id))!.pointerOrd, 2);
 
-      // Destino que já é outra obra da biblioteca: recusa e não mexe em nada.
+      // Target is already another library novel: rejects and touches nothing.
       final taken = await db.addNovel(
         const NovelInfo('ocupada', 'Ocupada', '', 'https://x.example/1'),
         const [ChapterRef('C1', 'https://x.example/1')],
@@ -888,7 +888,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
   );
 
   test(
-    'texto em arquivos comprimidos: grava, lê, mede e apaga junto com a obra',
+    'text in compressed files: writes, reads, measures and deletes with the novel',
     () async {
       final long = List.filled(
         400,
@@ -902,20 +902,20 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
       expect(
         file.lengthSync(),
         lessThan(long.length ~/ 10),
-      ); // comprimido de verdade
+      ); // actually compressed
       final read = (await db.chapter(id, 1))!;
       expect(
         [read.content, read.translated, read.downloaded],
         [long, 'tradução', true],
       );
-      // O tamanho que o app mostra é o do disco.
+      // The size the app shows is the on-disk one.
       expect(
         (await db.downloadSizes())[id],
         file.lengthSync() +
             File('${db.files.path}/$id/${c.id}.pt.gz').lengthSync(),
       );
 
-      // Arquivo sumiu por fora do app: o capítulo volta a "não baixado", sem erro.
+      // File gone outside the app: chapter is "not downloaded" again, no error.
       file.deleteSync();
       final gone = (await db.chapter(id, 1))!;
       expect([gone.content, gone.downloaded], [null, false]);

@@ -19,9 +19,9 @@ import 'verify_page.dart';
 
 const _recentKey = 'recent_searches';
 
-/// Aba Explorar (telas 04 e 05): busca por nome ou link e buscas recentes.
-/// A busca roda em todas as fontes ligadas e mostra os resultados por fonte.
-/// Catálogo, gêneros, populares e filtros não existem: o app não tem catálogo próprio.
+/// Explorar tab (screens 04 and 05): search by name or link, recent searches.
+/// Search runs on every enabled source and shows the results per source.
+/// Catalog, genres, popular and filters don't exist: the app has no catalog.
 class ExplorePage extends StatefulWidget {
   const ExplorePage({super.key});
 
@@ -33,10 +33,10 @@ class _ExplorePageState extends State<ExplorePage> {
   final _text = TextEditingController();
   bool _busy = false;
   String _query = '';
-  List<SourceResults>? _results; // um grupo por fonte ligada
+  List<SourceResults>? _results; // one group per enabled source
   List<String> _recent = [];
 
-  /// Listas das fontes (populares, recentes): carregadas quando a aba abre.
+  /// Source lists (popular, recent): loaded when the tab opens.
   String _kind = 'popular';
   final _listed = <String, List<SourceResults>>{};
   final _listing = <String>{};
@@ -49,8 +49,8 @@ class _ExplorePageState extends State<ExplorePage> {
     _onTab();
   }
 
-  /// Só busca as listas quando o Explorar está na frente: nada de requisição
-  /// na abertura do app para uma aba que talvez nem seja vista.
+  /// Only fetches the lists when Explorar is in front: no request at app
+  /// startup for a tab that might never be seen.
   void _onTab() {
     if (shellTab.value == 2) _loadList(_kind);
   }
@@ -94,7 +94,7 @@ class _ExplorePageState extends State<ExplorePage> {
           .cast<String>();
       if (mounted) setState(() => _recent = list);
     } on Object {
-      // ajuste corrompido: começa vazio
+      // corrupted setting: starts empty
     }
   }
 
@@ -104,7 +104,7 @@ class _ExplorePageState extends State<ExplorePage> {
     if (mounted) setState(() => _recent = list);
   }
 
-  /// Roda [action] com indicador de progresso; em falha, oferece repetir.
+  /// Runs [action] with a progress indicator; on failure, offers a retry.
   Future<void> _run(
     Future<void> Function() action, {
     bool retried = false,
@@ -149,7 +149,7 @@ class _ExplorePageState extends State<ExplorePage> {
       _add(slug);
     } else {
       _run(() async {
-        // Fonte que falha vira uma linha de erro no grupo dela; não lança.
+        // A failing source becomes an error row in its group; it doesn't throw.
         final results = await searchAll(input);
         for (final g in results.where((g) => g.error != null)) {
           await db.addLog('ERRO', g.source.name, 'busca: ${g.error}');
@@ -170,8 +170,8 @@ class _ExplorePageState extends State<ExplorePage> {
     setState(() => _results = null);
   }
 
-  /// Busca a obra na fonte e a guarda; como prévia, se [inLibrary] for false.
-  /// Obra que já existe (na biblioteca ou em prévia) é reaproveitada.
+  /// Fetches the novel from the source and stores it; as a preview if
+  /// [inLibrary] is false. An existing novel (library or preview) is reused.
   Future<int> _fetch(
     String slug,
     String source, {
@@ -193,8 +193,8 @@ class _ExplorePageState extends State<ExplorePage> {
     return id;
   }
 
-  /// Tocar num resultado só abre a obra: dá para ver e ler sem ela entrar na
-  /// biblioteca. Quem adiciona é o marcador, aqui ou na página dela.
+  /// Tapping a result only opens the novel: it can be viewed and read without
+  /// entering the library. The bookmark adds it, here or on the novel's page.
   void _open(String slug, {String source = builtinSourceId}) => _run(() async {
     final id = await _fetch(slug, source, inLibrary: false);
     if (!mounted) return;
@@ -203,15 +203,15 @@ class _ExplorePageState extends State<ExplorePage> {
       context,
       MaterialPageRoute<void>(builder: (_) => NovelPage(novelId: id)),
     );
-    // Fechou sem adicionar: a prévia some, com o que foi lido nela.
+    // Closed without adding: the preview goes away, with what was read in it.
     final novel = await db.novel(id);
     if (novel != null && !novel.inLibrary) await db.deleteNovel(id);
     libraryChanged.value++;
   }, source: source);
 
   void _add(String slug, {String source = builtinSourceId}) => _run(() async {
-    // Entra como prévia e só vira obra da biblioteca se o dono confirmar
-    // (pode haver uma igual, de outra fonte).
+    // Comes in as a preview and only becomes a library novel if the user
+    // confirms (there may be an identical one from another source).
     final id = await _fetch(slug, source, inLibrary: false);
     if (!mounted) return;
     if (!await addToLibrary(context, id)) {
@@ -225,7 +225,7 @@ class _ExplorePageState extends State<ExplorePage> {
     await maybeAskNotifications(context);
   }, source: source);
 
-  /// Linha no lugar dos resultados de uma fonte que falhou.
+  /// Row shown in place of the results of a source that failed.
   Widget _failure(SourceResults g) => Padding(
     padding: EdgeInsets.fromLTRB(22, 10, 10, 2),
     child: Row(
@@ -377,7 +377,7 @@ class _ExplorePageState extends State<ExplorePage> {
             child: ListView(
               padding: EdgeInsets.only(bottom: 130),
               children: [
-                // Esqueleto no formato dos resultados enquanto a busca roda.
+                // Skeleton shaped like the results while the search runs.
                 if (_busy)
                   for (var i = 0; i < 4; i++) const SkeletonRow()
                 else if (results == null) ...[
@@ -426,7 +426,7 @@ class _ExplorePageState extends State<ExplorePage> {
                       ),
                     ),
                   ),
-                  // Para descobrir sem saber o nome: o que as fontes listam.
+                  // To discover without knowing a name: what the sources list.
                   Padding(
                     padding: EdgeInsets.fromLTRB(22, 26, 22, 4),
                     child: SegBar(
@@ -536,7 +536,7 @@ class _ExplorePageState extends State<ExplorePage> {
                       ),
                     ),
                   for (final g in results) ...[
-                    // Com uma fonte só, o selo em cada resultado já diz de onde veio.
+                    // With a single source, each result's badge already says the origin.
                     if (results.length > 1)
                       GroupTitle(
                         g.source.name.toUpperCase(),

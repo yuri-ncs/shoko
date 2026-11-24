@@ -7,7 +7,7 @@ import 'package:shoko/translator.dart';
 
 void main() {
   group('chunkParagraphs', () {
-    test('junta parágrafos até o limite, sem cortar nenhum', () {
+    test('joins paragraphs up to the limit, without cutting any', () {
       expect(chunkParagraphs('aaaa\n\nbbbb\n\ncccc', 10), [
         'aaaa\n\nbbbb',
         'cccc',
@@ -15,7 +15,7 @@ void main() {
       expect(chunkParagraphs('aaaa\n\nbbbb', 100), ['aaaa\n\nbbbb']);
     });
 
-    test('parágrafo maior que o limite vai sozinho, inteiro', () {
+    test('a paragraph larger than the limit goes alone, whole', () {
       expect(chunkParagraphs('aa\n\n${'x' * 30}\n\nbb', 10), [
         'aa',
         'x' * 30,
@@ -24,7 +24,7 @@ void main() {
     });
 
     test(
-      'texto vazio não gera pedaços',
+      'empty text produces no chunks',
       () => expect(chunkParagraphs('  ', 10), isEmpty),
     );
   });
@@ -50,7 +50,7 @@ void main() {
     );
 
     test(
-      'manda cada pedaço ao endpoint de chat e junta as respostas',
+      'sends each chunk to the chat endpoint and joins the replies',
       () async {
         final seen = <http.Request>[];
         final client = MockClient((r) async {
@@ -80,7 +80,7 @@ void main() {
       },
     );
 
-    test('sem chave não manda Authorization', () async {
+    test('without a key sends no Authorization', () async {
       late http.Request seen;
       await aiTranslate(
         const AiConfig(url: 'http://x/v1', model: 'm', key: ''),
@@ -94,7 +94,7 @@ void main() {
     });
 
     test(
-      'erro HTTP, resposta fora do formato e tradução vazia viram TranslateException',
+      'HTTP error, malformed reply and empty translation become TranslateException',
       () async {
         for (final r in [
           http.Response('nope', 500),
@@ -116,7 +116,7 @@ void main() {
     );
 
     test(
-      'endereço sem https e erro de baixo nível não deixam o pedido pendurado',
+      'address without https and low-level error do not leave the request hanging',
       () async {
         late Uri seen;
         await aiTranslate(
@@ -148,7 +148,7 @@ void main() {
     );
 
     test(
-      'Google: pede pouco raciocínio e segue sem o pedido se o servidor recusar',
+      'Google: asks for low reasoning and goes on without it if the server refuses',
       () async {
         final bodies = <Map<String, dynamic>>[];
         const google = AiConfig(
@@ -173,7 +173,7 @@ void main() {
     );
 
     test(
-      'nuvem: pedaços em paralelo, na ordem certa; rede local: um por vez',
+      'cloud: chunks in parallel, in the right order; local network: one at a time',
       () async {
         var open = 0, peak = 0;
         Future<http.Response> slow(http.Request r) async {
@@ -181,7 +181,7 @@ void main() {
           final text =
               ((jsonDecode(r.body) as Map)['messages'] as List).last['content']
                   as String;
-          // O primeiro pedaço demora mais: a ordem final não pode depender de quem volta antes.
+          // The first chunk takes longer: the final order must not depend on who returns first.
           await Future<void>.delayed(
             Duration(milliseconds: text == 'um' ? 30 : 5),
           );
@@ -221,7 +221,7 @@ void main() {
     );
 
     test(
-      'capítulo longo: começo curto primeiro e o progresso vem em ordem',
+      'long chapter: short start first and progress comes in order',
       () async {
         final text = List.generate(12, (i) => 'p$i ${'x' * 700}').join('\n\n');
         final sent = <String>[];
@@ -244,18 +244,18 @@ void main() {
             return reply(chunk);
           }),
         );
-        expect(out, text); // nada perdido nem fora de ordem
+        expect(out, text); // nothing lost or out of order
         expect(
           sent.first.length,
           lessThan(1600),
-        ); // o primeiro pedido é pequeno
+        ); // the first request is small
         expect(seen.first, sent.first);
         expect(seen.last, text);
       },
     );
 
     test(
-      'aiModels lista os nomes do servidor, sem o prefixo models/',
+      'aiModels lists the server names, without the models/ prefix',
       () async {
         late http.Request seen;
         final models = await aiModels(
@@ -275,7 +275,7 @@ void main() {
     );
 
     test(
-      'servidor lotado: tenta de novo e traduz; o erro traz o motivo do servidor',
+      'server busy: retries and translates; the error carries the server reason',
       () async {
         var calls = 0;
         final out = await aiTranslate(
@@ -312,7 +312,7 @@ void main() {
     );
 
     test(
-      'endereço ou modelo em branco é recusado antes de chamar a rede',
+      'blank address or model is rejected before calling the network',
       () async {
         await expectLater(
           aiTranslate(const AiConfig(url: '', model: 'm', key: ''), 'a'),

@@ -7,7 +7,7 @@ import 'settings_widgets.dart';
 import 'theme.dart';
 import 'translator.dart';
 
-/// Abre a tela de Tradução (54).
+/// Opens the Tradução screen (54).
 Future<void> showTranslationSettings(BuildContext context) => Navigator.push(
   context,
   MaterialPageRoute<void>(builder: (_) => const TranslationPage()),
@@ -20,7 +20,7 @@ enum _Dev { none, downloading, ready, failed }
 
 enum _Test { idle, testing, ok, failed }
 
-/// Tela 54: modo de tradução (desligado, no aparelho, por IA), com prévia real.
+/// Screen 54: translation mode (off, on device, by AI), with a real preview.
 class TranslationPage extends StatefulWidget {
   const TranslationPage({super.key});
 
@@ -50,7 +50,7 @@ class _TranslationState extends State<TranslationPage> {
 
   @override
   void dispose() {
-    // Saiu da tela com o modelo trocado e sem testar: vale a mesma regra.
+    // Left the screen with the model changed and untested: same rule applies.
     syncTranslationCache(db);
     _url.dispose();
     _model.dispose();
@@ -68,7 +68,7 @@ class _TranslationState extends State<TranslationPage> {
     try {
       ready = await deviceModelReady();
     } on Exception {
-      ready = false; // sem o serviço do tradutor: trata como não baixado
+      ready = false; // no translator service: treat as not downloaded
     }
     if (!mounted) return;
     setState(() {
@@ -89,13 +89,13 @@ class _TranslationState extends State<TranslationPage> {
     if (mode == 'device' && _dev == _Dev.ready) _previewOnDevice();
   }
 
-  /// A prévia é a tradução de verdade do parágrafo de exemplo.
+  /// The preview is the actual translation of the sample paragraph.
   Future<void> _previewOnDevice() async {
     try {
       final text = await deviceTranslate(_sample);
       if (mounted && _mode == 'device') setState(() => _preview = text);
     } on Exception {
-      // a prévia fica vazia; o estado do modelo já conta o que houve
+      // the preview stays empty; the model state already tells what happened
     }
   }
 
@@ -125,8 +125,8 @@ class _TranslationState extends State<TranslationPage> {
     }
   }
 
-  /// Tradutor ou modelo novo: as traduções guardadas do antigo são apagadas,
-  /// para os capítulos serem traduzidos de novo.
+  /// New translator or model: the old one's stored translations are deleted,
+  /// so the chapters get translated again.
   Future<void> _syncCache() async {
     final cleared = await syncTranslationCache(db);
     if (cleared > 0 && mounted) {
@@ -146,7 +146,7 @@ class _TranslationState extends State<TranslationPage> {
     await writeAiKey(_key.text.trim());
   }
 
-  /// Lista os modelos do servidor para escolher pelo nome exato.
+  /// Lists the server's models to pick by the exact name.
   Future<void> _pickModel() async {
     if (_url.text.trim().isEmpty) return;
     FocusScope.of(context).unfocus();
@@ -194,7 +194,7 @@ class _TranslationState extends State<TranslationPage> {
       final text = await aiTranslate(
         AiConfig(url: _url.text, model: _model.text, key: _key.text.trim()),
         _sample,
-        // O teste é um parágrafo: se não voltar em um minuto, é falha.
+        // The test is one paragraph: if it isn't back in a minute, it failed.
         timeout: const Duration(seconds: 60),
         retryWaits: const [Duration(seconds: 3)],
       );
@@ -215,7 +215,7 @@ class _TranslationState extends State<TranslationPage> {
 
   Color get _ok => palette.light ? const Color(0xFF2F7A55) : shokoSuccess;
 
-  /// Ícone e mensagem do bloco vazio da prévia, conforme o estado.
+  /// Icon and message of the empty preview block, according to the state.
   (IconData, String) get _emptyPreview {
     if (_mode == 'off') {
       return (
@@ -314,7 +314,7 @@ class _TranslationState extends State<TranslationPage> {
         obscureText: secret && !_showKey,
         style: const TextStyle(fontSize: 13.5, fontFamily: 'monospace'),
         onChanged: (_) {
-          // Mexeu no servidor: o teste anterior deixa de valer.
+          // Server changed: the previous test no longer holds.
           setState(() {
             _test = _Test.idle;
             if (_mode == 'ai') _preview = '';
@@ -439,7 +439,7 @@ class _TranslationState extends State<TranslationPage> {
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(3),
-                    // O tradutor do aparelho não informa a porcentagem.
+                    // The device translator doesn't report the percentage.
                     child: LinearProgressIndicator(
                       minHeight: 6,
                       backgroundColor: palette.ink(.08),
@@ -965,7 +965,7 @@ class _TranslationState extends State<TranslationPage> {
   }
 }
 
-/// Entrada das seções ao trocar de modo: surge subindo 8 px (450 ms).
+/// Entrance of the sections when switching mode: fades in rising 8 px (450 ms).
 class _In extends StatelessWidget {
   final Widget child;
   const _In({super.key, required this.child});

@@ -6,8 +6,8 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'freewebnovel.dart' show baseUrl;
 
-/// User-Agent padrão do WebView do aparelho: o que vai ao site quando o dono
-/// não escolheu outro. Vazio se o WebView não responder.
+/// Default User-Agent of the device's WebView: what goes to the site when the
+/// owner hasn't chosen another. Empty if the WebView doesn't respond.
 Future<String> deviceUserAgent() async {
   try {
     return await WebViewController().getUserAgent() ?? '';
@@ -16,7 +16,7 @@ Future<String> deviceUserAgent() async {
   }
 }
 
-/// A origem de [url], ou null se não tiver (`about:`, `data:`, lixo).
+/// The origin of [url], or null if it has none (`about:`, `data:`, garbage).
 String? _originOf(String url) {
   try {
     return Uri.parse(url).origin;
@@ -25,18 +25,18 @@ String? _originOf(String url) {
   }
 }
 
-/// Página invisível aberta num site, com um canal para o JavaScript de lá
-/// responder ao app. É a base do [BrowserClient] e das fontes de script.
+/// Invisible page opened on a site, with a channel for the JavaScript there
+/// to answer the app. It's the basis of [BrowserClient] and of script sources.
 class HiddenPage {
   final Uri url;
 
-  /// Vazio = User-Agent padrão do WebView do aparelho.
+  /// Empty = default User-Agent of the device's WebView.
   final String userAgent;
 
-  /// Se dado, a página só navega dentro destas origens.
+  /// If given, the page only navigates within these origins.
   final List<String>? origins;
 
-  /// JavaScript rodado uma vez a cada carga da página.
+  /// JavaScript run once on every page load.
   final String setup;
   HiddenPage(this.url, this.userAgent, {this.origins, this.setup = ''});
 
@@ -45,8 +45,8 @@ class HiddenPage {
   int _seq = 0;
   final _pending = <int, Completer<Map<String, dynamic>>>{};
 
-  /// Abre (ou reabre, no mesmo WebView) a página. Falha se ela não carregar
-  /// de verdade.
+  /// Opens (or reopens, in the same WebView) the page. Fails if it doesn't
+  /// actually load.
   Future<void> _init() async {
     var web = _web;
     if (web == null) {
@@ -56,13 +56,13 @@ class HiddenPage {
       await web.addJavaScriptChannel(
         'Shoko',
         onMessageReceived: (m) {
-          // A página pode mandar qualquer coisa pelo canal; só vale resposta
-          // no formato combinado.
+          // The page can send anything through the channel; only a reply in
+          // the agreed format counts.
           try {
             final data = jsonDecode(m.message) as Map<String, dynamic>;
             _pending.remove(data['id'])?.complete(data);
           } on Object {
-            // mensagem alheia: ignora
+            // someone else's message: ignore
           }
         },
       );
@@ -75,16 +75,16 @@ class HiddenPage {
             origins == null || origins!.contains(_originOf(r.url))
             ? NavigationDecision.navigate
             : NavigationDecision.prevent,
-        // Sem rede o Android mostra uma página de erro e também chama
-        // onPageFinished; o erro chega antes e marca a carga como falha.
+        // With no network Android shows an error page and also calls
+        // onPageFinished; the error arrives first and marks the load as failed.
         onWebResourceError: (e) {
           if (e.isForMainFrame != false && !loaded.isCompleted) {
             loaded.completeError(e.description);
           }
         },
-        // A cada carga (inclusive um recarregamento feito pelo site ou pela
-        // verificação do Cloudflare) o preparo roda de novo, antes de
-        // qualquer chamada: o WebView executa na ordem em que recebe.
+        // On every load (including a reload done by the site or by the
+        // Cloudflare check) the setup runs again, before any call: the
+        // WebView executes in the order it receives.
         onPageFinished: (_) {
           if (setup.isNotEmpty) web!.runJavaScript(setup).ignore();
           if (!loaded.isCompleted) loaded.complete();
@@ -95,11 +95,11 @@ class HiddenPage {
     await loaded.future.timeout(const Duration(seconds: 30));
   }
 
-  /// Recarrega a página antes da próxima chamada.
+  /// Reloads the page before the next call.
   void reset() => _ready = null;
 
-  /// Roda [js] (que recebe o número da chamada) e espera a página mandar
-  /// `Shoko.postMessage(JSON.stringify({id, ...}))` com esse número.
+  /// Runs [js] (which receives the call number) and waits for the page to send
+  /// `Shoko.postMessage(JSON.stringify({id, ...}))` with that number.
   Future<Map<String, dynamic>> eval(
     String Function(int id) js, {
     Duration? timeout,
@@ -113,8 +113,8 @@ class HiddenPage {
     final id = _seq++;
     final reply = Completer<Map<String, dynamic>>();
     _pending[id] = reply;
-    // O prazo cobre também a entrega do comando: com a página presa num
-    // laço, o WebView nem chega a aceitá-lo.
+    // The timeout also covers delivering the command: with the page stuck in
+    // a loop, the WebView doesn't even get to accept it.
     Future<Map<String, dynamic>> run() async {
       await _web!.runJavaScript(js(id));
       return reply.future;
@@ -130,8 +130,8 @@ class HiddenPage {
   }
 }
 
-/// JavaScript que busca [url] e responde `{id, status, body}` com o corpo em
-/// base64 (serve para HTML, JSON e imagens), ou `{id, error}`.
+/// JavaScript that fetches [url] and replies `{id, status, body}` with the
+/// body in base64 (works for HTML, JSON and images), or `{id, error}`.
 String fetchJs(int id, String url, [String options = '{}']) =>
     '''
 fetch(${jsonEncode(url)}, $options)
@@ -143,11 +143,11 @@ fetch(${jsonEncode(url)}, $options)
   })
   .catch((e) => Shoko.postMessage(JSON.stringify({id: $id, error: String(e)})));''';
 
-/// Cliente HTTP que faz cada requisição com `fetch()` dentro de um WebView
-/// invisível aberto no próprio site. Quem fala com o site é um navegador de
-/// verdade, com os cookies dele (os mesmos da tela de verificação).
+/// HTTP client that makes each request with `fetch()` inside an invisible
+/// WebView opened on the site itself. What talks to the site is a real
+/// browser, with its cookies (the same ones as the verification screen).
 class BrowserClient extends http.BaseClient {
-  /// Vazio = User-Agent padrão do WebView do aparelho.
+  /// Empty = default User-Agent of the device's WebView.
   final String customUserAgent;
   BrowserClient(this.customUserAgent)
     : _page = HiddenPage(Uri.parse('$baseUrl/robots.txt'), customUserAgent);
@@ -156,7 +156,7 @@ class BrowserClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    // O navegador não deixa (nem precisa) definir estes dois cabeçalhos.
+    // The browser doesn't allow (or need) setting these two headers.
     final headers = {...request.headers}
       ..removeWhere(
         (k, _) => const {'user-agent', 'cookie'}.contains(k.toLowerCase()),
@@ -178,8 +178,8 @@ class BrowserClient extends http.BaseClient {
       throw http.ClientException(e.message, request.url);
     }
     if (data['error'] != null) {
-      // Falha de rede ou página de origem errada (ex.: app aberto sem
-      // internet): recarrega antes da próxima requisição.
+      // Network failure or wrong origin page (e.g. app opened without
+      // internet): reload before the next request.
       _page.reset();
       throw http.ClientException('${data['error']}', request.url);
     }

@@ -1,4 +1,4 @@
-/// Checagem de capítulos novos, notificações e a tarefa diária.
+/// Checking for new chapters, notifications and the daily task.
 library;
 
 import 'dart:convert';
@@ -20,8 +20,8 @@ import 'translator.dart';
 
 const _dailyTask = 'daily-check';
 
-/// A fonte de [novel]. Lança [SourceMissing] se ela não está mais instalada.
-/// [client] só existe para os testes da fonte de fábrica.
+/// The source of [novel]. Throws [SourceMissing] if it is no longer installed.
+/// [client] only exists for the built-in source's tests.
 Source sourceOf(
   NovelRow novel, {
   http.Client? client,
@@ -34,13 +34,13 @@ Source sourceOf(
       (throw SourceMissing(novel.source));
 }
 
-/// Obras de fonte em português já estão no idioma de leitura: a tradução
-/// automática não roda para elas.
+/// Novels from a Portuguese source are already in the reading language:
+/// automatic translation doesn't run for them.
 bool translatesSource(Source source) =>
     !source.lang.toLowerCase().startsWith('pt');
 
-/// Devolve quantos capítulos novos entraram. Em qualquer falha, propaga a
-/// exceção sem ter tocado no banco.
+/// Returns how many new chapters went in. On any failure, propagates the
+/// exception without having touched the database.
 Future<int> checkNovel(
   Db db,
   NovelRow novel, {
@@ -57,10 +57,11 @@ Future<int> checkNovel(
   }
   final last = await db.lastChapterUrl(novel.id);
   final fresh = await src.chapters(novel.slug, afterUrl: last);
-  // Só dá a página por alcançada quando o índice já traz o capítulo anunciado;
-  // senão a próxima checagem tenta de novo.
+  // Only considers the page caught up when the index already has the
+  // announced chapter; otherwise the next check tries again.
   final caughtUp = fresh.isNotEmpty && fresh.last.url == info.latestChapterUrl;
-  // appendChapters ignora o que já existe: duas checagens simultâneas não duplicam.
+  // appendChapters ignores what already exists: two simultaneous checks don't
+  // duplicate.
   return db.appendChapters(
     novel.id,
     fresh,
@@ -69,7 +70,7 @@ Future<int> checkNovel(
   );
 }
 
-/// Download em andamento, para a ilha de navegação mostrar o progresso.
+/// Download in progress, so the navigation island can show the progress.
 class DownloadStatus {
   final String title;
   final int done, total;
@@ -79,30 +80,32 @@ class DownloadStatus {
 
 final downloadStatus = ValueNotifier<DownloadStatus?>(null);
 
-/// "Pausar tudo" da aba Downloads: o laço espera entre capítulos enquanto for true.
+/// "Pausar tudo" on the Downloads tab: the loop waits between chapters while
+/// this is true.
 final downloadPaused = ValueNotifier<bool>(false);
 
-/// Ajustes da atualização automática (tela 45) e dos downloads (tela 47).
+/// Settings for automatic updates (screen 45) and downloads (screen 47).
 const checkEveryKey =
-        'check_every', // horas: '0' desliga, 12, 24 (padrão) ou 168
+        'check_every', // hours: '0' turns it off, 12, 24 (default) or 168
     checkWifiKey = 'check_wifi',
     checkReadingOnlyKey = 'check_reading_only',
     checkSkipDoneKey =
-        'check_skip_done', // ligado por padrão
+        'check_skip_done', // on by default
     downloadNextKey =
-        'dl_next', // quantos baixar quando sai capítulo novo
+        'dl_next', // how many to download when a new chapter comes out
     downloadShelvesKey =
-        'dl_new_shelves'; // JSON; ausente = todas as categorias
+        'dl_new_shelves'; // JSON; absent = all categories
 
-/// De quantas em quantas horas checar quando o dono não escolheu. Uma vez por
-/// dia era pouco: o capítulo saía de manhã e o aviso só vinha à noite.
+/// How many hours between checks when the owner hasn't chosen. Once a day
+/// wasn't enough: the chapter came out in the morning and the notification
+/// only came at night.
 const defaultCheckHours = 3;
 const _scheduledHoursKey = 'scheduled_hours';
 
-/// Ajuste "Baixar só no Wi-Fi".
+/// The "Baixar só no Wi-Fi" setting.
 const wifiOnlyKey = 'wifi_only';
 
-/// Falso quando o ajuste está ligado e o aparelho está só nos dados móveis.
+/// False when the setting is on and the device is on mobile data only.
 Future<bool> downloadAllowed(Db db) async {
   if (await db.getSetting(wifiOnlyKey) != '1') return true;
   final net = await Connectivity().checkConnectivity();
@@ -110,10 +113,11 @@ Future<bool> downloadAllowed(Db db) async {
       net.contains(ConnectivityResult.ethernet);
 }
 
-/// Baixa o texto dos próximos capítulos sem texto depois de [afterOrd].
-/// Para na primeira falha (o leitor baixa ao abrir) e devolve quantos baixou.
-/// Com [translate], cada capítulo baixado já é traduzido; se a tradução
-/// falhar, o original fica guardado e o leitor traduz ao abrir.
+/// Downloads the text of the next chapters without text after [afterOrd].
+/// Stops at the first failure (the reader downloads on open) and returns how
+/// many it downloaded. With [translate], each downloaded chapter is translated
+/// right away; if the translation fails, the original stays stored and the
+/// reader translates on open.
 Future<int> downloadChapters(
   Db db,
   int novelId, {
@@ -132,10 +136,11 @@ Future<int> downloadChapters(
   try {
     src = sourceOf(novel, client: client, registry: registry);
   } on SourceMissing {
-    return 0; // obra "sem fonte": não há de onde baixar
+    return 0; // "sem fonte" novel: nowhere to download from
   }
   if (!translatesSource(src)) translate = null;
-  // Com [ords], baixa só os capítulos escolhidos (afterOrd e limit não valem).
+  // With [ords], downloads only the chosen chapters (afterOrd and limit don't
+  // apply).
   final pending = ords == null
       ? await db.chaptersToDownload(novelId, afterOrd, limit)
       : await db.chaptersToDownload(novelId, 0, ords.length, ords: ords);
@@ -153,7 +158,7 @@ Future<int> downloadChapters(
       while (downloadPaused.value) {
         await Future<void>.delayed(const Duration(milliseconds: 300));
       }
-      if (done > 0) await Future<void>.delayed(gap); // não martelar o site
+      if (done > 0) await Future<void>.delayed(gap); // don't hammer the site
       try {
         final fetched = await src.chapter(c.url);
         final text = fetched.text;
@@ -162,7 +167,7 @@ Future<int> downloadChapters(
           try {
             await db.saveTranslation(c.id, await translate(text));
           } on Exception catch (e) {
-            translate = null; // tradutor fora do ar: não insistir nos próximos
+            translate = null; // translator down: don't insist on the next ones
             await db.addLog('AVISO', 'Tradução', '$title, cap. ${c.ord}: $e');
           }
         }
@@ -196,10 +201,10 @@ class CheckResult {
   final Map<NovelRow, int> added;
   final int failed;
 
-  /// Fontes que pediram verificação de navegador: a tela pode oferecer resolvê-la.
+  /// Sources that asked for a browser check: the UI can offer to solve it.
   final Set<String> blockedSources;
 
-  /// Obras puladas porque a fonte delas não está mais instalada.
+  /// Novels skipped because their source is no longer installed.
   final int missing;
   const CheckResult(
     this.added,
@@ -211,8 +216,8 @@ class CheckResult {
   bool get blocked => blockedSources.isNotEmpty;
 }
 
-/// [onNew] é chamado logo que uma novel ganha capítulos, antes de seguir para
-/// a próxima: se a checagem abortar adiante, o aviso dela já saiu.
+/// [onNew] is called as soon as a novel gets chapters, before moving on to
+/// the next: if the check aborts later, its notification has already gone out.
 Future<CheckResult> checkAll(
   Db db, {
   http.Client? client,
@@ -225,7 +230,8 @@ Future<CheckResult> checkAll(
   final added = <NovelRow, int>{};
   var failed = 0, missing = 0;
   final blocked = <String>{};
-  // Falhas seguidas por fonte nesta rodada: com duas, o resto dela é pulado.
+  // Consecutive failures per source in this run: at two, the rest of it is
+  // skipped.
   final streak = <String, int>{};
   final readingOnly = await db.getSetting(checkReadingOnlyKey) == '1';
   final skipDone = await db.getSetting(checkSkipDoneKey) != '0';
@@ -252,12 +258,13 @@ Future<CheckResult> checkAll(
       continue;
     }
     if ((streak[src.id] ?? 0) >= 2) {
-      // A fonte já falhou duas vezes seguidas: não gasta tempo com o resto dela.
+      // The source already failed twice in a row: don't waste time on the
+      // rest of it.
       failed++;
       onProgress?.call(i + 1, novels.length);
       continue;
     }
-    if (i > 0) await Future<void>.delayed(gap); // não martelar o site
+    if (i > 0) await Future<void>.delayed(gap); // don't hammer the site
     try {
       final n = await checkNovel(db, novel, source: src);
       streak[src.id] = 0;
@@ -271,7 +278,7 @@ Future<CheckResult> checkAll(
           DateTime.now(),
         );
         await onNew?.call(novel, n);
-        // Depois do aviso: deixa os próximos capítulos prontos para ler sem rede.
+        // After the notification: gets the next chapters ready to read offline.
         if (next > 0 &&
             (dlShelves == null || dlShelves.contains(novel.shelf))) {
           final got = await downloadChapters(
@@ -299,8 +306,9 @@ Future<CheckResult> checkAll(
         '${novel.title} (${src.name}): ${e.message}',
       );
     } on Exception catch (e) {
-      // Qualquer falha numa novel não pode impedir as outras. Página quebrada
-      // é problema daquela obra, não da fonte: não conta para pular o resto.
+      // A failure in one novel must not block the others. A broken page is
+      // that novel's problem, not the source's: it doesn't count toward
+      // skipping the rest.
       failed++;
       await db.addLog(
         'ERRO',
@@ -316,23 +324,23 @@ Future<CheckResult> checkAll(
 String notificationText(String title, int count) =>
     '$title: $count ${count == 1 ? 'capítulo novo' : 'capítulos novos'}';
 
-// ------------------------------------------------------------ notificações
+// ----------------------------------------------------------- notifications
 
-/// Ajustes da tela 12.
+/// Settings of screen 12.
 const notifyNewKey =
-        'notify_new', // novos capítulos; ligado por padrão
+        'notify_new', // new chapters; on by default
     notifyDownloadsKey =
-        'notify_downloads', // downloads concluídos
+        'notify_downloads', // finished downloads
     notifyDeliveryKey =
         'notify_delivery', // 'now' | 'daily' | 'weekly'
-    notifyQuietKey = 'notify_quiet'; // horário silencioso (22h–8h)
+    notifyQuietKey = 'notify_quiet'; // quiet hours (10pm–8am)
 const _digestKey = 'digest_pending', _digestDayKey = 'digest_day';
 
-/// Entre 22:00 e 08:00.
+/// Between 22:00 and 08:00.
 bool inQuietHours(DateTime t) => t.hour >= 22 || t.hour < 8;
 
-/// O resumo sai uma vez por dia (ou só no domingo), na primeira checagem
-/// depois das 19h. [lastDay] é o dia do último resumo, como "2026-11-22".
+/// The digest goes out once a day (or only on Sunday), on the first check
+/// after 7pm. [lastDay] is the day of the last digest, like "2026-11-22".
 bool digestDue(String delivery, DateTime now, String? lastDay) {
   if (delivery != 'daily' && delivery != 'weekly') return false;
   if (now.hour < 19 || lastDay == _day(now)) return false;
@@ -341,7 +349,8 @@ bool digestDue(String delivery, DateTime now, String? lastDay) {
 
 String _day(DateTime t) => '${t.year}-${t.month}-${t.day}';
 
-/// "Obra · Cap. 143" e a frase com o nome do capítulo e quantos esperam.
+/// "Novel · Cap. 143" and the sentence with the chapter's name and how many
+/// are waiting.
 (String, String) chapterNotification(
   String title,
   int latestOrd,
@@ -359,7 +368,7 @@ final _plugin = FlutterLocalNotificationsPlugin();
 
 int? _novelId(NotificationResponse? r) => int.tryParse(r?.payload ?? '');
 
-/// [onTap] recebe a obra e se o toque foi em "Ler agora".
+/// [onTap] receives the novel and whether the tap was on "Ler agora".
 Future<void> initNotifications([
   void Function(int novelId, bool read)? onTap,
 ]) => _plugin.initialize(
@@ -373,7 +382,8 @@ Future<void> initNotifications([
   onDidReceiveBackgroundNotificationResponse: notificationAction,
 );
 
-/// Ações que não abrem o app ("Baixar" e "Silenciar"), tratadas em segundo plano.
+/// Actions that don't open the app ("Baixar" and "Silenciar"), handled in the
+/// background.
 @pragma('vm:entry-point')
 Future<void> notificationAction(NotificationResponse r) async {
   final id = _novelId(r);
@@ -398,7 +408,7 @@ Future<void> notificationAction(NotificationResponse r) async {
   }
 }
 
-/// Canal conforme o sino da obra e o horário silencioso.
+/// Channel according to the novel's bell and the quiet hours.
 AndroidNotificationDetails _channel({
   bool priority = false,
   bool quiet = false,
@@ -420,7 +430,8 @@ AndroidNotificationDetails _channel({
       )
     : const AndroidNotificationDetails('new_chapters', 'Capítulos novos');
 
-/// Notificação rica da tela 13: título, frase, capa e as três ações.
+/// Rich notification of screen 13: title, sentence, cover and the three
+/// actions.
 Future<void> notifyNew(
   NovelRow novel,
   int count, {
@@ -467,8 +478,9 @@ Future<void> notifyNew(
   );
 }
 
-/// Avisa de capítulos novos respeitando a chave geral, "Novos capítulos", o
-/// sino da obra, a entrega (na hora ou resumo) e o horário silencioso.
+/// Notifies about new chapters respecting the master switch, "Novos
+/// capítulos", the novel's bell, the delivery (immediate or digest) and the
+/// quiet hours.
 Future<void> notifyIfAllowed(Db db, NovelRow novel, int count) async {
   if (novel.notifyLevel == 0 ||
       await db.getSetting(notificationsEnabledKey) == '0' ||
@@ -476,7 +488,7 @@ Future<void> notifyIfAllowed(Db db, NovelRow novel, int count) async {
     return;
   }
   final delivery = await db.getSetting(notifyDeliveryKey) ?? 'now';
-  // Prioridade fura o resumo: é para isso que ela serve.
+  // Priority bypasses the digest: that's what it is for.
   if (delivery != 'now' && novel.notifyLevel != 2) {
     final pending = _pending(await db.getSetting(_digestKey));
     pending[novel.title] = (pending[novel.title] ?? 0) + count;
@@ -504,7 +516,8 @@ Map<String, int> _pending(String? raw) {
   }
 }
 
-/// "Resumo do dia · N capítulos novos", quando for a hora e houver o que contar.
+/// "Resumo do dia · N capítulos novos", when it's time and there is something
+/// to tell.
 Future<void> maybeSendDigest(Db db, {DateTime? now}) async {
   final t = now ?? DateTime.now();
   final delivery = await db.getSetting(notifyDeliveryKey) ?? 'now';
@@ -524,7 +537,7 @@ Future<void> maybeSendDigest(Db db, {DateTime? now}) async {
   );
 }
 
-/// "Download concluído", quando o ajuste está ligado (só nos downloads automáticos).
+/// "Download concluído", when the setting is on (automatic downloads only).
 Future<void> notifyDownloaded(Db db, String title, int count) async {
   if (await db.getSetting(notificationsEnabledKey) == '0' ||
       await db.getSetting(notifyDownloadsKey) != '1') {
@@ -541,7 +554,7 @@ Future<void> notifyDownloaded(Db db, String title, int count) async {
   );
 }
 
-/// Id da novel, se o app foi aberto pelo toque numa notificação.
+/// Id of the novel, if the app was opened by tapping a notification.
 Future<(int, bool)?> launchTarget() async {
   final d = await _plugin.getNotificationAppLaunchDetails();
   if (d?.didNotificationLaunchApp != true) return null;
@@ -565,15 +578,15 @@ Future<bool> requestNotificationPermission() async =>
         ?.requestNotificationsPermission() ??
     false;
 
-// ------------------------------------------------------------ tarefa diária
+// --------------------------------------------------------------- daily task
 
 bool _autoChecking = false;
 const _lastAutoCheckKey = 'last_auto_check';
 
-/// Checagem ao abrir ou voltar ao app: no máximo uma por hora, e só se a
-/// atualização automática não estiver desligada. A tarefa em segundo plano
-/// roda uma vez por dia na hora que o Android escolher; sem isto, um capítulo
-/// lançado de manhã só aparecia à noite.
+/// Check when opening or returning to the app: at most one per hour, and only
+/// if automatic updates aren't turned off. The background task runs once a
+/// day at whatever time Android picks; without this, a chapter released in
+/// the morning only showed up at night.
 Future<void> checkOnOpen(
   Db db, {
   Future<void> Function(NovelRow novel, int count)? onNew,
@@ -603,8 +616,8 @@ Future<void> checkOnOpen(
   }
 }
 
-/// Roda agora, uma vez, a mesma checagem da tarefa diária — em segundo plano,
-/// como o Android faria. O resultado aparece em Avançado → Registros.
+/// Runs now, once, the same check as the daily task — in the background, as
+/// Android would. The result shows up in Avançado → Registros.
 Future<void> runBackgroundCheckNow() async {
   await Workmanager().initialize(callbackDispatcher);
   await Workmanager().registerOneOffTask(
@@ -615,15 +628,16 @@ Future<void> runBackgroundCheckNow() async {
   );
 }
 
-/// Agenda (ou cancela) a checagem em segundo plano conforme os ajustes.
-/// Com [changed], reagenda mesmo que já exista (o dono mexeu no intervalo ou no Wi-Fi).
+/// Schedules (or cancels) the background check according to the settings.
+/// With [changed], reschedules even if it already exists (the owner changed
+/// the interval or the Wi-Fi setting).
 Future<void> scheduleDaily(Db db, {bool changed = false}) async {
   await Workmanager().initialize(callbackDispatcher);
   final hours =
       int.tryParse(await db.getSetting(checkEveryKey) ?? '') ??
       defaultCheckHours;
-  // Intervalo diferente do que está agendado (inclusive o padrão novo, para
-  // quem vinha das 24 h): reagenda em vez de manter o antigo.
+  // Interval differs from what is scheduled (including the new default, for
+  // those coming from 24 h): reschedule instead of keeping the old one.
   if (await db.getSetting(_scheduledHoursKey) != '$hours') {
     changed = true;
     await db.setSetting(_scheduledHoursKey, '$hours');
@@ -647,7 +661,7 @@ Future<void> scheduleDaily(Db db, {bool changed = false}) async {
   );
 }
 
-/// Ponto de entrada do isolate de segundo plano.
+/// Entry point of the background isolate.
 @pragma('vm:entry-point')
 void callbackDispatcher() {
   Workmanager().executeTask((task, inputData) async {
@@ -663,7 +677,8 @@ void callbackDispatcher() {
         announceDownloads: true,
       );
       await maybeSendDigest(db);
-      // Deixa rastro de cada rodada: sem isso não dá para saber se ela aconteceu.
+      // Leaves a trace of each run: without it there's no telling whether it
+      // happened.
       final summary =
           '${r.added.length} obra(s) com capítulo novo, ${r.failed} falha(s)'
           '${r.blocked ? ' — o site pediu verificação de navegador' : ''}';
@@ -688,6 +703,6 @@ void callbackDispatcher() {
     } finally {
       await db.close();
     }
-    return true; // falhas parciais são tentadas de novo amanhã
+    return true; // partial failures are retried tomorrow
   });
 }

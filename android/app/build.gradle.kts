@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "app.shoko.shoko"
-    compileSdkVersion("android-37.0") // flutter_local_notifications exige 37; o Flutter ainda usa 36
+    compileSdkVersion("android-37.0") // flutter_local_notifications requires 37; Flutter still uses 36
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -18,7 +18,7 @@ android {
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "app.shoko.shoko"
-        // Sonda de aparelho (tool/sonda): instala ao lado do app, sem tocar nos dados dele.
+        // Device probe (tool/probe): installs alongside the app, without touching its data.
         if (project.hasProperty("probe")) applicationIdSuffix = ".probe"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -33,8 +33,8 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
-            // Sem R8: a ofuscação quebra o registro do plugin google_mlkit_translation
-            // (NullPointerException em onAttachedToEngine). O custo é só um APK maior.
+            // No R8: obfuscation breaks the google_mlkit_translation plugin registration
+            // (NullPointerException in onAttachedToEngine). The only cost is a larger APK.
             isMinifyEnabled = false
             isShrinkResources = false
         }

@@ -6,8 +6,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'settings_page.dart';
 import 'theme.dart';
 
-/// Tela 35: versão e licenças. As demais linhas do design (novidades,
-/// sugestão, avaliar, termos, privacidade, denúncia) ainda não têm destino.
+/// Screen 35: version and licenses. The other rows in the design (what's new,
+/// suggestion, rate, terms, privacy, report) have no destination yet.
 class AboutPage extends StatefulWidget {
   const AboutPage({super.key});
 

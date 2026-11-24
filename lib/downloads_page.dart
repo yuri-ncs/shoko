@@ -12,7 +12,7 @@ import 'shell.dart' show libraryChanged;
 import 'storage_page.dart';
 import 'theme.dart';
 
-/// "8 MB", "1,4 GB": tamanho legível, com vírgula decimal.
+/// "8 MB", "1,4 GB": human-readable size, with a decimal comma.
 String formatBytes(int bytes) {
   if (bytes < 1024) return '$bytes B';
   const units = ['KB', 'MB', 'GB'];
@@ -25,8 +25,8 @@ String formatBytes(int bytes) {
   return '${value >= 10 ? value.round() : value.toStringAsFixed(1).replaceAll('.', ',')} ${units[unit]}';
 }
 
-/// Aba Downloads (tela 09): quanto está guardado, o que foi baixado e os ajustes.
-/// A fila mostra o download em andamento (um por vez) e pausa entre capítulos.
+/// Downloads tab (screen 09): how much is stored, what was downloaded, settings.
+/// The queue shows the current download (one at a time); pauses between chapters.
 class DownloadsPage extends StatefulWidget {
   const DownloadsPage({super.key});
 
@@ -40,7 +40,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
   int? _free;
   bool _wifiOnly = false;
 
-  // Cores dos segmentos da barra (tela 09): destaque, azul, verde e neutro.
+  // Bar segment colors (screen 09): accent, blue, green and neutral.
   static const _segColors = [
     null,
     Color(0xFF7FB6D9),
@@ -101,7 +101,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
     final muted = scheme.onSurfaceVariant;
     final total = _sizes.values.fold<int>(0, (a, b) => a + b);
     final chapters = _novels.fold<int>(0, (a, n) => a + n.downloaded);
-    // Barra: as três obras que mais ocupam e o resto somado.
+    // Bar: the three novels taking up the most space and the rest added up.
     final ranked = [..._novels]
       ..sort((a, b) => (_sizes[b.id] ?? 0).compareTo(_sizes[a.id] ?? 0));
     final segs = [

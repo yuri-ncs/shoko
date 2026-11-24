@@ -1,11 +1,11 @@
-// Desenha as telas do app em imagens (test/telas/*.png), sem aparelho nem
-// emulador, para conferência visual. Os dados são inventados para o teste.
+// Renders the app screens to images (test/screens/*.png), with no device or
+// emulator, for visual review. The data is made up for the test.
 //
 //   flutter test test/screens_test.dart --update-goldens
 //
-// É uma ferramenta de gerar imagens, não um teste de regressão: as telas
-// mostram hora e "hoje", então comparar pixel a pixel quebraria sozinho. Por
-// isso só roda com --update-goldens; no `flutter test` normal fica pulado.
+// It is an image-generating tool, not a regression test: the screens show
+// the time and "hoje", so a pixel-by-pixel comparison would break on its own.
+// So it only runs with --update-goldens; a plain `flutter test` skips it.
 import 'dart:convert';
 import 'dart:io';
 
@@ -45,7 +45,7 @@ import 'package:shoko/translation_settings.dart';
 import 'package:shoko/updates_page.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-const _size = Size(412, 892); // perto do S25 Ultra em pontos lógicos
+const _size = Size(412, 892); // close to the S25 Ultra in logical points
 
 String _url(String slug, int n) =>
     'https://freewebnovel.com/novel/$slug/chapter-$n';
@@ -55,7 +55,7 @@ const _paragraph =
     'sob o peso da neblina. Mira contou os degraus de novo, como fazia toda '
     'manhã, e de novo faltava um.';
 
-/// Canais de plugins que não existem no teste: respostas mínimas.
+/// Plugin channels that do not exist in the test: minimal replies.
 void _mockChannels() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -92,8 +92,8 @@ void _mockChannels() {
   );
 }
 
-/// Carrega as fontes do app (ícones e as três famílias do design); sem isso
-/// o teste desenha todo texto como quadradinhos.
+/// Loads the app fonts (icons and the three design families); without this
+/// the test draws all text as little boxes.
 Future<void> _loadFonts() async {
   final manifest =
       jsonDecode(await rootBundle.loadString('FontManifest.json')) as List;
@@ -104,7 +104,7 @@ Future<void> _loadFonts() async {
     }
     await loader.load();
   }
-  // No Android "monospace" é do sistema; aqui, a do computador (se houver).
+  // On Android "monospace" is the system's; here, the computer's (if any).
   final mono = File('/usr/share/fonts/google-noto/NotoSansMono-Regular.ttf');
   if (mono.existsSync()) {
     final loader = FontLoader('monospace')
@@ -136,7 +136,7 @@ Future<int> _seed(Db db) async {
     refs('o-farol-de-vidro', 40),
     now.subtract(const Duration(hours: 5)),
   );
-  // Dois capítulos que "chegaram" numa checagem: selo NOVO e data.
+  // Two chapters that "arrived" in a check: NOVO badge and date.
   await db.appendChapters(
     first,
     [
@@ -154,7 +154,7 @@ Future<int> _seed(Db db) async {
     await db.saveContent(
       c.id,
       List.filled(14, _paragraph).join('\n\n'),
-      // Baixado = a página informou quando saiu.
+      // Downloaded = the page said when it came out.
       published: DateTime(2026, 11, c.ord - 30),
     );
   }
@@ -201,12 +201,12 @@ Future<int> _seed(Db db) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  // Fora do --update-goldens, nada aqui roda (ver o comentário do topo).
+  // Without --update-goldens, nothing here runs (see the comment at the top).
   if (!autoUpdateGoldenFiles) {
     test(
-      'telas em imagem',
+      'screens as images',
       () {},
-      skip: 'ferramenta de imagens: rode com --update-goldens',
+      skip: 'image tool: run with --update-goldens',
     );
     return;
   }
@@ -215,7 +215,7 @@ void main() {
 
   setUpAll(() async {
     _mockChannels();
-    // No app quem registra é o Android; no teste, à mão.
+    // In the app Android registers it; in the test, by hand.
     AndroidFlutterLocalNotificationsPlugin.registerWith();
     await _loadFonts();
     app.db = await Db.open(
@@ -225,7 +225,7 @@ void main() {
     novelId = await _seed(app.db);
   });
 
-  /// Monta [page], espera os dados chegarem e grava/compara a imagem.
+  /// Mounts [page], waits for the data to arrive and writes/compares the image.
   Future<void> shot(
     WidgetTester tester,
     String name,
@@ -254,7 +254,7 @@ void main() {
         home: page,
       ),
     );
-    // O banco e as fontes respondem em tempo real: alterna espera real e quadros.
+    // Database and sources respond in real time: alternate real waits, frames.
     Future<void> settle() async {
       for (var i = 0; i < 8; i++) {
         await tester.runAsync(
@@ -271,16 +271,16 @@ void main() {
     }
     await tester.runAsync(() => GoogleFonts.pendingFonts());
     await tester.pump(const Duration(milliseconds: 400));
-    // Plugins ausentes podem deixar erros soltos; não são o assunto deste teste.
+    // Missing plugins may leave stray errors; they are not this test's subject.
     while (tester.takeException() != null) {}
     await expectLater(
       find.byType(MaterialApp),
-      matchesGoldenFile('telas/$name.png'),
+      matchesGoldenFile('screens/$name.png'),
     );
     await tester.pumpWidget(const SizedBox());
     await tester.pump(
       const Duration(seconds: 6),
-    ); // deixa temporizadores acabarem
+    ); // lets timers finish
     while (tester.takeException() != null) {}
   }
 
@@ -334,7 +334,7 @@ void main() {
     );
   }
 
-  // Tela 18: sem nenhuma fonte adicionada, com duas, e a folha de adicionar.
+  // Screen 18: with no source added, with two, and the add sheet.
   testWidgets(
     '18-fontes-vazia',
     (t) => shot(t, '18-fontes-vazia', const SourcesPage()),
@@ -474,7 +474,7 @@ $js
     ),
   );
 
-  // Tela 32: trocar de fonte, com um destino achado noutra fonte.
+  // Screen 32: switch source, with a target found in another source.
   testWidgets('32-migrar', (t) async {
     sourceRegistry.set(
       [
@@ -494,7 +494,7 @@ $js
     );
     sourceRegistry.set([const FreewebnovelSource()], {builtinSourceId});
   });
-  // Explorar com as listas de uma fonte (populares).
+  // Explorar with the lists of one source (popular).
   testWidgets('04-explorar-listas', (t) async {
     sourceRegistry.set(
       [
@@ -539,7 +539,7 @@ $js
       size: const Size(412, 1500),
     ),
   );
-  // A tela de Configurações inteira, sem cortar na altura do telefone.
+  // The whole Configurações screen, not cut off at phone height.
   testWidgets(
     '42-configuracoes-inteira',
     (t) => shot(
@@ -550,7 +550,7 @@ $js
     ),
   );
 
-  // Tela 24: seleção na biblioteca, com a barra de ações no lugar da ilha.
+  // Screen 24: library selection, with the action bar in place of the island.
   testWidgets(
     '24-selecao',
     (t) => shot(
@@ -562,7 +562,7 @@ $js
     ),
   );
 
-  // Explorar com duas fontes (uma falhando) e a obra cuja fonte foi removida.
+  // Explorar with two sources (one failing) and the novel whose source is gone.
   testWidgets('05-busca-fontes', (t) async {
     sourceRegistry.set(
       [
@@ -655,7 +655,7 @@ $js
     await t.runAsync(() => app.db.deleteNovel(id));
   });
 
-  // Tema claro (telas 40 e 41).
+  // Light theme (screens 40 and 41).
   testWidgets(
     '40-inicio-claro',
     (t) => shot(
@@ -673,7 +673,7 @@ $js
   );
 }
 
-/// Fonte de mentira para as imagens: devolve [titles], ou falha se for null.
+/// Fake source for the images: returns [titles], or fails if it is null.
 class _FakeSource implements Source {
   @override
   final String id, name;
@@ -699,7 +699,7 @@ class _FakeSource implements Source {
   Future<Uint8List?> cover(String url) async => null;
 }
 
-/// Fonte de mentira que também lista (populares e recentes).
+/// Fake source that also lists (popular and latest).
 class _ListFake extends _FakeSource implements ListingSource {
   _ListFake(super.id, super.name, super.titles);
   @override

@@ -1,6 +1,6 @@
-/// Tradução de capítulos (inglês -> português), por dois caminhos:
-/// no aparelho (ML Kit, offline) ou por IA (endpoint no formato
-/// "chat completions": Ollama, Gemini, OpenAI e compatíveis).
+/// Chapter translation (English -> Portuguese), in two ways:
+/// on the device (ML Kit, offline) or by AI (endpoint in the
+/// "chat completions" format: Ollama, Gemini, OpenAI and compatible ones).
 library;
 
 import 'dart:convert';
@@ -12,7 +12,8 @@ import 'package:http/http.dart' as http;
 
 import 'db.dart';
 
-/// Chaves em `settings`. A chave da API fica fora do banco (e do backup).
+/// Keys in `settings`. The API key stays out of the database (and of the
+/// backup).
 const translatorKey = 'translator'; // 'off' | 'device' | 'ai'
 const aiUrlKey = 'ai_url',
     aiModelKey = 'ai_model',
@@ -37,8 +38,8 @@ class AiConfig {
   const AiConfig({required this.url, required this.model, required this.key});
 }
 
-/// Junta parágrafos (separados por linha em branco) em pedaços de até
-/// [maxChars], sem cortar parágrafo: um maior que o limite vai sozinho.
+/// Joins paragraphs (separated by a blank line) into chunks of up to
+/// [maxChars], without splitting a paragraph: one over the limit goes alone.
 List<String> chunkParagraphs(String text, int maxChars) {
   final chunks = <String>[];
   var current = '';
@@ -67,36 +68,40 @@ const _systemPrompt =
     'interjections by meaning, not literally; keep units, numbers and emphasis. Reply '
     'with the translation only, with no notes, headings or commentary.';
 
-/// Ajuste com o tradutor (e modelo) que produziu as traduções guardadas.
+/// Setting with the translator (and model) that produced the stored
+/// translations.
 const _translatedByKey = 'translated_by';
 
-/// Se o tradutor mudou desde as traduções guardadas, apaga-as: o leitor
-/// reaproveita a tradução guardada e mostraria a do tradutor antigo.
-/// Devolve quantos capítulos perderam a tradução.
+/// If the translator changed since the stored translations, deletes them: the
+/// reader reuses the stored translation and would show the old translator's.
+/// Returns how many chapters lost their translation.
 Future<int> syncTranslationCache(Db db) async {
   final mode = await db.getSetting(translatorKey) ?? 'off';
-  if (mode == 'off') return 0; // desligar não joga fora o que já foi traduzido
+  if (mode == 'off') return 0; // turning off keeps what's already translated
   final now = mode == 'ai'
       ? 'ai:${await db.getSetting(aiModelKey) ?? ''}'
       : mode;
   final before = await db.getSetting(_translatedByKey);
   if (before == now) return 0;
   await db.setSetting(_translatedByKey, now);
-  // Sem registro anterior, as traduções guardadas vieram do aparelho.
+  // With no earlier record, the stored translations came from the device.
   if (before == null && mode == 'device') return 0;
   return db.clearTranslations();
 }
 
-/// Tradução chegando aos poucos: (hashCode do texto original, o que já está
-/// traduzido desde o começo). O leitor mostra enquanto o resto não vem.
-// ponytail: casa pelo hashCode do texto; vira um id de pedido se colidir.
+/// Translation arriving bit by bit: (hashCode of the original text, what is
+/// already translated from the start). The reader shows it while the rest
+/// hasn't come.
+// ponytail: matches by the text's hashCode; becomes a request id if it
+// collides.
 final translationPartial = ValueNotifier<(int, String)?>(null);
 
-/// Traduções em andamento, por id do capítulo: o leitor espera a que já
-/// começou (a do "próximo capítulo") em vez de pedir outra igual.
+/// Translations in progress, by chapter id: the reader waits for the one
+/// already started (the "next chapter" one) instead of requesting an
+/// identical one.
 final inFlightTranslations = <int, Future<void>>{};
 
-/// Os modelos que o servidor oferece (GET /models), para escolher pelo nome certo.
+/// The models the server offers (GET /models), to pick by the right name.
 Future<List<String>> aiModels(AiConfig cfg, {http.Client? client}) async {
   var base = cfg.url.trim().replaceAll(RegExp(r'(/chat/completions)?/*$'), '');
   if (!base.contains('://')) base = 'https://$base';
@@ -120,7 +125,8 @@ Future<List<String>> aiModels(AiConfig cfg, {http.Client? client}) async {
     final data = (jsonDecode(utf8.decode(r.bodyBytes)) as Map)['data'] as List;
     return [
       for (final m in data)
-        // O Google devolve "models/nome"; o pedido de tradução usa só o nome.
+        // Google returns "models/name"; the translation request uses only the
+        // name.
         ((m as Map)['id'] as String).replaceFirst(RegExp(r'^models/'), ''),
     ]..sort();
   } on TranslateException {
@@ -132,7 +138,7 @@ Future<List<String>> aiModels(AiConfig cfg, {http.Client? client}) async {
   }
 }
 
-/// Endereço da rede de casa ou do próprio aparelho (Ollama e afins).
+/// Address on the home network or on the device itself (Ollama and the like).
 bool _isLocal(String host) =>
     host == 'localhost' ||
     host.endsWith('.local') ||
@@ -140,7 +146,7 @@ bool _isLocal(String host) =>
       r'^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)',
     ).hasMatch(host);
 
-/// [maxChars] pequeno o bastante para a janela de contexto padrão de modelos locais.
+/// [maxChars] small enough for the default context window of local models.
 Future<String> aiTranslate(
   AiConfig cfg,
   String text, {
@@ -156,24 +162,25 @@ Future<String> aiTranslate(
   if (cfg.url.trim().isEmpty || cfg.model.trim().isEmpty) {
     throw const TranslateException('endereço ou modelo da IA não configurado');
   }
-  // Aceita o endereço sem "https://", com barra no fim ou já com
-  // /chat/completions colado.
+  // Accepts the address without "https://", with a trailing slash or with
+  // /chat/completions already appended.
   var base = cfg.url.trim().replaceAll(RegExp(r'(/chat/completions)?/*$'), '');
   if (!base.contains('://')) base = 'https://$base';
   final url = Uri.tryParse('$base/chat/completions');
   if (url == null || url.host.isEmpty) {
     throw TranslateException('endereço da IA inválido: ${cfg.url.trim()}');
   }
-  // Os modelos do Google "pensam" antes de responder, o que deixa a tradução
-  // bem mais lenta sem melhorá-la; pede o mínimo. Só para o Google: outros
-  // servidores podem recusar o campo.
-  // ponytail: decide pelo endereço; vira ajuste se outro servidor precisar.
+  // Google's models "think" before answering, which makes the translation
+  // much slower without improving it; ask for the minimum. Google only: other
+  // servers may reject the field.
+  // ponytail: decided by the address; becomes a setting if another server
+  // needs it.
   String? effort = url.host.endsWith('googleapis.com') ? 'low' : null;
   final c = client ?? http.Client();
   try {
     Future<String> one(String chunk) async {
       http.Response r;
-      // Servidor lotado (503) ou limite por minuto (429): espera e tenta de novo.
+      // Server overloaded (503) or per-minute limit (429): wait and try again.
       for (var attempt = 0; ; attempt++) {
         try {
           r = await c
@@ -193,14 +200,14 @@ Future<String> aiTranslate(
                   ],
                 }),
               )
-              // Modelo local pode levar minutos por pedaço.
+              // A local model can take minutes per chunk.
               .timeout(timeout);
-          // Object, não Exception: endereço ou chave malformados chegam como
-          // Error e, sem isto, o pedido ficava pendurado sem resposta.
+          // Object, not Exception: a malformed address or key arrives as an
+          // Error and, without this, the request hung with no answer.
         } on Object catch (e) {
           throw TranslateException('servidor de IA não respondeu: $e');
         }
-        // O servidor não aceitou pedir menos raciocínio: segue sem o pedido.
+        // The server rejected asking for less reasoning: go on without it.
         if (r.statusCode == 400 && effort != null) {
           effort = null;
           attempt--;
@@ -213,7 +220,7 @@ Future<String> aiTranslate(
         await Future<void>.delayed(retryWaits[attempt]);
       }
       if (r.statusCode != 200) {
-        // O motivo vem no corpo (chave inválida, modelo inexistente, cota…).
+        // The reason comes in the body (invalid key, unknown model, quota…).
         var why = '';
         try {
           final body = jsonDecode(utf8.decode(r.bodyBytes));
@@ -245,7 +252,8 @@ Future<String> aiTranslate(
     }
 
     var chunks = chunkParagraphs(text, maxChars);
-    // Primeiro pedaço curto: o começo do capítulo chega logo e dá para ir lendo.
+    // Short first chunk: the start of the chapter arrives soon and can be read
+    // meanwhile.
     const quick = 1500;
     if (maxChars > quick && chunks.isNotEmpty && chunks.first.length > quick) {
       final head = chunkParagraphs(text, quick).first;
@@ -256,13 +264,13 @@ Future<String> aiTranslate(
         ...chunkParagraphs(paragraphs.skip(used).join('\n\n'), maxChars),
       ];
     }
-    // Servidor na nuvem atende vários pedidos ao mesmo tempo: manda os pedaços
-    // de três em três. Servidor local (uma placa só) continua um por vez.
+    // A cloud server handles several requests at once: send the chunks three
+    // at a time. A local server (a single GPU) stays at one at a time.
     final step = _isLocal(url.host) ? 1 : 3;
     final done = List<String?>.filled(chunks.length, null);
     Future<void> run(int i) async {
       done[i] = await one(chunks[i]);
-      // Avisa com o trecho contínuo desde o início que já está pronto.
+      // Reports the contiguous stretch from the start that is already done.
       final ready = done.takeWhile((d) => d != null).join('\n\n');
       if (ready.isNotEmpty) onProgress?.call(ready);
     }
@@ -280,7 +288,7 @@ Future<String> aiTranslate(
 
 final _ptModel = TranslateLanguage.portuguese.bcpCode;
 
-/// Baixa o modelo de português do tradutor do aparelho, se ainda não houver.
+/// Downloads the device translator's Portuguese model, if not there yet.
 Future<void> ensureDeviceModel() async {
   final models = OnDeviceTranslatorModelManager();
   if (await models.isModelDownloaded(_ptModel)) return;
@@ -289,11 +297,11 @@ Future<void> ensureDeviceModel() async {
   }
 }
 
-/// O modelo de português já está no aparelho?
+/// Is the Portuguese model already on the device?
 Future<bool> deviceModelReady() =>
     OnDeviceTranslatorModelManager().isModelDownloaded(_ptModel);
 
-/// Apaga o modelo de português; dá para baixar de novo.
+/// Deletes the Portuguese model; it can be downloaded again.
 Future<void> deleteDeviceModel() =>
     OnDeviceTranslatorModelManager().deleteModel(_ptModel);
 
@@ -305,7 +313,8 @@ Future<String> deviceTranslate(String text) async {
   );
   try {
     final out = <String>[];
-    // Um parágrafo por vez: é como o ML Kit rende melhor e preserva as quebras.
+    // One paragraph at a time: that's how ML Kit does best and keeps the
+    // breaks.
     for (final p in chunkParagraphs(text, 0)) {
       out.add(await translator.translateText(p));
     }
@@ -319,7 +328,7 @@ Future<String> deviceTranslate(String text) async {
   }
 }
 
-/// Tradutor escolhido nas configurações, ou null se estiver desligado.
+/// Translator chosen in the settings, or null if it is off.
 Future<Future<String> Function(String text)?> currentTranslator(Db db) async {
   switch (await db.getSetting(translatorKey)) {
     case 'device':
@@ -340,6 +349,6 @@ Future<Future<String> Function(String text)?> currentTranslator(Db db) async {
   }
 }
 
-/// O tradutor atual, se a tradução automática estiver ligada.
+/// The current translator, if automatic translation is on.
 Future<Future<String> Function(String text)?> autoTranslator(Db db) async =>
     await db.getSetting(autoTranslateKey) == '1' ? currentTranslator(db) : null;

@@ -4,7 +4,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import 'db.dart';
 
-/// Fabricantes cujo Android costuma encerrar tarefas em segundo plano.
+/// Manufacturers whose Android tends to kill background tasks.
 const aggressiveOems = {
   'samsung',
   'xiaomi',
@@ -21,7 +21,7 @@ const aggressiveOems = {
 bool isAggressiveOem(String manufacturer) =>
     aggressiveOems.contains(manufacturer.trim().toLowerCase());
 
-/// Aviso para a biblioteca quando a checagem não tem sucesso há mais de 2 dias.
+/// Warning for the library when the check hasn't succeeded for over 2 days.
 String? staleLabel(DateTime? checkedAt, DateTime now) {
   if (checkedAt == null) return null;
   final days = now.difference(checkedAt).inDays;
@@ -36,7 +36,7 @@ Future<void> maybeShowBatteryPrompt(BuildContext context, Db db) async {
   try {
     maker = (await DeviceInfoPlugin().androidInfo).manufacturer;
   } on Object {
-    return; // sem saber o fabricante, não há o que avisar
+    return; // without knowing the manufacturer, there's nothing to warn about
   }
   if (!isAggressiveOem(maker)) return;
   if (await Permission.ignoreBatteryOptimizations.isGranted) return;

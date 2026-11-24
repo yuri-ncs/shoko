@@ -22,10 +22,10 @@ import 'translator.dart' show autoTranslator;
 import 'updates_page.dart';
 import 'verify_page.dart';
 
-/// Capas de resultados de busca, só em memória. As da biblioteca ficam no banco.
+/// Search result covers, in memory only. Library covers live in the database.
 final _covers = <String, Future<Uint8List?>>{};
 
-/// A capa vem pela fonte da obra (cada fonte busca no próprio site).
+/// The cover comes via the novel's source (each source fetches its own site).
 Future<Uint8List?> loadCover(
   String url, {
   String source = builtinSourceId,
@@ -49,7 +49,7 @@ Widget _image(Uint8List? bytes) => bytes == null
         errorBuilder: (_, _, _) => ColoredBox(color: palette.surfaceHigh),
       );
 
-/// Imagem da capa, do tamanho que o pai der. Com [saved] não usa a rede.
+/// Cover image, at whatever size the parent gives. With [saved], no network.
 Widget coverImage(
   String url, [
   Uint8List? saved,
@@ -61,13 +61,13 @@ Widget coverImage(
         builder: (_, snap) => _image(snap.data),
       );
 
-/// Capa pequena de lista (raio 5, como no design).
+/// Small list cover (radius 5, as in the design).
 Widget cover(String url, [Uint8List? saved]) => ClipRRect(
   borderRadius: BorderRadius.circular(5),
   child: SizedBox(width: 40, height: 60, child: coverImage(url, saved)),
 );
 
-/// Aba Biblioteca (telas 03, 20 e 24): estantes, grade de capas e seleção múltipla.
+/// Biblioteca tab (screens 03, 20 and 24): shelves, cover grid and multi-select.
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key});
 
@@ -81,18 +81,18 @@ class _LibraryPageState extends State<LibraryPage> {
   Set<String> _hidden = const {};
   String _shelf = defaultShelves.first;
   bool _grid = true, _working = false;
-  // Exibição (tela 45): compacta, colunas, contador, etiqueta de tipo e ordem.
+  // Display (screen 45): compact, columns, counter, type label and sort order.
   bool _compact = false, _badge = true, _type = true;
   int _cols = 3, _sort = 0;
-  Map<int, int> _recent = {}; // obra -> posição na ordem de última leitura
+  Map<int, int> _recent = {}; // novel -> position in last-read order
 
-  final _selected = <int>{}; // ids marcados; não vazio = modo seleção
+  final _selected = <int>{}; // checked ids; non-empty = selection mode
   final _coverTried =
-      <int>{}; // uma tentativa de baixar a capa por abertura do app
+      <int>{}; // one attempt to download the cover per app launch
 
   bool get _selecting => _selected.isNotEmpty;
 
-  /// Busca por título (vale em todas as categorias) e filtros da lista.
+  /// Search by title (applies across all categories) and list filters.
   bool _searching = false;
   String _query = '';
   Set<String> _filters = {};
@@ -143,9 +143,9 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   int _layout =
-      -1; // último layout lido dos ajustes; o botão do topo troca só na sessão
+      -1; // last layout from settings; the top button switches it for the session only
 
-  /// Ordena a estante conforme "Ordenar por" (a lista chega por título).
+  /// Sorts the shelf according to "Ordenar por" (the list arrives by title).
   List<NovelRow> _sorted(List<NovelRow> list) {
     double progress(NovelRow n) => n.total == 0 ? 0 : n.pointerOrd / n.total;
     switch (_sort) {
@@ -196,7 +196,7 @@ class _LibraryPageState extends State<LibraryPage> {
       _shelves = shelves.where((s) => !hidden.contains(s)).toList();
       if (!_shelves.contains(_shelf)) _shelf = _shelves.first;
     });
-    // Novels sem capa guardada (adicionadas antes, ou cuja capa falhou): baixa uma vez.
+    // Novels with no stored cover (added earlier, or whose cover failed): download once.
     var saved = false;
     for (final n in novels.where(
       (n) => n.cover == null && n.coverUrl.isNotEmpty,
@@ -307,7 +307,7 @@ class _LibraryPageState extends State<LibraryPage> {
     if (mounted) setState(() => _shelf = name);
   }
 
-  // ------------------------------------------------- ações da seleção
+  // ------------------------------------------------- selection actions
 
   Future<void> _markRead() async {
     final ids = _selected.toList();
@@ -455,7 +455,7 @@ class _LibraryPageState extends State<LibraryPage> {
     libraryChanged.value++;
   }
 
-  // ------------------------------------------------------------ peças
+  // ------------------------------------------------------------ pieces
 
   Widget _card(NovelRow n) {
     final scheme = Theme.of(context).colorScheme;
@@ -483,7 +483,7 @@ class _LibraryPageState extends State<LibraryPage> {
                     children: [
                       coverImage(n.coverUrl, n.cover),
                       if (_selecting)
-                        // Marcado = escurece, com anel na cor de destaque e visto (tela 24).
+                        // Checked = dimmed, with an accent-color ring and a check mark (screen 24).
                         AnimatedContainer(
                           duration: const Duration(milliseconds: 150),
                           decoration: BoxDecoration(
@@ -557,7 +557,7 @@ class _LibraryPageState extends State<LibraryPage> {
                             ),
                           ),
                       ],
-                      // Progresso de leitura.
+                      // Reading progress.
                       Positioned(
                         left: 0,
                         right: 0,
@@ -626,14 +626,14 @@ class _LibraryPageState extends State<LibraryPage> {
           : null,
       onTap: () => _open(n),
       onLongPress: () {
-        // A seleção acontece na grade.
+        // Selection happens in the grid.
         setState(() => _grid = true);
         _toggle(n.id);
       },
     );
   }
 
-  /// Tela 20: estante vazia no primeiro uso, com o caminho para adicionar.
+  /// Screen 20: empty shelf on first use, with the way to add novels.
   Widget _empty() {
     final scheme = Theme.of(context).colorScheme;
     Widget ghost(double angle, Alignment align) => Align(
@@ -740,7 +740,7 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
-  /// Estante sem nada (as outras têm obras): bloco curto, como na tela 03.
+  /// Shelf with nothing (the others have novels): short block, as on screen 03.
   Widget _emptyShelf() => Padding(
     padding: const EdgeInsets.fromLTRB(40, 60, 40, 0),
     child: Column(
@@ -793,7 +793,7 @@ class _LibraryPageState extends State<LibraryPage> {
                           children: [
                             TextSpan(
                               text:
-                                  // Na seleção, só a aba ativa mostra a contagem.
+                                  // In selection, only the active tab shows the count.
                                   _selecting && s != _shelf
                                   ? ''
                                   : '  ${all.where((n) => n.shelf == s).length}',
@@ -873,8 +873,8 @@ class _LibraryPageState extends State<LibraryPage> {
     ),
   );
 
-  /// Barra de ações da seleção (tela 24). Quem a desenha é a [Shell], no
-  /// lugar da ilha: ver [islandBar].
+  /// Selection action bar (screen 24). It is drawn by the [Shell], in place of
+  /// the island: see [islandBar].
   Widget _selectionBar() => ClipRRect(
     borderRadius: BorderRadius.circular(28),
     child: BackdropFilter(
@@ -917,7 +917,7 @@ class _LibraryPageState extends State<LibraryPage> {
         novels?.where((n) => !_hidden.contains(n.shelf)).toList() ??
         const <NovelRow>[];
     final query = _query.trim().toLowerCase();
-    // Buscando, vale a biblioteca inteira; sem busca, só a categoria aberta.
+    // Searching covers the whole library; otherwise, just the open category.
     final shown = _sorted(
       visible
           .where(
@@ -931,7 +931,7 @@ class _LibraryPageState extends State<LibraryPage> {
     );
     final unread = shown.fold<int>(0, (a, n) => a + n.unread);
     return PopScope(
-      // Voltar sai da seleção antes de sair do app.
+      // Back leaves selection before leaving the app.
       canPop: !_selecting,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _setSelection({});
@@ -1068,7 +1068,7 @@ class _LibraryPageState extends State<LibraryPage> {
                             ),
                           ),
                         ),
-                        // Ordem atual; tocar abre a folha "Ordenar por".
+                        // Current order; tapping opens the "Ordenar por" sheet.
                         InkWell(
                           onTap: () async {
                             final i = await pickOption(
@@ -1108,7 +1108,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 if (_working) const LinearProgressIndicator(minHeight: 2),
                 Expanded(
                   child: novels == null
-                      // Carregando: esqueleto, nunca tela vazia nem spinner.
+                      // Loading: skeleton, never an empty screen or a spinner.
                       ? ListView(
                           physics: const NeverScrollableScrollPhysics(),
                           padding: const EdgeInsets.fromLTRB(22, 18, 22, 0),
@@ -1122,7 +1122,7 @@ class _LibraryPageState extends State<LibraryPage> {
                       : RefreshIndicator(
                           onRefresh: _refresh,
                           child: shown.isEmpty
-                              // ListView para o gesto de puxar funcionar mesmo vazio.
+                              // ListView so the pull gesture works even when empty.
                               ? ListView(
                                   padding: const EdgeInsets.only(bottom: 130),
                                   children: [
@@ -1134,7 +1134,7 @@ class _LibraryPageState extends State<LibraryPage> {
                                   crossAxisCount: _cols + (_compact ? 1 : 0),
                                   mainAxisSpacing: _compact ? 14 : 18,
                                   crossAxisSpacing: 12,
-                                  // Capa 2:3 mais duas linhas de título e o aviso de checagem.
+                                  // 2:3 cover plus two title lines and the check notice.
                                   childAspectRatio: _cardRatio(context),
                                   padding: const EdgeInsets.fromLTRB(
                                     22,

@@ -36,7 +36,7 @@ import 'theme.dart';
 import 'translation_settings.dart';
 import 'translator.dart' show translatorKey, writeAiKey;
 
-/// Uma linha do índice: sem [page], a linha aparece como "EM BREVE".
+/// An index row: without [page], the row shows as "EM BREVE".
 typedef _Entry = (
   String group,
   IconData icon,
@@ -45,10 +45,10 @@ typedef _Entry = (
   Widget Function()? page,
 );
 
-/// Tela 42: índice de todas as configurações; cada linha leva à sua tela.
+/// Screen 42: index of all settings; each row leads to its screen.
 class SettingsPage extends StatefulWidget {
-  /// Com [header], a tela é a aba Perfil: o cabeçalho no lugar do título, sem
-  /// botão de voltar, e espaço embaixo para a ilha de navegação.
+  /// With [header], the screen is the Perfil tab: the header in place of the
+  /// title, no back button, and space at the bottom for the navigation island.
   final Widget? header;
   const SettingsPage({super.key, this.header});
 
@@ -219,8 +219,8 @@ class _SettingsState extends State<SettingsPage> {
     ),
   ];
 
-  /// A ordem e os grupos em que as linhas aparecem. O que ainda não existe
-  /// ("em breve") fica de fora: linha que não abre nada só ocupa espaço.
+  /// The order and groups the rows appear in. What doesn't exist yet
+  /// ("em breve") is left out: a row that opens nothing just takes up space.
   static const _layout = {
     'LEITURA': ['Leitor de novel', 'Tradução'],
     'BIBLIOTECA': [
@@ -376,7 +376,7 @@ class _SettingsState extends State<SettingsPage> {
                 filled: true,
                 fillColor: palette.surface,
                 isDense: true,
-                // 46 de altura, como no design: a linha do texto mais 14 em cima e embaixo.
+                // 46 tall, as in the design: the text line plus 14 above and below.
                 constraints: const BoxConstraints.tightFor(height: 46),
                 contentPadding: const EdgeInsets.symmetric(vertical: 14),
                 border: OutlineInputBorder(
@@ -400,7 +400,7 @@ class _SettingsState extends State<SettingsPage> {
               GroupCard(children: found.map(_row).toList()),
           ] else
             for (final g in groups) ...[
-              // Grupo sem nome (o "Sobre", no fim): só o respiro.
+              // Unnamed group ("Sobre", at the end): just the spacing.
               if (g.isEmpty) const SizedBox(height: 24) else GroupTitle(g),
               GroupCard(
                 children: entries.where((e) => e.$1 == g).map(_row).toList(),
@@ -413,7 +413,7 @@ class _SettingsState extends State<SettingsPage> {
   }
 }
 
-/// Tela 49: ferramentas e zona de perigo.
+/// Screen 49: tools and danger zone.
 class AdvancedPage extends StatefulWidget {
   const AdvancedPage({super.key});
 
@@ -425,7 +425,7 @@ class _AdvancedState extends State<AdvancedPage> {
   int _novels = 0, _errorsToday = 0;
   bool _scanning = false;
 
-  /// User-Agent escolhido (vazio = o do aparelho) e o padrão do aparelho.
+  /// Chosen User-Agent (empty = the device's) and the device default.
   String _userAgent = '', _defaultUa = '';
 
   @override
@@ -448,9 +448,9 @@ class _AdvancedState extends State<AdvancedPage> {
     });
   }
 
-  /// Navegador que o app anuncia aos sites (User-Agent do WebView interno).
+  /// Browser the app announces to sites (User-Agent of the internal WebView).
   Future<void> _editUserAgent() async {
-    // Sem escolha própria, mostra o padrão em uso para ver e editar.
+    // With no custom choice, shows the default in use to view and edit.
     final text = TextEditingController(
       text: _userAgent.isEmpty ? _defaultUa : _userAgent,
     );
@@ -482,12 +482,12 @@ class _AdvancedState extends State<AdvancedPage> {
     var ua = text.text.trim();
     text.dispose();
     if (ok != true) return;
-    // Igual ao padrão não é personalizar: continua acompanhando o aparelho.
+    // Same as the default isn't customizing: it keeps following the device.
     if (ua == _defaultUa) ua = '';
     if (ua == _userAgent) return;
     await setCustomUserAgent(db, ua);
     httpClient = BrowserClient(ua);
-    await loadSources(db); // as fontes de script usam o mesmo navegador
+    await loadSources(db); // script sources use the same browser
     await _load();
   }
 
@@ -497,7 +497,7 @@ class _AdvancedState extends State<AdvancedPage> {
     }
   }
 
-  /// Procura saltos de numeração em todas as obras e anota nos registros.
+  /// Looks for numbering jumps in every novel and notes them in the logs.
   Future<void> _scanGaps() async {
     if (_scanning) return;
     setState(() => _scanning = true);
@@ -537,7 +537,7 @@ class _AdvancedState extends State<AdvancedPage> {
       for (final l in logs)
         '${l.at.toIso8601String()} ${l.level} ${l.source}: ${l.message}',
     ].join('\n');
-    // Folha de compartilhar do sistema, com o .txt (cópia em Downloads/Shoko).
+    // System share sheet, with the .txt (copy in Downloads/Shoko).
     final ok = await saveToDownloads(
       'shoko-diagnostico.txt',
       utf8.encode(text),
@@ -588,14 +588,14 @@ class _AdvancedState extends State<AdvancedPage> {
     libraryChanged.value++;
     shellTab.value = 0;
     if (!mounted) return;
-    // De volta ao começo: a apresentação por cima da tela inicial vazia.
+    // Back to the start: the intro on top of the empty home screen.
     final nav = Navigator.of(context)..popUntil((r) => r.isFirst);
     await nav.push(
       MaterialPageRoute<void>(builder: (_) => const OnboardingPage()),
     );
   }
 
-  /// Folha de confirmação do "Apagar todos os dados".
+  /// Confirmation sheet for "Apagar todos os dados".
   Future<void> _askWipe() async {
     final choice = await showModalBottomSheet<String>(
       context: context,
@@ -822,7 +822,7 @@ class _AdvancedState extends State<AdvancedPage> {
   );
 }
 
-/// Tela 50: registros de erro, com filtro por nível.
+/// Screen 50: error logs, with a filter by level.
 class LogsPage extends StatefulWidget {
   const LogsPage({super.key});
 
@@ -1090,7 +1090,7 @@ class _LogsState extends State<LogsPage> {
   }
 }
 
-/// Tela 51: alterar o PIN em três passos (atual, novo, confirmação).
+/// Screen 51: change the PIN in three steps (current, new, confirmation).
 class ChangePinPage extends StatefulWidget {
   const ChangePinPage({super.key});
 
@@ -1317,7 +1317,7 @@ class _ChangePinState extends State<ChangePinPage> {
   }
 }
 
-/// Tela 52: um documento legal; o mesmo modelo serve para Termos e Privacidade.
+/// Screen 52: a legal document; the same template serves Termos and Privacidade.
 class LegalPage extends StatelessWidget {
   final String title;
   final List<(String, String)> sections;
@@ -1423,14 +1423,14 @@ class LegalPage extends StatelessWidget {
   );
 }
 
-/// Ajuste com a última versão cujas novidades o dono já viu.
+/// Setting with the last version whose release notes the user has seen.
 const seenVersionKey = 'seen_version';
 
-/// Tela 53: novidades da versão; aberta em Sobre e mostrada uma vez após atualizar.
+/// Screen 53: what's new in the version; opened from Sobre, shown once after updating.
 class WhatsNewPage extends StatelessWidget {
   const WhatsNewPage({super.key});
 
-  /// (versão, data, itens), da mais nova para a mais antiga.
+  /// (version, date, items), from newest to oldest.
   static const releases = [
     (
       '1.0.0',
@@ -1548,8 +1548,8 @@ class WhatsNewPage extends StatelessWidget {
   );
 }
 
-/// Licenças de código aberto no modelo da tela 52: a lista do LicenseRegistry,
-/// um pacote por linha; tocar abre o texto.
+/// Open-source licenses in the screen 52 template: the LicenseRegistry list,
+/// one package per row; tapping opens the text.
 class LicensesPage extends StatefulWidget {
   const LicensesPage({super.key});
 
@@ -1558,7 +1558,7 @@ class LicensesPage extends StatefulWidget {
 }
 
 class _LicensesState extends State<LicensesPage> {
-  Map<String, List<String>>? _byPackage; // pacote -> textos das licenças
+  Map<String, List<String>>? _byPackage; // package -> license texts
 
   @override
   void initState() {

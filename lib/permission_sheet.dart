@@ -8,8 +8,8 @@ import 'theme.dart';
 
 const _askedKey = 'notif_asked';
 
-/// Tela 29: explica antes do diálogo do sistema. Aparece uma vez, depois de
-/// adicionar a primeira obra, e só se a permissão ainda não existe.
+/// Screen 29: explains before the system dialog. Shows once, after the first
+/// novel is added, and only if the permission hasn't been granted yet.
 Future<void> maybeAskNotifications(BuildContext context) async {
   if (await db.getSetting(_askedKey) == '1' || await notificationsEnabled()) {
     return;

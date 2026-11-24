@@ -24,10 +24,10 @@ const _fontKey = 'font_size',
     _themeKey = 'reader_theme',
     _serifKey = 'reader_serif';
 
-/// Quanto arrastar além do fim do capítulo para abrir o próximo.
+/// How far to drag past the end of the chapter to open the next one.
 const _pullToAdvance = 140.0;
 
-/// Leitor de novel (tela 08): "Aa" abre os ajustes, faixa de tradução no topo.
+/// Novel reader (screen 08): "Aa" opens the settings, translation strip on top.
 class ReaderPage extends StatefulWidget {
   final int novelId, ord;
   const ReaderPage({super.key, required this.novelId, required this.ord});
@@ -39,27 +39,27 @@ class ReaderPage extends StatefulWidget {
 class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   ChapterRow? _chapter, _next;
   String _novelTitle = '', _coverUrl = '', _error = '';
-  String _chapterUrl = ''; // para "Abrir no navegador" quando a fonte falha
+  String _chapterUrl = ''; // for "Abrir no navegador" when the source fails
   Uint8List? _cover;
   Gap?
-  _gapAhead; // primeira lacuna depois deste capítulo, se o detector estiver ligado
+  _gapAhead; // first gap after this chapter, if the detector is on
   bool _autoAdvance = true;
   ScrollController? _scroll;
-  bool _finished = false; // já marcou este capítulo como lido
-  final _progress = ValueNotifier<double>(0); // 0..1 do capítulo
+  bool _finished = false; // already marked this chapter as read
+  final _progress = ValueNotifier<double>(0); // 0..1 of the chapter
   bool _failed = false,
       _hasNext = false,
       _leaving = false,
       _serif = true,
       _sheetOpen = false;
   bool _translated = false,
-      _translating = false; // mostrando a tradução / traduzindo agora
+      _translating = false; // showing the translation / translating right now
   double _font = 18, _pull = 0;
-  int _line = 1, _theme = 2; // índices em readerLineHeights e readerPalettes
+  int _line = 1, _theme = 2; // indices in readerLineHeights and readerPalettes
 
-  // Padrões da tela 44: seguir o tema do app, margens, justificar, rodapé de progresso.
+  // Screen 44 defaults: follow the app theme, margins, justify, progress footer.
   bool _follow = false, _justify = false, _showProgress = true;
-  // Modo Páginas (toque avança uma tela) e segurar para ver o original.
+  // Páginas mode (a tap advances one screen) and hold to see the original.
   bool _pages = false, _hold = true, _peek = false;
   int _margin = 1;
   ReaderPalette get _p =>
@@ -80,7 +80,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   @override
   void deactivate() {
-    _savePosition(); // ainda há posição de rolagem aqui; em dispose já não
+    _savePosition(); // a scroll position still exists here; not in dispose
     super.deactivate();
   }
 
@@ -94,9 +94,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  /// Onde você está no capítulo, de 0 a 1. Guardar a fração (e não os pixels)
-  /// faz a posição valer mesmo se o texto mudar de altura: tradução, tamanho
-  /// da letra, margens.
+  /// Where you are in the chapter, from 0 to 1. Storing the fraction (not the
+  /// pixels) keeps the position valid even if the text changes height:
+  /// translation, font size, margins.
   double? get _fraction {
     final s = _scroll;
     if (s == null || !s.hasClients) return null;
@@ -107,7 +107,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   DateTime _savedAt = DateTime(0);
 
   void _savePosition() {
-    // Com a tradução ainda chegando o texto está pela metade: a fração mentiria.
+    // Translation still arriving means half the text: the fraction would lie.
     final f = _partial != null ? null : _fraction;
     if (f != null && !anonymous.value) {
       _savedAt = DateTime.now();
@@ -115,8 +115,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
   }
 
-  /// Leva a rolagem para a fração [f] depois que o texto novo for desenhado.
-  double? _anchor; // fração a manter até você rolar por conta própria
+  /// Moves the scroll to fraction [f] once the new text has been drawn.
+  double? _anchor; // fraction to hold until you scroll on your own
 
   void _restore(double? f) {
     if (f == null || f <= 0) return;
@@ -130,9 +130,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     jump();
   }
 
-  /// A altura do capítulo mudou (a fonte terminou de carregar, a tradução
-  /// chegou): enquanto você não rolar, volta ao mesmo ponto do texto. Sem isso
-  /// a posição em pixels fica e a porcentagem deriva.
+  /// The chapter's height changed (the font finished loading, the translation
+  /// arrived): until you scroll, return to the same point in the text. Without
+  /// this the pixel position stays and the percentage drifts.
   bool _onMetrics(ScrollMetricsNotification n) {
     final at = _anchor;
     if (at != null) {
@@ -151,10 +151,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (s == null || !s.hasClients) return;
     final max = s.position.maxScrollExtent;
     _progress.value = max <= 0 ? 1 : (s.offset / max).clamp(0, 1).toDouble();
-    // Guarda a posição durante a leitura (a cada 3 s), não só ao sair: se o
-    // Android encerrar o app, o ponto não se perde.
+    // Saves the position while reading (every 3 s), not only on exit: if
+    // Android kills the app, the spot isn't lost.
     if (DateTime.now().difference(_savedAt).inSeconds >= 3) _savePosition();
-    // Lido = chegou ao fim. Abrir e sair no meio deixa o capítulo como não lido.
+    // Read = reached the end. Opening and leaving midway keeps the chapter unread.
     if (!_finished && max > 0 && s.offset >= max * .97 && !anonymous.value) {
       _finished = true;
       db.finishChapter(widget.novelId, widget.ord);
@@ -162,10 +162,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   bool _retrying =
-      false; // tentando de novo, com o cartão de erro ainda na tela
+      false; // retrying, with the error card still on screen
 
   Future<void> _load({bool retried = false}) async {
-    // Depois de uma falha, o cartão fica e o botão vira "Tentando…".
+    // After a failure, the card stays and the button becomes "Tentando…".
     setState(() => _retrying = _failed);
     try {
       var chapter = await db.chapter(widget.novelId, widget.ord);
@@ -178,7 +178,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         await db.saveContent(chapter.id, content.text, published: content.date);
         chapter = await db.chapter(widget.novelId, widget.ord);
       }
-      // Só conta como aberto depois que o texto existe.
+      // Only counts as opened once the text exists.
       if (!anonymous.value) {
         await db.openChapter(widget.novelId, widget.ord);
         await db.addHistory(
@@ -211,12 +211,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _showProgress = await db.getSetting(readerProgressKey) != '0';
       _margin = (int.tryParse(await db.getSetting(readerMarginKey) ?? '') ?? 1)
           .clamp(0, 2);
-      // Ajustes do Perfil: manter a tela ligada e apagar o que já foi lido.
+      // Perfil settings: keep the screen on and delete what has been read.
       if (await db.getSetting(keepScreenOnKey) != '0') WakelockPlus.enable();
       if (await db.getSetting(autoDeleteReadKey) == '1') {
         await db.clearReadContent(widget.novelId);
       }
-      // Obra de fonte em português já está no idioma de leitura.
+      // A novel from a Portuguese source is already in the reading language.
       final from = sourceRegistry.byId(
         (await db.novel(widget.novelId))?.source ?? '',
       );
@@ -238,7 +238,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _autoAdvance = autoAdvance;
         _gapAhead = gapAhead;
         _font = font.clamp(14, 26).toDouble();
-        // O valor guardado mais próximo de um dos três espaçamentos.
+        // The stored value closest to one of the three spacings.
         _line = [0, 1, 2].reduce(
           (a, b) =>
               (readerLineHeights[a] - line).abs() <=
@@ -252,14 +252,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         final saved = novel?.pointerOrd == widget.ord
             ? novel!.pointerOffset
             : 0.0;
-        // Valores acima de 1 são posições antigas, guardadas em pixels.
+        // Values above 1 are old positions, stored in pixels.
         _scroll = ScrollController(initialScrollOffset: saved > 1 ? saved : 0)
           ..addListener(_onScrolled);
         _resumeAt = saved > 1 ? 0 : saved;
       });
       _restore(_resumeAt);
       WidgetsBinding.instance.addPostFrameCallback((_) => _onScrolled());
-      // Tradução automática ligada e este capítulo ainda sem tradução: faz agora.
+      // Auto-translate on and this chapter not translated yet: do it now.
       if (auto && chapter?.translated == null) _toggleTranslation();
       if (auto && chapter?.translated != null) _warmNext();
     } on Exception catch (e) {
@@ -296,17 +296,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
   }
 
-  /// Alterna entre original e tradução; traduz e guarda na primeira vez.
+  /// Toggles original/translation; translates and stores it the first time.
   Future<void> _toggleTranslation() async {
     final chapter = _chapter;
     if (chapter == null || _translating) return;
     if (_translated || chapter.translated != null) {
       final at = _fraction;
       setState(() => _translated = !_translated);
-      _restore(at); // mesmo ponto do capítulo na outra língua
+      _restore(at); // same point of the chapter in the other language
       return;
     }
-    // Já está sendo traduzido (adiantado pelo capítulo anterior): só espera.
+    // Already being translated (prefetched by the previous chapter): just wait.
     final pending = inFlightTranslations[chapter.id];
     if (pending != null) {
       setState(() => _translating = true);
@@ -339,8 +339,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       );
       final fresh = await db.chapter(widget.novelId, widget.ord);
       if (mounted) {
-        // Mostrando o trecho parcial, você está lendo do começo: mantém os
-        // pixels. Sem parcial (retomada no meio), mantém o ponto do capítulo.
+        // Showing the partial excerpt, you're reading from the start: keep the
+        // pixels. Without a partial (resuming midway), keep the chapter point.
         final at = _partial == null ? _fraction : null;
         setState(() {
           _chapter = fresh;
@@ -362,23 +362,23 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
   }
 
-  double _resumeAt = 0; // fração guardada ao abrir este capítulo
-  String? _partial; // começo da tradução, enquanto o resto ainda está vindo
+  double _resumeAt = 0; // fraction stored when this chapter was opened
+  String? _partial; // start of the translation, while the rest is still coming
   static bool _warming = false;
 
   void _onPartial() {
     final v = translationPartial.value;
     if (v == null || !_translating || !mounted) return;
-    // Retomando no meio do capítulo, o trecho parcial (só o começo) tiraria
-    // você do lugar: espera a tradução inteira.
+    // Resuming mid-chapter, the partial excerpt (just the start) would move
+    // you out of place: wait for the whole translation.
     if (_resumeAt > .05) return;
     if (v.$1 == (_chapter?.content ?? '').hashCode) {
       setState(() => _partial = v.$2);
     }
   }
 
-  /// Com a tradução automática ligada, adianta a do próximo capítulo enquanto
-  /// você lê este: ao chegar lá, já está pronta.
+  /// With auto-translate on, prefetches the next chapter's translation while
+  /// you read this one: by the time you get there, it's ready.
   Future<void> _warmNext() async {
     final next = _next;
     if (next == null || _warming) return;
@@ -420,12 +420,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     );
   }
 
-  /// Continuar arrastando depois do fim do capítulo abre o próximo.
+  /// Dragging further past the end of the chapter opens the next one.
   void _turnPage(TapUpDetails d) {
     final s = _scroll;
     if (s == null || !s.hasClients) return;
     final forward = d.globalPosition.dx > MediaQuery.sizeOf(context).width * .4;
-    // Um pouco menos que a tela inteira: a última linha vira a primeira.
+    // A bit less than the full screen: the last line becomes the first.
     final step = s.position.viewportDimension * .88 * (forward ? 1 : -1);
     final target = (s.offset + step).clamp(0.0, s.position.maxScrollExtent);
     if (MediaQuery.disableAnimationsOf(context)) {
@@ -440,7 +440,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   bool _onScroll(ScrollNotification n) {
-    // Rolou com o dedo: a partir daqui vale a posição dele, não a guardada.
+    // Scrolled by finger: from here on its position counts, not the stored one.
     if (n is UserScrollNotification) _anchor = null;
     if (n is OverscrollNotification &&
         n.overscroll > 0 &&
@@ -454,14 +454,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     return false;
   }
 
-  /// Folha "Aa": tema, tamanho, fonte, espaçamento e tradução. Vale na hora.
+  /// "Aa" sheet: theme, size, font, spacing and translation. Applies instantly.
   Future<void> _appearance() async {
     setState(() => _sheetOpen = true);
     await showModalBottomSheet<void>(
       context: context,
       sheetAnimationStyle: shokoSheetMotion,
       barrierColor:
-          Colors.transparent, // o texto continua visível para ver o efeito
+          Colors.transparent, // the text stays visible to see the effect
       backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, sheetSetState) {
@@ -853,7 +853,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     ),
   );
 
-  /// Tela 23: diz o que falhou e oferece tentar de novo.
+  /// Screen 23: says what failed and offers a retry.
   Widget _errorCard(ReaderPalette p) => Center(
     child: SingleChildScrollView(
       padding: EdgeInsets.symmetric(horizontal: 26),
@@ -938,7 +938,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 label: Text('Tentar de novo'),
                 onPressed: () => _load(),
               ),
-            // A página original, para ver o que o site está respondendo.
+            // The original page, to see what the site is responding.
             if (_chapterUrl.startsWith('https://'))
               TextButton.icon(
                 style: TextButton.styleFrom(foregroundColor: p.mute),
@@ -952,7 +952,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     ),
   );
 
-  /// Tela 28: fim do capítulo, com o próximo, aviso de lacuna e avanço automático.
+  /// Screen 28: end of chapter, with the next one, gap notice and auto-advance.
   Widget _chapterEnd(ReaderPalette p, ChapterRow chapter) {
     final next = _next;
     final gap = _gapAhead;
@@ -1193,7 +1193,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             onNotification: _onScroll,
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
-              // Segurar mostra o original enquanto o dedo estiver na tela.
+              // Holding shows the original while the finger is on the screen.
               onLongPressStart: _translated && _hold
                   ? (_) => setState(() => _peek = true)
                   : null,
@@ -1203,11 +1203,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               onLongPressCancel: _translated && _hold
                   ? () => setState(() => _peek = false)
                   : null,
-              // Modo Páginas: lado direito avança uma tela, lado esquerdo volta.
+              // Páginas mode: right side advances one screen, left side goes back.
               onTapUp: _pages ? _turnPage : null,
               child: SingleChildScrollView(
                 controller: _scroll,
-                // Rolável mesmo com capítulo curto, para o gesto de avançar existir.
+                // Scrollable even with a short chapter, so the advance gesture exists.
                 physics: AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.fromLTRB(
                   readerMargins[_margin],
@@ -1262,7 +1262,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             ),
           ),
         ),
-        // Rodapé: quanto falta do capítulo.
+        // Footer: how much of the chapter is left.
         Positioned(
           left: 0,
           right: 0,
@@ -1288,7 +1288,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 builder: (_, value, _) {
                   if (!_showProgress) return SizedBox.shrink();
                   final minutes = (words * (1 - value) / 200)
-                      .ceil(); // ~200 palavras por minuto
+                      .ceil(); // ~200 words per minute
                   return Column(
                     children: [
                       Row(
@@ -1332,7 +1332,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final chapter = _chapter;
     final p = _p;
     return AnimatedTheme(
-      // Avisos e botões do leitor acompanham o tema de leitura.
+      // The reader's notices and buttons follow the reading theme.
       data: Theme.of(context).copyWith(
         colorScheme: Theme.of(context).colorScheme.copyWith(primary: accent),
       ),

@@ -13,7 +13,7 @@ import 'shell.dart' show libraryChanged;
 import 'theme.dart';
 import 'verify_page.dart';
 
-/// Tela 33: atualiza a biblioteca mostrando o andamento, o que falhou e as novidades.
+/// Screen 33: updates the library showing progress, failures and what's new.
 class UpdatesPage extends StatefulWidget {
   const UpdatesPage({super.key});
 
@@ -26,7 +26,7 @@ class _UpdatesPageState extends State<UpdatesPage> {
   int _done = 0, _total = 0;
   CheckResult? _result;
 
-  /// O nome da fonte, se for uma só; senão, quantas são.
+  /// The source's name, if there is only one; otherwise, how many there are.
   String get _sourcesLabel {
     final all = sourceRegistry.all;
     return all.length == 1 ? all.first.name : '${all.length} fontes';

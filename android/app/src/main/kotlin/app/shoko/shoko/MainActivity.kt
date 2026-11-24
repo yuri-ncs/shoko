@@ -12,11 +12,11 @@ import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-// FlutterFragmentActivity: exigido pelo plugin de biometria (local_auth).
+// FlutterFragmentActivity: required by the biometrics plugin (local_auth).
 class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        // "Esconder na troca de apps": FLAG_SECURE tira o conteúdo do multitarefa e das capturas.
+        // "Esconder na troca de apps": FLAG_SECURE keeps the content out of the app switcher and screenshots.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "shoko/window")
             .setMethodCallHandler { call, result ->
                 if (call.method == "secure") {
@@ -30,9 +30,9 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                     result.success(null)
                 } else if (call.method == "saveDownload") {
-                    // Grava em Downloads/Shoko sem pedir permissão (MediaStore);
-                    // "keep" guarda só os N mais novos com o prefixo; "share"
-                    // abre a folha de compartilhar do sistema com o arquivo.
+                    // Writes to Downloads/Shoko without asking for permission (MediaStore);
+                    // "keep" keeps only the N newest with the prefix; "share"
+                    // opens the system share sheet with the file.
                     try {
                         if (Build.VERSION.SDK_INT < 29) {
                             result.error("save", "precisa do Android 10 ou mais novo", null)
@@ -90,16 +90,16 @@ class MainActivity : FlutterFragmentActivity() {
                         result.error("save", e.message, null)
                     }
                 } else if (call.method == "tour") {
-                    // Passeio pelas telas, pedido por quem abriu o app (adb), uma vez só.
+                    // Tour of the screens, requested by whoever launched the app (adb), only once.
                     val asked = intent?.getBooleanExtra("tour", false) == true
                     intent?.removeExtra("tour")
                     result.success(asked)
                 } else if (call.method == "total") {
                     result.success(filesDir.totalSpace)
                 } else if (call.method == "free") {
-                    result.success(filesDir.usableSpace) // espaço livre do aparelho
+                    result.success(filesDir.usableSpace) // free space on the device
                 } else if (call.method == "icon") {
-                    // Troca de ícone: liga o alias escolhido antes de desligar os outros.
+                    // Icon switch: enables the chosen alias before disabling the others.
                     val names = listOf("Editorial", "Coral", "Marcador", "Kanji")
                     val chosen = call.arguments as? String
                     if (chosen !in names) {

@@ -10,7 +10,7 @@ import 'reader_page.dart';
 import 'shelves.dart';
 import 'theme.dart';
 
-/// Tela 25: o que foi lido, por dia, e a chave do modo anônimo.
+/// Screen 25: what was read, by day, and the incognito mode switch.
 class HistoryPage extends StatefulWidget {
   const HistoryPage({super.key});
 

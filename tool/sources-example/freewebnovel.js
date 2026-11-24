@@ -6,24 +6,24 @@
 // @origin  https://freewebnovel.com
 // ==/ShokoSource==
 //
-// O cabeçalho acima deixa este arquivo ser instalado sozinho (Fontes →
-// Adicionar fonte → escolher arquivo). Num repositório, quem manda é o
-// shoko.json; mantenha os dois iguais.
+// The header above lets this file be installed on its own (Fontes →
+// Adicionar fonte → choose a file). In a repository, shoko.json is what
+// counts; keep the two in sync.
 //
-// Fonte de exemplo do Shoko: o freewebnovel.com escrito como script.
+// Shoko example source: freewebnovel.com written as a script.
 //
-// O app já traz este site embutido; este arquivo existe para mostrar o
-// contrato de uma fonte e para testar a instalação por repositório. Ele roda
-// dentro de uma página do próprio site (a primeira origem declarada no
-// shoko.json), então fetch() e DOMParser são os do navegador e as requisições
-// são de mesma origem.
+// The app already ships this site built in; this file exists to show the
+// contract of a source and to test installation from a repository. It runs
+// inside a page of the site itself (the first origin declared in
+// shoko.json), so fetch() and DOMParser are the browser's and the requests
+// are same-origin.
 //
-// O que o app passa para o script: o termo buscado, a chave da obra e URLs.
-// O que o script devolve é conferido pelo app (tipos, tamanho, URLs dentro
-// das origens) e tratado como texto.
+// What the app passes to the script: the search term, the novel key and URLs.
+// What the script returns is checked by the app (types, size, URLs within
+// the origins) and treated as text.
 
 const BASE = 'https://freewebnovel.com';
-const PAGE_SIZE = 200; // máximo que o índice do site aceita por página
+const PAGE_SIZE = 200; // maximum the site index accepts per page
 
 const abs = (href) => new URL(href, BASE).href;
 
@@ -51,7 +51,7 @@ async function indexPage(key, page) {
   return { chapters, totalPage: parseInt(data.totalPage, 10) || 1 };
 }
 
-// Lê as linhas de uma página de lista do site (busca, populares, recentes).
+// Reads the rows of a site list page (search, popular, latest).
 function rows(doc) {
   const out = [];
   for (const row of doc.querySelectorAll('div.li-row')) {
@@ -66,7 +66,7 @@ function rows(doc) {
 }
 
 registerSource({
-  // Opcionais: listas para o Explorar. Mesmo formato do search.
+  // Optional: lists for Explorar. Same format as search.
   async popular() { return rows(html(await get(`${BASE}/sort/most-popular`))); },
   async latest() { return rows(html(await get(`${BASE}/sort/latest-release`))); },
 
@@ -77,8 +77,8 @@ registerSource({
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: 'keyword=' + encodeURIComponent(query),
     }));
-    // O site só aceita uma busca a cada 3 s; quando recusa, manda um aviso no
-    // lugar dos resultados. Espera e tenta mais uma vez.
+    // The site only accepts one search every 3 s; when it refuses, it sends a
+    // notice in place of the results. Wait and try once more.
     const throttled = (d) => /wait/i.test(d.querySelector('div.rank-empty')?.textContent || '');
     let doc = await post();
     if (throttled(doc)) {
@@ -94,7 +94,7 @@ registerSource({
     const url = `${BASE}/novel/${encodeURIComponent(key)}`;
     const doc = html(await get(url));
     const title = doc.querySelector('h1.tit')?.textContent.trim();
-    const latest = meta(doc, 'lastest_chapter_url'); // "lastest": é assim no site
+    const latest = meta(doc, 'lastest_chapter_url'); // "lastest": that is how the site spells it
     if (!title || !latest) throw new Error('página da obra sem título ou último capítulo');
     const cover = doc.querySelector('div.pic img')?.getAttribute('src');
     return {
@@ -107,12 +107,12 @@ registerSource({
         .map((p) => p.textContent.trim())
         .filter(Boolean)
         .join('\n\n'),
-      url, // opcional: sem ele o app esconde "Copiar link"
+      url, // optional: without it the app hides "Copiar link"
     };
   },
 
-  // -> [{ title, url }] em ordem crescente. Com afterUrl, só os posteriores;
-  // se afterUrl não existir mais, devolve tudo (o app ignora os que já tem).
+  // -> [{ title, url }] in ascending order. With afterUrl, only the later ones;
+  // if afterUrl no longer exists, return everything (the app ignores those it has).
   async chapters(key, afterUrl) {
     const first = await indexPage(key, 1);
     if (!afterUrl) {
@@ -122,7 +122,7 @@ registerSource({
       }
       return all;
     }
-    // Do fim para o começo, parando na página que tem o último conhecido.
+    // From the end to the start, stopping at the page with the last known one.
     let after = [];
     for (let p = first.totalPage; p >= 1; p--) {
       const chapters = p === 1 ? first.chapters : (await indexPage(key, p)).chapters;
@@ -133,7 +133,7 @@ registerSource({
     return after;
   },
 
-  // -> { title, text, date } com os parágrafos separados por linha em branco
+  // -> { title, text, date } with paragraphs separated by a blank line
   async chapter(url) {
     const doc = html(await get(url));
     const article = doc.querySelector('div#article');
@@ -145,8 +145,8 @@ registerSource({
       doc.querySelector('span.chapter')?.textContent.trim() ||
       article.querySelector('h4')?.textContent.trim() ||
       '';
-    // Opcional: quando o capítulo saiu. Este site só informa na página de
-    // cada capítulo, então a lista (chapters) fica sem `date`.
+    // Optional: when the chapter came out. This site only tells on each
+    // chapter's page, so the list (chapters) has no `date`.
     const date = /"dateModified"\s*:\s*"([^"]+)"/.exec(doc.documentElement.innerHTML)?.[1];
     return { title, text: paragraphs.join('\n\n'), date };
   },

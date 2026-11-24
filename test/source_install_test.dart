@@ -13,8 +13,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 const _script = 'registerSource({})';
 String _sha(String s) => sha256.convert(utf8.encode(s)).toString();
 
-/// Um repositório de mentira com uma fonte; [script] é o que o servidor
-/// entrega de fato (pode não bater com o sha anunciado).
+/// A fake repository with one source; [script] is what the server
+/// actually delivers (may not match the announced sha).
 MockClient _server({
   String host = 'repo.example',
   int version = 1,
@@ -62,7 +62,7 @@ void main() {
   Future<SourceRow> installed() async =>
       (await db.sources()).singleWhere((s) => s.id == 'teste/site-x');
 
-  test('instala: baixa o script, confere o sha256 e guarda no banco', () async {
+  test('installs: downloads the script, checks sha256, stores in db', () async {
     final client = _server();
     final repo = await fetchRepo(url, client: client);
     expect(await installRepo(db, repo, url, client: client), 1);
@@ -73,7 +73,7 @@ void main() {
     expect(await db.sourceScript(row.id), _script);
   });
 
-  test('recusa script que não bate com o sha256 anunciado', () async {
+  test('rejects a script that does not match the announced sha256', () async {
     final client = _server(script: 'fetch("https://mau.example")');
     final repo = await fetchRepo(url, client: client);
     await expectLater(
@@ -83,7 +83,7 @@ void main() {
     expect((await db.sources()).map((s) => s.id), ['freewebnovel']);
   });
 
-  test('recusa id que já veio de outro repositório, dizendo qual', () async {
+  test('rejects an id that came from another repository, naming it', () async {
     final first = _server();
     await installRepo(
       db,
@@ -107,11 +107,11 @@ void main() {
         ),
       ),
     );
-    expect(log, isEmpty, reason: 'nem baixa o script');
+    expect(log, isEmpty, reason: 'does not even download the script');
     expect((await installed()).version, 1);
   });
 
-  test('versão nova aparece, mas só entra quando o dono confirma', () async {
+  test('new version shows up but only lands when the owner confirms', () async {
     final v1 = _server();
     await installRepo(db, await fetchRepo(url, client: v1), url, client: v1);
     await db.setSourceEnabled('teste/site-x', false);
@@ -121,18 +121,18 @@ void main() {
     final v2 = _server(version: 2, announced: newer, script: newer);
     final updates = await sourceUpdates(db, client: v2);
     expect(updates.single.version, 2);
-    // Procurar não instala nada.
+    // Looking does not install anything.
     expect((await installed()).version, 1);
     expect(await db.sourceScript('teste/site-x'), _script);
 
-    // Confirmar = instalar só aquela fonte; continua desligada como estava.
+    // Confirm = install just that source; it stays disabled as it was.
     await installRepo(db, Repo('', updates), url, client: v2);
     final row = await installed();
     expect([row.version, row.enabled], [2, false]);
     expect(await db.sourceScript('teste/site-x'), newer);
   });
 
-  test('repositório fora do ar ou fora do formato vira erro claro', () async {
+  test('repository down or malformed becomes a clear error', () async {
     final down = MockClient((_) async => http.Response('nada', 500));
     await expectLater(
       fetchRepo(url, client: down),
@@ -147,14 +147,14 @@ void main() {
       fetchRepo(Uri.parse('http://repo.example/shoko.json'), client: html),
       throwsA(isA<RepoException>()),
     );
-    // Repositório inalcançável não atrapalha a procura de atualizações.
+    // An unreachable repository does not disturb the update lookup.
     final ok = _server();
     await installRepo(db, await fetchRepo(url, client: ok), url, client: ok);
     expect(await sourceUpdates(db, client: down), isEmpty);
   });
 
   test(
-    'fonte que travou fica desligada e fora do registro até ser religada',
+    'a hung source stays disabled and out of the registry until re-enabled',
     () async {
       final client = _server();
       await installRepo(
@@ -179,7 +179,7 @@ void main() {
   );
 
   test(
-    'instalar de arquivos: mesmas conferências, sem rede e sem atualização',
+    'installing from files: same checks, no network and no updates',
     () async {
       final json = jsonEncode({
         'name': 'Do arquivo',
@@ -196,9 +196,9 @@ void main() {
         ],
       });
       final repo = parseRepoFile(json);
-      final none = MockClient((_) async => fail('não pode usar a rede'));
+      final none = MockClient((_) async => fail('must not use the network'));
 
-      // Falta o .js, ou ele não é o que o .json anuncia: nada entra.
+      // The .js is missing, or is not what the .json announces: nothing enters.
       await expectLater(
         installRepo(db, repo, fileRepo, client: none, files: {}),
         throwsA(
@@ -234,9 +234,9 @@ void main() {
       final row = await installed();
       expect([row.version, row.repoUrl], [4, 'arquivo']);
       expect(await db.sourceScript(row.id), _script);
-      // Fonte de arquivo não tem onde procurar versão nova.
+      // A file source has nowhere to look for a new version.
       expect(await sourceUpdates(db, client: none), isEmpty);
-      // E um repositório não pode tomar o lugar dela em silêncio.
+      // And a repository cannot silently take its place.
       final web = _server();
       await expectLater(
         installRepo(db, await fetchRepo(url, client: web), url, client: web),
@@ -246,9 +246,9 @@ void main() {
   );
 
   test(
-    'idiomas das obras: fonte de idioma desmarcado sai da busca, não da biblioteca',
+    'novel languages: a source in an unchecked language leaves search, not the library',
     () async {
-      final client = _server(); // fonte pt-BR
+      final client = _server(); // pt-BR source
       await installRepo(
         db,
         await fetchRepo(url, client: client),

@@ -10,7 +10,7 @@ import 'library_page.dart' show coverImage;
 import 'main.dart' show db, navigatorKey, openNovel;
 import 'theme.dart';
 
-/// Sem rede agora. As telas mostram só o que está baixado (tela 22).
+/// No network right now. The screens show only what is downloaded (screen 22).
 final offline = ValueNotifier<bool>(false);
 
 StreamSubscription<List<ConnectivityResult>>? _connectivity;
@@ -37,16 +37,17 @@ void _dismissBanner() {
   _banner = null;
 }
 
-/// Capítulos novos encontrados com o app aberto (tela 16): mostra o banner no
-/// topo em vez da notificação do sistema. Um por vez; o resto fica na central.
-/// Fora do primeiro plano, cai na notificação do sistema.
+/// New chapters found with the app open (screen 16): shows the banner at the
+/// top instead of the system notification. One at a time; the rest stays in
+/// the notification center. Outside the foreground, falls back to the system
+/// notification.
 Future<void> announceNew(NovelRow novel, int count) async {
   final overlay = navigatorKey.currentState?.overlay;
   final foreground =
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
   if (overlay == null || !foreground) return notifyIfAllowed(db, novel, count);
   if (_banner != null) return;
-  // O capítulo mais novo dá o título do banner ("Obra · Cap. N").
+  // The newest chapter gives the banner's title ("Novel · Cap. N").
   final chapters = await db.chapters(novel.id);
   final latest = chapters.isEmpty ? null : chapters.first;
   if (_banner != null) return;
@@ -92,7 +93,7 @@ class _NewChaptersBannerState extends State<_NewChaptersBanner> {
       left: 10,
       right: 10,
       child: AnimatedSlide(
-        // Desce com leve sobra (guia: 400 ms, easeOutBack).
+        // Comes down with a slight overshoot (guide: 400 ms, easeOutBack).
         offset: _shown || reduced ? Offset.zero : const Offset(0, -1.4),
         duration: const Duration(milliseconds: 400),
         curve: Curves.easeOutBack,

@@ -1,4 +1,4 @@
-// Fixtures capturadas de freewebnovel.com em 2026-11-21.
+// Fixtures captured from freewebnovel.com on 2026-11-21.
 import 'dart:convert';
 import 'dart:io';
 
@@ -12,7 +12,7 @@ String fx(String name) => File('test/fixtures/$name').readAsStringSync();
 
 String ch(int n) => 'https://freewebnovel.com/novel/x/chapter-$n';
 
-/// Site sintético: 6 capítulos, 2 por página.
+/// Synthetic site: 6 chapters, 2 per page.
 String indexJson(int page) => jsonEncode({
   'code': 200,
   'html': [page * 2 - 1, page * 2]
@@ -26,7 +26,7 @@ void main() {
   final throwsParse = throwsA(isA<ParseException>());
   final throwsFetch = throwsA(isA<FetchException>());
 
-  group('extrator', () {
+  group('extractor', () {
     test('slugFromInput', () {
       expect(
         slugFromInput('https://freewebnovel.com/novel/bollywoods-king'),
@@ -47,14 +47,14 @@ void main() {
         n.latestChapterUrl,
         startsWith('https://freewebnovel.com/novel/bollywoods-king/chapter-'),
       );
-      // Dados da página da obra (tela 06): autor, situação e sinopse.
+      // Novel page data (screen 06): author, status and synopsis.
       expect(n.author, isNotEmpty);
       expect(n.status, isNotEmpty);
       expect(n.synopsis.length, greaterThan(40));
       expect(n.synopsis, isNot(contains('<')));
     });
 
-    test('parseIndexJson: ordem crescente e último = último da novel', () {
+    test('parseIndexJson: ascending order and last = last of the novel', () {
       final p = parseIndexJson(fx('index_all.json'));
       final n = parseNovel(fx('novel.html'), 'bollywoods-king');
       expect(p.totalPage, 1);
@@ -72,7 +72,7 @@ void main() {
       expect(c.text.length, greaterThan(500));
       expect(c.text, isNot(contains('<')));
       expect(c.text, contains('\n\n'));
-      // A data vem dos dados estruturados da página (dateModified).
+      // The date comes from the page's structured data (dateModified).
       expect(c.date!.toUtc(), DateTime.utc(2026, 11, 20, 8, 1, 49));
       expect(
         parseChapter('<div id="article"><p>Só texto.</p></div>').date,
@@ -80,12 +80,12 @@ void main() {
       );
     });
 
-    test('busca: o aviso de espera do site não é "nenhum resultado"', () async {
+    test('search: the wait notice from the site is not "no results"', () async {
       const wait =
           '<div class="rank-empty">Please wait 3 seconds before searching again.</div>';
       expect(() => parseSearch(wait), throwsA(isA<FetchException>()));
 
-      // Na rede: espera e tenta de novo uma vez; se insistir, vira erro.
+      // On the network: waits and retries once; if it persists, it is an error.
       var calls = 0;
       final once = MockClient((_) async {
         calls++;
@@ -117,7 +117,7 @@ void main() {
       expect(parseSearch('<html><body></body></html>'), isEmpty);
     });
 
-    test('estrutura inesperada lança ParseException', () {
+    test('unexpected structure throws ParseException', () {
       expect(() => parseNovel('<html></html>', 'x'), throwsParse);
       expect(() => parseChapter('<html></html>'), throwsParse);
       expect(() => parseChapter('<div id="article"></div>'), throwsParse);
@@ -130,20 +130,20 @@ void main() {
     });
   });
 
-  group('rede', () {
-    test('página de desafio com 200 vira FetchException', () {
+  group('network', () {
+    test('challenge page with 200 becomes FetchException', () {
       final c = MockClient(
         (_) async => http.Response(fx('challenge.html'), 200),
       );
       expect(fetchHtml(Uri.parse(baseUrl), client: c), throwsFetch);
     });
 
-    test('status diferente de 200 vira FetchException', () {
+    test('non-200 status becomes FetchException', () {
       final c = MockClient((_) async => http.Response('x', 503));
       expect(fetchHtml(Uri.parse(baseUrl), client: c), throwsFetch);
     });
 
-    test('páginas reais não são confundidas com desafio', () async {
+    test('real pages are not mistaken for a challenge', () async {
       for (final f in [
         'novel.html',
         'chapter.html',
@@ -161,7 +161,7 @@ void main() {
       }
     });
 
-    test('envia User-Agent de navegador', () async {
+    test('sends a browser User-Agent', () async {
       late http.Request seen;
       final c = MockClient((r) async {
         seen = r;
@@ -171,7 +171,7 @@ void main() {
       expect(seen.headers['User-Agent'], userAgent);
     });
 
-    test('search faz POST com keyword', () async {
+    test('search POSTs with keyword', () async {
       late http.Request seen;
       final c = MockClient((r) async {
         seen = r;
@@ -183,7 +183,7 @@ void main() {
       expect(seen.body, 'keyword=king');
     });
 
-    group('índice', () {
+    group('index', () {
       late List<String> pages;
       late MockClient c;
       setUp(() {
@@ -195,24 +195,24 @@ void main() {
         });
       });
 
-      test('fetchAllChapters junta as páginas em ordem', () async {
+      test('fetchAllChapters joins the pages in order', () async {
         final all = await fetchAllChapters('x', client: c);
         expect(all.map((e) => e.url), [for (var n = 1; n <= 6; n++) ch(n)]);
       });
 
-      test('fetchNewChapters devolve só os posteriores', () async {
+      test('fetchNewChapters returns only the later ones', () async {
         final r = await fetchNewChapters('x', ch(4), client: c);
         expect(r.map((e) => e.url), [ch(5), ch(6)]);
         expect(pages, ['1', '3', '2']);
       });
 
-      test('fetchNewChapters sem novidades', () async {
+      test('fetchNewChapters with nothing new', () async {
         expect(await fetchNewChapters('x', ch(6), client: c), isEmpty);
         expect(pages, ['1', '3']);
       });
 
       test(
-        'último conhecido sumiu: ParseException após ver tudo uma vez',
+        'last known one is gone: ParseException after seeing everything once',
         () async {
           await expectLater(
             fetchNewChapters('x', ch(99), client: c),

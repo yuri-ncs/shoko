@@ -23,8 +23,8 @@ tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }
 
-// O lint "vital" do release quebra dentro do próprio lint ao analisar
-// webview_flutter_android com AGP 9.3.1. Reativar quando o plugin ou o AGP corrigir.
+// The release "vital" lint crashes inside lint itself when analyzing
+// webview_flutter_android with AGP 9.3.1. Re-enable when the plugin or AGP fixes it.
 subprojects {
     tasks.matching { it.name.startsWith("lintVital") }.configureEach { enabled = false }
 }

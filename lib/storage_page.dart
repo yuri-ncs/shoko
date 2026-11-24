@@ -7,9 +7,9 @@ import 'main.dart' show db;
 import 'shell.dart' show libraryChanged, shellTab;
 import 'theme.dart';
 
-/// Tela 34: quanto o Shoko ocupa e o que dá para liberar.
-/// O cache de imagens são as capas guardadas no banco. Limite de cache e cartão SD
-/// do design não existem aqui: as capas somam poucos MB e o banco é interno.
+/// Screen 34: how much space Shoko takes up and what can be freed.
+/// The image cache is the covers stored in the database. The design's cache
+/// limit and SD card don't exist here: covers total a few MB, the db is internal.
 class StoragePage extends StatefulWidget {
   const StoragePage({super.key});
 
@@ -19,7 +19,7 @@ class StoragePage extends StatefulWidget {
 
 class _StoragePageState extends State<StoragePage> {
   int _total = 0, _downloads = 0, _read = 0, _chapters = 0;
-  int _covers = 0; // capas guardadas: o cache de imagens
+  int _covers = 0; // stored covers: the image cache
 
   @override
   void initState() {
@@ -37,7 +37,7 @@ class _StoragePageState extends State<StoragePage> {
     setState(() {
       _covers = covers;
       _downloads = sizes.values.fold(0, (a, b) => a + b);
-      // O arquivo pode demorar a encolher depois de apagar; nunca mostrar menos que os downloads.
+      // The file may take a while to shrink after deleting; never show less than the downloads.
       _total = total < _downloads ? _downloads : total;
       _read = read;
       _chapters = novels.fold(0, (a, n) => a + n.downloaded);
@@ -133,7 +133,7 @@ class _StoragePageState extends State<StoragePage> {
                     child: SizedBox(
                       height: 8,
                       child: Row(
-                        // Sem esticar, os segmentos ficam com altura zero (barra invisível).
+                        // Unstretched, the segments get zero height (invisible bar).
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Expanded(

@@ -1,7 +1,7 @@
 class SearchResult {
   final String slug, title, coverUrl;
 
-  /// A fonte que devolveu este resultado.
+  /// The source that returned this result.
   final String sourceId;
   const SearchResult(
     this.slug,
@@ -14,10 +14,11 @@ class SearchResult {
 class NovelInfo {
   final String slug, title, coverUrl, latestChapterUrl;
 
-  /// Dados da página da obra; vazios quando o site não traz.
+  /// Data from the novel's page; empty when the site doesn't provide them.
   final String author, status, synopsis;
 
-  /// Endereço da obra no site, para "Copiar link"; vazio se a fonte não informa.
+  /// The novel's address on the site, for "Copiar link"; empty if the source
+  /// doesn't provide it.
   final String url;
   const NovelInfo(
     this.slug,
@@ -34,7 +35,7 @@ class NovelInfo {
 class ChapterRef {
   final String title, url;
 
-  /// Quando o capítulo saiu, se a fonte informa na lista.
+  /// When the chapter came out, if the source gives it in the list.
   final DateTime? date;
   const ChapterRef(this.title, this.url, {this.date});
 }
@@ -48,12 +49,12 @@ class IndexPage {
 class ChapterContent {
   final String title, text;
 
-  /// Quando o capítulo saiu (ou foi alterado pela última vez), se a página diz.
+  /// When the chapter came out (or was last modified), if the page says so.
   final DateTime? date;
   const ChapterContent(this.title, this.text, {this.date});
 }
 
-/// A página veio, mas não tem a estrutura esperada.
+/// The page came, but doesn't have the expected structure.
 class ParseException implements Exception {
   final String message;
   const ParseException(this.message);
@@ -61,11 +62,11 @@ class ParseException implements Exception {
   String toString() => 'ParseException: $message';
 }
 
-/// A página não veio: rede, status HTTP ou bloqueio do site.
+/// The page didn't come: network, HTTP status or a block by the site.
 class FetchException implements Exception {
   final String message;
 
-  /// O site recusou por verificação de navegador (Cloudflare).
+  /// The site refused because of a browser check (Cloudflare).
   final bool blocked;
   const FetchException(this.message, {this.blocked = false});
   @override

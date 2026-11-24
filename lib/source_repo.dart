@@ -1,5 +1,6 @@
-/// Repositório de fontes e validação do que um script devolve. Tudo aqui é
-/// dado vindo de fora: nada é aceito sem conferir formato, tamanho e origem.
+/// Source repository and validation of what a script returns. Everything here
+/// is outside data: nothing is accepted without checking format, size and
+/// origin.
 library;
 
 import 'dart:convert';
@@ -16,7 +17,7 @@ class RepoException implements Exception {
   String toString() => 'RepoException: $message';
 }
 
-/// Uma fonte anunciada por um repositório (ainda não instalada).
+/// A source announced by a repository (not installed yet).
 class RepoSource {
   final String id, name, lang, sha256;
   final int version;
@@ -41,8 +42,8 @@ class Repo {
 
 bool _https(Uri? u) => u != null && u.scheme == 'https' && u.host.isNotEmpty;
 
-/// Lê o `.json` de um repositório baixado de [from]. Recusa, dizendo o motivo,
-/// tudo o que não for exatamente o formato esperado.
+/// Reads the `.json` of a repository downloaded from [from]. Rejects, stating
+/// the reason, anything that isn't exactly the expected format.
 Repo parseRepo(String json, Uri from) {
   if (!_https(from)) {
     throw const RepoException('o endereço do repositório precisa ser HTTPS');
@@ -77,7 +78,8 @@ Repo parseRepo(String json, Uri from) {
           throw RepoException('fonte $id: a origem $o precisa ser HTTPS');
         }
       }
-      // Pode ser relativo ao endereço do repositório (o script ao lado do .json).
+      // May be relative to the repository's address (the script next to the
+      // .json).
       final Uri script;
       try {
         script = from.resolve(s['script'] as String);
@@ -97,7 +99,7 @@ Repo parseRepo(String json, Uri from) {
           name: (s['name'] as String).trim(),
           lang: (s['lang'] as String).trim(),
           version: s['version'] as int,
-          // Só a origem (esquema e domínio), sem caminho nem barra no fim.
+          // Only the origin (scheme and domain), no path or trailing slash.
           origins: [for (final o in origins) Uri.parse(o).origin],
           scriptUrl: script,
           sha256: sha,
@@ -110,13 +112,14 @@ Repo parseRepo(String json, Uri from) {
   }
 }
 
-/// O script baixado é o mesmo que o repositório anunciou?
+/// Is the downloaded script the same one the repository announced?
 bool scriptMatches(String script, String sha256Hex) =>
     sha256.convert(utf8.encode(script)).toString() == sha256Hex.toLowerCase();
 
-// ------------------------------------------------------ resultado de script
+// ------------------------------------------------------------ script result
 
-/// O script devolveu algo que o app não aceita; [message] diz o campo.
+/// The script returned something the app doesn't accept; [message] names the
+/// field.
 class SourceResultException implements Exception {
   final String message;
   const SourceResultException(this.message);
@@ -151,7 +154,8 @@ List<Map> _list(Object? raw, int max) {
   return [for (final item in raw) _object(item)];
 }
 
-/// Capa só vale se vier de uma origem declarada; senão a obra fica sem capa.
+/// A cover only counts if it comes from a declared origin; otherwise the
+/// novel gets no cover.
 String _cover(Map m, List<String> origins) {
   final url = _text(m, 'coverUrl', required: false);
   return _inOrigins(url, origins) ? url : '';
@@ -193,7 +197,8 @@ NovelInfo checkNovelInfo(Object? raw, String key, List<String> origins) {
   );
 }
 
-/// Capítulos em ordem crescente, com URL absoluta, estável e da própria fonte.
+/// Chapters in ascending order, with an absolute, stable URL from the source
+/// itself.
 List<ChapterRef> checkChapters(Object? raw, List<String> origins) {
   final seen = <String>{};
   return [
@@ -211,8 +216,9 @@ List<ChapterRef> checkChapters(Object? raw, List<String> origins) {
   ];
 }
 
-/// Data opcional: texto ISO 8601 ou milissegundos desde 1970. Qualquer outra
-/// coisa vira "sem data" em vez de erro: a data é um enfeite, não o conteúdo.
+/// Optional date: ISO 8601 text or milliseconds since 1970. Anything else
+/// becomes "no date" instead of an error: the date is a nicety, not the
+/// content.
 DateTime? _date(Object? raw) => switch (raw) {
   final String s => DateTime.tryParse(s.trim()),
   final int ms when ms > 0 && ms < 8640000000000000 =>
@@ -239,8 +245,8 @@ ChapterContent checkChapter(Object? raw) {
   );
 }
 
-/// Uma fonte guardada (vinda de um backup) é aceitável? As mesmas travas da
-/// instalação: id próprio, origens HTTPS e script que confere com o sha256.
+/// Is a stored source (coming from a backup) acceptable? The same checks as
+/// installation: its own id, HTTPS origins and a script matching the sha256.
 bool installedSourceOk({
   required String id,
   required String originsJson,

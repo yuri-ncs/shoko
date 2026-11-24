@@ -7,7 +7,7 @@ import 'package:shoko/db.dart';
 import 'package:shoko/models.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-/// O esquema como era na versão 9, antes das fontes.
+/// The schema as it was in version 9, before sources.
 const _v9 = [
   '''CREATE TABLE novels(id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL,
   cover_url TEXT NOT NULL, latest_url TEXT NOT NULL, pointer_ord INTEGER NOT NULL DEFAULT 0,
@@ -32,7 +32,7 @@ const _v9 = [
 void main() {
   sqfliteFfiInit();
 
-  test('banco da versão 9 abre na nova sem perder nada', () async {
+  test('version 9 database opens in the new one losing nothing', () async {
     final dir = await Directory.systemTemp.createTemp('shoko-mig');
     final path = '${dir.path}/shoko.db';
     addTearDown(() => dir.delete(recursive: true));
@@ -79,13 +79,13 @@ void main() {
     addTearDown(db.close);
 
     final n = (await db.novels()).single;
-    expect(n.id, 7); // capítulos, histórico e avisos apontam para este id
+    expect(n.id, 7); // chapters, history and notifications point to this id
     expect(n.source, 'freewebnovel');
     expect(n.url, '');
     expect(
       n.inLibrary,
       isTrue,
-    ); // v12: tudo o que já existia é da biblioteca // v11: obras antigas ainda não têm o endereço guardado
+    ); // v12: everything that already existed is in the library // v11: old novels do not have the address stored yet
     expect(
       [n.slug, n.title, n.pointerOrd, n.pointerOffset, n.pointerDone],
       ['obra-antiga', 'Obra Antiga', 2, .38, false],
@@ -98,8 +98,8 @@ void main() {
       [c2.content, c2.translated],
       ['texto guardado', 'tradução guardada'],
     );
-    // v15: o texto saiu do banco e foi para um arquivo comprimido por
-    // capítulo; continua legível, e o arquivo é menor que o texto solto.
+    // v15: the text left the database for one compressed file per
+    // chapter; still readable, and the file is smaller than the raw text.
     final file = File('${db.files.path}/7/${c2.id}.gz');
     final translated = File('${db.files.path}/7/${c2.id}.pt.gz');
     expect([file.existsSync(), translated.existsSync()], [true, true]);
@@ -108,13 +108,13 @@ void main() {
     expect(await db.getSetting('app_theme'), 'light');
     expect((await db.history()).single.ord, 2);
 
-    // A fonte de fábrica já existe, ligada.
+    // The built-in source already exists, enabled.
     final sources = await db.sources();
     expect(sources.single.id, 'freewebnovel');
     expect(sources.single.enabled, isTrue);
     expect(sources.single.builtin, isTrue);
 
-    // O mesmo slug pode existir em outra fonte, e repetir na mesma não duplica.
+    // Same slug can exist in another source; repeating it in one is a no-op.
     const info = NovelInfo(
       'obra-antiga',
       'Homônima',

@@ -19,23 +19,23 @@ void main() {
     } on FetchException catch (e) {
       return e.blocked;
     }
-    fail('era para lançar');
+    fail('should have thrown');
   }
 
-  test('403 e 503 contam como verificação; 500 não', () async {
+  test('403 and 503 count as verification; 500 does not', () async {
     expect(await blockedWith(403), isTrue);
     expect(await blockedWith(503), isTrue);
     expect(await blockedWith(500), isFalse);
   });
 
-  test('sem cliente explícito, usa o httpClient global', () async {
+  test('without an explicit client, uses the global httpClient', () async {
     final before = httpClient;
     addTearDown(() => httpClient = before);
     httpClient = MockClient((_) async => http.Response('pelo global', 200));
     expect(await fetchHtml(Uri.parse(baseUrl)), 'pelo global');
   });
 
-  test('navegador anunciado: vazio por padrão e persistente', () async {
+  test('announced browser: empty by default and persisted', () async {
     final db = await Db.open(
       path: inMemoryDatabasePath,
       factory: databaseFactoryFfi,

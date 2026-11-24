@@ -23,12 +23,12 @@ import 'theme.dart';
 import 'translator.dart' show autoTranslator;
 import 'verify_page.dart' show openInBrowser;
 
-/// Detalhes da obra (tela 06): capa, continuar, lacunas na própria lista.
-/// Põe a obra [id] na biblioteca, na categoria do ajuste "Ao adicionar uma
-/// obra" (fixa, ou perguntando a cada vez).
+/// Novel details (screen 06): cover, continue, gaps right in the list.
+/// Puts novel [id] in the library, in the category from the "Ao adicionar uma
+/// obra" setting (fixed, or asking each time).
 ///
-/// Se a biblioteca já tem uma obra com o mesmo título (de outra fonte), avisa
-/// e pergunta antes. Devolve false se o dono desistiu.
+/// If the library already has a novel with the same title (from another
+/// source), warns and asks first. Returns false if the user backed out.
 Future<bool> addToLibrary(BuildContext context, int id) async {
   final twin = await db.duplicateOf(id);
   if (twin != null) {
@@ -69,7 +69,7 @@ Future<bool> addToLibrary(BuildContext context, int id) async {
   return true;
 }
 
-/// "hoje", "ontem" ou "22 nov": quando o capítulo chegou.
+/// "hoje", "ontem" or "22 nov": when the chapter arrived.
 String _when(DateTime at) {
   final now = DateTime.now();
   final days = DateTime(
@@ -105,18 +105,18 @@ class NovelPage extends StatefulWidget {
 }
 
 class _NovelPageState extends State<NovelPage> {
-  bool _more = false; // sinopse aberta
+  bool _more = false; // synopsis expanded
   NovelRow? _novel;
-  List<ChapterRow> _chapters = []; // mais novo primeiro, como vem do banco
-  Map<int, Gap> _gaps = {}; // ord do capítulo depois da falha -> falha
+  List<ChapterRow> _chapters = []; // newest first, as the database returns it
+  Map<int, Gap> _gaps = {}; // ord of the chapter after the gap -> gap
   bool _downloading = false, _desc = true;
   final _scroll = ScrollController();
 
-  /// Filtro da lista: 0 todos, 1 não lidos, 2 baixados, 3 favoritos.
+  /// List filter: 0 all, 1 unread, 2 downloaded, 3 favorites.
   int _filter = 0;
 
-  /// Capítulos marcados na seleção (por número) e o último tocado, que é de
-  /// onde parte a seleção de um intervalo.
+  /// Chapters checked in the selection (by number) and the last one tapped,
+  /// which is where a range selection starts from.
   final _picked = <int>{};
   int? _anchor;
 
@@ -140,7 +140,7 @@ class _NovelPageState extends State<NovelPage> {
     setState(() {
       _novel = novel;
       _chapters = chapters;
-      // A detecção lê na ordem de leitura.
+      // Detection reads in reading order.
       _gaps = detect
           ? {
               for (final g in findGaps(
@@ -162,7 +162,7 @@ class _NovelPageState extends State<NovelPage> {
     await _load();
   }
 
-  /// Baixa os próximos 20 capítulos a partir do ponto de leitura.
+  /// Downloads the next 20 chapters starting from the reading point.
   Future<void> _download() async {
     final novel = _novel;
     if (novel == null || _downloading) return;
@@ -213,7 +213,7 @@ class _NovelPageState extends State<NovelPage> {
     );
   }
 
-  /// A prévia vira obra da biblioteca, na categoria de "Ao adicionar uma obra".
+  /// The preview becomes a library novel, in the "Ao adicionar uma obra" category.
   Future<void> _addToLibrary() async {
     final novel = _novel;
     if (novel == null || novel.inLibrary) return;
@@ -261,8 +261,8 @@ class _NovelPageState extends State<NovelPage> {
     _ => true,
   };
 
-  /// Toque longo: marca o capítulo; com a seleção aberta, marca do último
-  /// tocado até este (um intervalo inteiro de uma vez).
+  /// Long press: checks the chapter; with selection open, checks from the last
+  /// one tapped to this one (a whole range at once).
   void _pick(int ord, {bool range = false}) => setState(() {
     final from = _anchor;
     if (range && from != null && from != ord) {
@@ -289,8 +289,8 @@ class _NovelPageState extends State<NovelPage> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  /// "Lido até aqui": o ponto de leitura vai para o capítulo marcado; os
-  /// anteriores contam como lidos, os seguintes voltam a não lidos.
+  /// "Lido até aqui": the reading point moves to the checked chapter; earlier
+  /// ones count as read, later ones go back to unread.
   Future<void> _readUpTo() async {
     await db.setPointer(widget.novelId, _picked.single);
     _clearPicked();
@@ -299,7 +299,7 @@ class _NovelPageState extends State<NovelPage> {
 
   Future<void> _bookmarkPicked() async {
     final ords = _picked.toList();
-    // Todos já favoritos = o toque tira; senão, favorita os que faltam.
+    // All favorites already = the tap removes; otherwise, favorites the rest.
     final all = _chapters
         .where((c) => _picked.contains(c.ord))
         .every((c) => c.bookmarked);
@@ -381,7 +381,7 @@ class _NovelPageState extends State<NovelPage> {
     ),
   );
 
-  /// Barra de ações da seleção, no mesmo desenho da biblioteca (tela 24).
+  /// Selection action bar, in the same design as the library's (screen 24).
   Widget _pickBar() => SafeArea(
     child: Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
@@ -492,9 +492,9 @@ class _NovelPageState extends State<NovelPage> {
         .where((c) => c.ord == novel.pointerOrd)
         .firstOrNull;
     final missing = _gaps.values.fold<int>(0, (a, g) => a + g.count);
-    // Sem fonte = a fonte da obra foi removida: nada de checar nem baixar.
+    // No source = the novel's source was removed: no checking or downloading.
     final source = sourceRegistry.byId(novel.source);
-    // Obras antigas do freewebnovel não têm o endereço guardado: monta pelo slug.
+    // Old freewebnovel novels have no stored address: build it from the slug.
     final link = novel.url.isNotEmpty
         ? novel.url
         : novel.source == builtinSourceId
@@ -503,7 +503,7 @@ class _NovelPageState extends State<NovelPage> {
     final divider = BorderSide(color: shokoLine);
     return Stack(
       children: [
-        // Fundo: a própria capa desfocada, escurecendo até a cor da tela.
+        // Background: the cover itself, blurred, darkening to the screen color.
         Positioned(
           top: 0,
           left: 0,
@@ -567,7 +567,7 @@ class _NovelPageState extends State<NovelPage> {
                             'Abrir no navegador',
                             () => openInBrowser(context, link),
                           ),
-                        // Prévia não tem o que remover: some ao fechar a página.
+                        // A preview has nothing to remove: it's gone when the page closes.
                         if (novel.inLibrary)
                           _round(
                             Symbols.delete_rounded,
@@ -688,7 +688,7 @@ class _NovelPageState extends State<NovelPage> {
                       ),
                     ),
                     SizedBox(width: 10),
-                    // Marcador (tela 06): preenchido = está na biblioteca.
+                    // Bookmark (screen 06): filled = it's in the library.
                     Tooltip(
                       message: novel.inLibrary
                           ? 'Na biblioteca'
@@ -742,7 +742,7 @@ class _NovelPageState extends State<NovelPage> {
                   ],
                 ),
               ),
-              // Sinopse: três linhas, com "Ler mais" para abrir o resto.
+              // Synopsis: three lines, with "Ler mais" to open the rest.
               if (novel.synopsis.isNotEmpty)
                 Padding(
                   padding: EdgeInsets.fromLTRB(22, 16, 22, 0),
@@ -998,7 +998,7 @@ class _NovelPageState extends State<NovelPage> {
                         'Cap. ${c.ord}',
                         style: TextStyle(
                           fontSize: 15,
-                          // Não lido = cor cheia e negrito; lido = apagado.
+                          // Unread = full color and bold; read = dimmed.
                           fontWeight: FontWeight.w600,
                           color: read ? shokoDim : scheme.onSurface,
                         ),
@@ -1013,7 +1013,7 @@ class _NovelPageState extends State<NovelPage> {
                           semanticLabel: 'Favorito',
                         ),
                       ],
-                      // NOVO: chegou numa checagem e ainda não foi lido.
+                      // NOVO: arrived in a check and hasn't been read yet.
                       if (c.addedAt != null && !read) ...[
                         SizedBox(width: 8),
                         Container(
@@ -1040,8 +1040,8 @@ class _NovelPageState extends State<NovelPage> {
                   ),
                   SizedBox(height: 3),
                   Text(
-                    // Data de lançamento, quando a fonte informa; senão, a de
-                    // quando o capítulo chegou ao app.
+                    // Release date, when the source gives it; otherwise, the date
+                    // the chapter arrived in the app.
                     (c.publishedAt ?? c.addedAt) == null
                         ? c.title
                         : '${c.title} · ${_when((c.publishedAt ?? c.addedAt)!)}',
@@ -1086,11 +1086,11 @@ class _NovelPageState extends State<NovelPage> {
   Widget build(BuildContext context) {
     final novel = _novel;
     if (novel == null) return Scaffold(body: SizedBox.shrink());
-    // Linhas na ordem escolhida; a lacuna fica entre os dois capítulos que a cercam.
+    // Rows in the chosen order; the gap sits between the two chapters around it.
     final rows = <Widget>[];
     for (final c in _desc ? _chapters : _chapters.reversed) {
       if (!_shown(novel, c)) continue;
-      // Com filtro, a lista já tem buracos de propósito: lacuna não se aplica.
+      // With a filter, the list already has holes on purpose: gaps don't apply.
       final gap = _filter == 0 ? _gaps[c.ord] : null;
       if (gap != null && !_desc) rows.add(_gapRow(gap));
       rows.add(_chapterRow(novel, c));
@@ -1109,15 +1109,15 @@ class _NovelPageState extends State<NovelPage> {
       );
     }
     return PopScope(
-      // Voltar com a seleção aberta só fecha a seleção.
+      // Back with selection open only closes the selection.
       canPop: _picked.isEmpty,
       onPopInvokedWithResult: (popped, _) {
         if (!popped) _clearPicked();
       },
       child: Scaffold(
         bottomNavigationBar: _picked.isEmpty ? null : _pickBar(),
-        // Barra visível e arrastável: com centenas de capítulos, rolar no dedo
-        // não dá conta.
+        // Visible, draggable scrollbar: with hundreds of chapters, scrolling by
+        // finger doesn't cut it.
         body: RawScrollbar(
           controller: _scroll,
           interactive: true,

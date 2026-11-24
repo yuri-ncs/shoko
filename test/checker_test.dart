@@ -22,9 +22,9 @@ List<ChapterRef> refs(String slug, int to) => [
 void main() {
   sqfliteFfiInit();
   late Db db;
-  late Map<String, int> site; // slug -> total de capítulos no "site"
+  late Map<String, int> site; // slug -> total chapters on the "site"
   late Set<String> blocked, crash;
-  late Map<String, int> lag; // capítulos que o índice ainda não traz
+  late Map<String, int> lag; // chapters the index does not list yet
   late int requests;
   late MockClient client;
   final t0 = DateTime.fromMillisecondsSinceEpoch(1000000);
@@ -86,7 +86,7 @@ void main() {
   });
   tearDown(() => db.close());
 
-  test('sem mudança: 0, uma requisição, marca checado', () async {
+  test('no change: 0, one request, marks as checked', () async {
     site['a'] = 5;
     final n = await add('a', 5);
     expect(await checkNovel(db, n, client: client, now: t1), 0);
@@ -94,12 +94,12 @@ void main() {
     expect((await db.novel(n.id))!.checkedAt, t1);
   });
 
-  test('capítulos novos são contados uma única vez', () async {
+  test('new chapters are counted only once', () async {
     site['a'] = 7;
     final n = await add('a', 5);
     expect(await checkNovel(db, n, client: client, now: t1), 2);
     expect((await db.novel(n.id))!.unread, 7);
-    // Segunda checagem com a linha antiga (corrida entre manual e diária).
+    // Second check with the stale row (race between manual and daily).
     expect(await checkNovel(db, n, client: client, now: t1), 0);
     expect(
       await checkNovel(db, (await db.novel(n.id))!, client: client, now: t1),
@@ -107,7 +107,7 @@ void main() {
     );
   });
 
-  test('bloqueio não altera nada guardado', () async {
+  test('a block changes nothing stored', () async {
     site['a'] = 7;
     blocked.add('a');
     final n = await add('a', 5);
@@ -121,7 +121,7 @@ void main() {
     expect(after.checkedAt, t0);
   });
 
-  test('checkAll segue adiante quando uma novel falha', () async {
+  test('checkAll carries on when one novel fails', () async {
     site['a'] = 7;
     site['b'] = 6;
     blocked.add('a');
@@ -143,7 +143,7 @@ void main() {
     );
   });
 
-  test('avisa de cada novel na hora, mesmo se outra quebrar depois', () async {
+  test('notifies per novel at once, even if another breaks later', () async {
     site['a'] = 7;
     site['b'] = 6;
     crash.add('b');
@@ -161,7 +161,7 @@ void main() {
   });
 
   test(
-    'índice atrasado em relação à página: tenta de novo na próxima',
+    'index lagging behind the page: it tries again on the next check',
     () async {
       site['a'] = 7;
       lag['a'] = 1;
@@ -177,7 +177,7 @@ void main() {
     },
   );
 
-  test('capítulo novo já vem com o texto baixado', () async {
+  test('a new chapter arrives with its text downloaded', () async {
     site['a'] = 7;
     final n = await add('a', 5);
     await db.openChapter(n.id, 5);
@@ -187,7 +187,7 @@ void main() {
     expect((await db.chapter(n.id, 5))!.content, isNull);
   });
 
-  test('downloadChapters respeita o limite e para na primeira falha', () async {
+  test('downloadChapters honors the limit, stops on first failure', () async {
     site['a'] = 9;
     final n = await add('a', 9);
     expect(
@@ -217,7 +217,7 @@ void main() {
   });
 
   test(
-    'com tradução automática, o capítulo baixado já fica traduzido',
+    'with automatic translation, a downloaded chapter is already translated',
     () async {
       site['a'] = 6;
       final n = await add('a', 6);
@@ -240,7 +240,7 @@ void main() {
     },
   );
 
-  test('falha na tradução não impede guardar o original', () async {
+  test('a translation failure does not prevent storing the original', () async {
     site['a'] = 6;
     final n = await add('a', 6);
     Future<String> broken(String text) async =>
@@ -260,7 +260,7 @@ void main() {
     expect((c.content, c.translated), ('texto de chapter-6', null));
   });
 
-  test('capítulos novos e downloads ficam registrados na central', () async {
+  test('new chapters and downloads land in the notification center', () async {
     site['a'] = 7;
     final n = await add('a', 5);
     await db.openChapter(n.id, 5);
@@ -273,22 +273,22 @@ void main() {
     expect(events.every((e) => e.novelId == n.id && !e.read), isTrue);
   });
 
-  test('horário silencioso, resumo e texto da notificação', () {
+  test('quiet hours, digest and notification text', () {
     expect(inQuietHours(DateTime(2026, 11, 22, 23)), isTrue);
     expect(inQuietHours(DateTime(2026, 11, 22, 7, 59)), isTrue);
     expect(inQuietHours(DateTime(2026, 11, 22, 8)), isFalse);
     expect(inQuietHours(DateTime(2026, 11, 22, 21, 59)), isFalse);
 
-    final evening = DateTime(2026, 11, 22, 19, 5); // domingo
+    final evening = DateTime(2026, 11, 22, 19, 5); // Sunday
     expect(digestDue('now', evening, null), isFalse);
     expect(digestDue('daily', DateTime(2026, 11, 22, 18, 59), null), isFalse);
     expect(digestDue('daily', evening, null), isTrue);
-    expect(digestDue('daily', evening, '2026-11-22'), isFalse); // já saiu hoje
+    expect(digestDue('daily', evening, '2026-11-22'), isFalse); // sent today
     expect(digestDue('weekly', evening, null), isTrue);
     expect(
       digestDue('weekly', DateTime(2026, 11, 23, 19, 5), null),
       isFalse,
-    ); // segunda
+    ); // Monday
 
     expect(chapterNotification('Obra', 143, 'A promessa', 128, 15), (
       'Obra · Cap. 143',
@@ -300,10 +300,10 @@ void main() {
     );
   });
 
-  test('backup automático vence pelo intervalo', () {
+  test('automatic backup comes due by interval', () {
     final now = DateTime(2026, 11, 22, 12);
     int ago(Duration d) => now.subtract(d).millisecondsSinceEpoch;
-    expect(autoBackupDue(now, null, 7), isTrue); // nunca foi feito
+    expect(autoBackupDue(now, null, 7), isTrue); // never done
     expect(autoBackupDue(now, ago(const Duration(hours: 23)), 1), isFalse);
     expect(autoBackupDue(now, ago(const Duration(hours: 24)), 1), isTrue);
     expect(autoBackupDue(now, ago(const Duration(days: 6)), 7), isFalse);
@@ -311,7 +311,7 @@ void main() {
   });
 
   test(
-    'checagem por fonte: outra fonte, fonte removida e fonte que falha',
+    'check per source: another source, removed source and failing source',
     () async {
       Future<NovelRow> addTo(String source, String slug) async {
         final id = await db.addNovel(
@@ -327,28 +327,28 @@ void main() {
       final bad = _FakeSource('ruim', fails: true);
       final registry = SourceRegistry()..set([ok, bad], {'boa', 'ruim'});
       await addTo('boa', 'a');
-      await addTo('sumiu', 'orfa'); // fonte que não está mais instalada
+      await addTo('sumiu', 'orfa'); // source that is no longer installed
       await addTo('ruim', 'r1');
       await addTo('ruim', 'r2');
       await addTo('ruim', 'r3');
 
       final r = await checkAll(db, registry: registry, gap: Duration.zero);
       expect(r.added.keys.single.slug, 'a');
-      expect(r.added.values.single, 2); // capítulos 2 e 3 da fonte "boa"
-      expect(r.missing, 1); // a órfã foi pulada, sem contar como falha
-      expect(r.failed, 3); // as três da fonte ruim
+      expect(r.added.values.single, 2); // chapters 2 and 3 of the "boa" source
+      expect(r.missing, 1); // the orphan was skipped, not counted as a failure
+      expect(r.failed, 3); // the three from the bad source
       expect(
         bad.calls,
         2,
-      ); // depois de duas falhas seguidas, a terceira nem é tentada
+      ); // after two failures in a row, the third is not even tried
       expect(r.blocked, isFalse);
-      // O capítulo novo já veio baixado pela mesma fonte.
+      // The new chapter arrived already downloaded by the same source.
       final novel = (await db.novels()).firstWhere((n) => n.slug == 'a');
       expect(novel.downloaded, greaterThan(0));
     },
   );
 
-  test('fonte bloqueada entra na lista das que pedem verificação', () async {
+  test('blocked source joins the list of those needing verification', () async {
     final id = await db.addNovel(
       const NovelInfo('b', 'b', '', 'https://y.example/b/1'),
       const [ChapterRef('C1', 'https://y.example/b/1')],
@@ -363,13 +363,13 @@ void main() {
     expect(r.blocked, isTrue);
   });
 
-  test('fonte em português não passa pela tradução automática', () {
+  test('a Portuguese source skips automatic translation', () {
     expect(translatesSource(_FakeSource('x')), isTrue); // "en"
     expect(translatesSource(_FakeSource('x', lang: 'pt-BR')), isFalse);
     expect(translatesSource(_FakeSource('x', lang: 'PT')), isFalse);
   });
   test(
-    'duas obras com a página quebrada não fazem pular o resto da fonte',
+    'two novels with a broken page do not get the rest of the source skipped',
     () async {
       final source = _FakeSource('s', chapters: 2, broken: {'a', 'b'});
       final registry = SourceRegistry()..set([source], {'s'});
@@ -394,7 +394,7 @@ class _FakeSource implements Source {
   final int total;
   final bool fails, isBlocked;
 
-  /// Obras cuja página está quebrada (o resto da fonte responde bem).
+  /// Novels whose page is broken (the rest of the source responds fine).
   final Set<String> broken;
   int calls = 0;
   _FakeSource(

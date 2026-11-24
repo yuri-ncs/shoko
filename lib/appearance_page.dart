@@ -6,11 +6,11 @@ import 'package:material_ui/material_ui.dart';
 import 'main.dart' show db;
 import 'theme.dart';
 
-/// Tela 11: tema do app e cor de destaque, com prévia ao vivo.
-/// O ícone troca na hora por um alias da activity (canal `shoko/window`).
+/// Screen 11: app theme and accent color, with a live preview.
+/// The icon switches instantly via an activity alias (`shoko/window` channel).
 const appIconKey = 'app_icon';
 
-/// (rótulo, alias Android, arquivo). Retícula fica de fora até a arte chegar.
+/// (label, Android alias, file). Retícula stays out until the artwork arrives.
 const appIcons = [
   ('Editorial', 'Editorial', 'editorial'),
   ('Coral', 'Coral', 'coral'),
@@ -40,7 +40,7 @@ class _AppearancePageState extends State<AppearancePage> {
     try {
       await const MethodChannel('shoko/window').invokeMethod('icon', alias);
     } on PlatformException {
-      return; // sem troca, sem gravar
+      return; // no change, nothing to save
     } on MissingPluginException {
       return;
     }
@@ -382,7 +382,7 @@ class _AppearancePageState extends State<AppearancePage> {
                             decoration: BoxDecoration(
                               color: color,
                               shape: BoxShape.circle,
-                              // Anel duplo no selecionado: fundo da tela e depois a própria cor.
+                              // Selected gets a double ring: background, then the color itself.
                               boxShadow: label == accentName
                                   ? [
                                       BoxShadow(color: color, spreadRadius: 5),

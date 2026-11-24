@@ -12,8 +12,8 @@ import 'reader_page.dart';
 import 'shell.dart' show libraryChanged, shellTab;
 import 'theme.dart';
 
-/// Aba Início (tela 02): continuar lendo e capítulos novos.
-/// O "destaque da semana" depende de um catálogo que o app ainda não tem.
+/// Início tab (screen 02): continue reading and new chapters.
+/// The "destaque da semana" depends on a catalog the app doesn't have yet.
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -23,8 +23,8 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   List<NovelRow> _novels = [];
-  bool _loaded = false; // até a primeira resposta do banco, mostra o esqueleto
-  int _unread = 0; // avisos não lidos na central
+  bool _loaded = false; // until the database's first answer, shows the skeleton
+  int _unread = 0; // unread notices in the inbox
 
   bool get _offline => offline.value;
 
@@ -100,7 +100,7 @@ class _HomePageState extends State<HomePage> {
               decoration: BoxDecoration(
                 color: scheme.surfaceContainer,
                 borderRadius: BorderRadius.circular(18),
-                // Tema claro: cartão branco com uma sombra curta.
+                // Light theme: white card with a short shadow.
                 boxShadow: palette.light
                     ? const [
                         BoxShadow(
@@ -142,7 +142,7 @@ class _HomePageState extends State<HomePage> {
                           SizedBox(height: 4),
                           Text(
                             n.title,
-                            // Com a linha de progresso embaixo, o título cabe em uma linha.
+                            // With the progress row below, the title fits on one line.
                             maxLines: n.stoppedAt.isEmpty && !_offline ? 2 : 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -151,7 +151,7 @@ class _HomePageState extends State<HomePage> {
                               height: 1.2,
                             ),
                           ),
-                          // Onde parou no capítulo (tela 02: "38% · …").
+                          // Position in the chapter (screen 02: "38% · …").
                           if (!_offline && n.stoppedAt.isNotEmpty) ...[
                             SizedBox(height: 4),
                             Text(
@@ -328,7 +328,7 @@ class _HomePageState extends State<HomePage> {
                   tooltip: 'Buscar',
                   onPressed: () => shellTab.value = 2,
                 ),
-                // Sino: abre a central; o ponto só aparece com itens não lidos.
+                // Bell: opens the inbox; the dot only shows with unread items.
                 Stack(
                   children: [
                     IconButton(
@@ -344,7 +344,7 @@ class _HomePageState extends State<HomePage> {
                         right: 10,
                         child: IgnorePointer(
                           child: Container(
-                            // 8 de ponto mais 2 de anel na cor do fundo.
+                            // 8 of dot plus 2 of background-colored ring.
                             width: 12,
                             height: 12,
                             decoration: BoxDecoration(
@@ -409,7 +409,7 @@ class _HomePageState extends State<HomePage> {
               child: Column(children: const [SkeletonRow(), SkeletonRow()]),
             )
           else if (_offline && reading.isNotEmpty)
-            // Sem internet: cartões empilhados, na largura da tela.
+            // Offline: stacked cards, at screen width.
             Padding(
               padding: EdgeInsets.symmetric(horizontal: 22),
               child: Column(

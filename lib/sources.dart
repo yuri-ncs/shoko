@@ -10,12 +10,12 @@ import 'script_source.dart';
 import 'session.dart' show customUserAgent;
 import 'source.dart';
 
-/// Id da fonte de fábrica; reservado (nenhum repositório pode usá-lo).
+/// Id of the built-in source; reserved (no repository may use it).
 const builtinSourceId = 'freewebnovel';
 
-/// A fonte de fábrica: o código que o app sempre teve, atrás do contrato.
+/// The built-in source: the code the app always had, behind the contract.
 class FreewebnovelSource implements Source, ListingSource {
-  /// Só os testes passam um cliente; no app vale o `httpClient` global.
+  /// Only tests pass a client; in the app the global `httpClient` is used.
   final http.Client? client;
   const FreewebnovelSource({this.client});
 
@@ -59,19 +59,19 @@ class FreewebnovelSource implements Source, ListingSource {
   }
 }
 
-/// As fontes instaladas. Carregado do banco ao abrir o app e na tarefa de
-/// segundo plano.
+/// The installed sources. Loaded from the database when the app opens and in
+/// the background task.
 class SourceRegistry {
   var _all = <Source>[const FreewebnovelSource()];
   var _enabled = <String>{builtinSourceId};
 
-  /// [all] na ordem de prioridade; [enabledIds] são as que entram na busca.
+  /// [all] in priority order; [enabledIds] are the ones included in search.
   void set(List<Source> all, Set<String> enabledIds) {
     _all = all;
     _enabled = enabledIds;
   }
 
-  /// A fonte de uma obra, ligada ou não: desligar só tira da busca.
+  /// A novel's source, enabled or not: disabling only removes it from search.
   Source? byId(String id) {
     for (final s in _all) {
       if (s.id == id) return s;
@@ -86,8 +86,8 @@ class SourceRegistry {
 
 final sourceRegistry = SourceRegistry();
 
-/// Monta o registro a partir do banco: na abertura do app, na tarefa de
-/// segundo plano e sempre que as fontes mudam.
+/// Builds the registry from the database: when the app opens, in the
+/// background task and whenever the sources change.
 Future<void> loadSources(Db db) async {
   final rows = await db.sources();
   final all = <Source>[];
@@ -121,8 +121,8 @@ Future<Source?> _build(Db db, SourceRow row) async {
 
 const _stuckKey = 'sources_stuck';
 
-/// Fontes que travaram o navegador interno. Ficam desligadas e não são
-/// carregadas até o dono ligá-las de novo na tela Fontes.
+/// Sources that hung the internal browser. They stay disabled and aren't
+/// loaded until the owner enables them again on the Fontes screen.
 Future<Set<String>> stuckSources(Db db) async {
   try {
     return (jsonDecode(await db.getSetting(_stuckKey) ?? '[]') as List)
@@ -147,7 +147,7 @@ Future<void> markStuck(Db db, SourceRow row, {bool stuck = true}) async {
   );
 }
 
-/// Onde resolver a verificação de navegador de uma fonte.
+/// Where to solve a source's browser check.
 String sourceOrigin(String? sourceId, {SourceRegistry? registry}) {
   final source = sourceId == null
       ? null
@@ -155,13 +155,13 @@ String sourceOrigin(String? sourceId, {SourceRegistry? registry}) {
   return source is ScriptSource ? source.origin : fwn.baseUrl;
 }
 
-/// O que uma fonte respondeu à busca: resultados, ou o motivo da falha.
+/// What a source answered to the search: results, or the reason it failed.
 class SourceResults {
   final Source source;
   final List<SearchResult> results;
   final String? error;
 
-  /// A fonte pediu verificação de navegador.
+  /// The source asked for a browser check.
   final bool blocked;
   const SourceResults(
     this.source, {
@@ -171,9 +171,9 @@ class SourceResults {
   });
 }
 
-/// Busca [query] em todas as fontes ligadas, ao mesmo tempo, e devolve um
-/// grupo por fonte, na ordem de prioridade. Fonte que falha vira um grupo com
-/// [SourceResults.error]; as outras seguem.
+/// Searches [query] in all enabled sources, at the same time, and returns one
+/// group per source, in priority order. A source that fails becomes a group
+/// with [SourceResults.error]; the others carry on.
 Future<List<SourceResults>> searchAll(
   String query, {
   SourceRegistry? registry,
@@ -192,11 +192,11 @@ Future<List<SourceResults>> searchAll(
     }(),
 ]);
 
-/// "Idiomas das obras" (tela 48): os idiomas cujas fontes entram na busca e
-/// no Explorar. Sem ajuste = todos.
+/// "Idiomas das obras" (screen 48): the languages whose sources are included
+/// in search and in Explorar. No setting = all.
 const contentLangsKey = 'content_langs';
 
-/// "pt-BR" e "pt" são o mesmo idioma para este filtro.
+/// "pt-BR" and "pt" are the same language for this filter.
 String langOf(String lang) => lang.split(RegExp('[-_]')).first.toLowerCase();
 
 Future<Set<String>?> contentLangs(Db db) async {

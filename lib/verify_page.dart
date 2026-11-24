@@ -5,8 +5,8 @@ import 'freewebnovel.dart';
 import 'main.dart' show db;
 import 'session.dart';
 
-/// Abre a verificação e devolve true se o dono a concluiu.
-/// [origin] é o site a verificar; sem ele, o da fonte de fábrica.
+/// Opens the verification and returns true if the user completed it.
+/// [origin] is the site to verify; without it, the built-in source's site.
 Future<bool> verifySite(BuildContext context, {String? origin}) async =>
     await Navigator.push(
       context,
@@ -14,8 +14,8 @@ Future<bool> verifySite(BuildContext context, {String? origin}) async =>
     ) ==
     true;
 
-/// O site abre num WebView visível para o dono resolver o desafio. Os cookies
-/// ficam no WebView do aparelho, o mesmo que o BrowserClient usa.
+/// The site opens in a visible WebView for the user to solve the challenge.
+/// Cookies stay in the device's WebView, the same one BrowserClient uses.
 class VerifyPage extends StatefulWidget {
   final String? origin;
   const VerifyPage({super.key, this.origin});
@@ -73,9 +73,9 @@ class _VerifyPageState extends State<VerifyPage> {
   }
 }
 
-/// Abre [url] no navegador de dentro do app: a página original da obra ou do
-/// capítulo, com os mesmos cookies das fontes. Serve para conferir quando uma
-/// fonte falha e para ver o que o site mostra de verdade.
+/// Opens [url] in the in-app browser: the original page of the novel or
+/// chapter, with the same cookies as the sources. Useful for checking when a
+/// source fails and for seeing what the site actually shows.
 Future<void> openInBrowser(BuildContext context, String url) => Navigator.push(
   context,
   MaterialPageRoute<void>(builder: (_) => _BrowserPage(url)),

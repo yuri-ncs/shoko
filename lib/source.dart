@@ -2,33 +2,33 @@ import 'dart:typed_data';
 
 import 'models.dart';
 
-/// De onde as obras vêm. Tudo o que o app precisa de um site passa por aqui:
-/// nenhuma tela ou tarefa chama o site direto.
+/// Where the novels come from. Everything the app needs from a site goes
+/// through here: no screen or task calls the site directly.
 abstract class Source {
-  /// Estável e único: "freewebnovel", "fulano/site-x".
+  /// Stable and unique: "freewebnovel", "someone/site-x".
   String get id;
   String get name;
 
-  /// Idioma do conteúdo ("en", "pt-BR"…).
+  /// Language of the content ("en", "pt-BR"…).
   String get lang;
 
   Future<List<SearchResult>> search(String query);
 
-  /// [key] identifica a obra dentro da fonte (o "slug" no banco).
+  /// [key] identifies the novel within the source (the "slug" in the database).
   Future<NovelInfo> novel(String key);
 
-  /// Capítulos em ordem crescente. Com [afterUrl], só os posteriores a ele; se
-  /// ele não existir mais na fonte, pode vir a lista inteira (o app ignora os
-  /// que já tem).
+  /// Chapters in ascending order. With [afterUrl], only those after it; if it
+  /// no longer exists in the source, the whole list may come (the app ignores
+  /// the ones it already has).
   Future<List<ChapterRef>> chapters(String key, {String? afterUrl});
 
   Future<ChapterContent> chapter(String url);
 
-  /// Bytes da capa, ou null se não der para buscar.
+  /// Bytes of the cover, or null if it can't be fetched.
   Future<Uint8List?> cover(String url);
 }
 
-/// A obra é de uma fonte que não está mais instalada.
+/// The novel is from a source that is no longer installed.
 class SourceMissing implements Exception {
   final String sourceId;
   const SourceMissing(this.sourceId);
@@ -36,12 +36,12 @@ class SourceMissing implements Exception {
   String toString() => 'SourceMissing: $sourceId';
 }
 
-/// Listas que uma fonte pode oferecer além da busca.
+/// Lists a source can offer besides search.
 const sourceLists = {'popular': 'Populares', 'latest': 'Recentes'};
 
-/// Fonte que sabe listar obras sem busca. É opcional: o Explorar só mostra as
-/// listas das fontes que implementam isto.
+/// Source that can list novels without a search. It's optional: Explorar only
+/// shows the lists of the sources that implement this.
 abstract interface class ListingSource {
-  /// [kind] é uma chave de [sourceLists]. Null = a fonte não tem essa lista.
+  /// [kind] is a key of [sourceLists]. Null = the source has no such list.
   Future<List<SearchResult>?> list(String kind);
 }

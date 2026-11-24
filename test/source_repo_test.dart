@@ -7,7 +7,7 @@ import 'package:shoko/source_repo.dart';
 
 final _from = Uri.parse('https://repo.example/shoko.json');
 const _sha =
-    'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'; // de ''
+    'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'; // of ''
 
 Map<String, Object?> _source([Map<String, Object?> over = const {}]) => {
   'id': 'fulano/site-x',
@@ -25,7 +25,7 @@ String _repo(List<Map<String, Object?>> sources) =>
 
 void main() {
   group('parseRepo', () {
-    test('repositório válido', () {
+    test('valid repository', () {
       final repo = parseRepo(_repo([_source()]), _from);
       expect(repo.name, 'Fontes do Fulano');
       final s = repo.sources.single;
@@ -38,7 +38,7 @@ void main() {
       expect(s.sha256, _sha);
     });
 
-    test('recusa com o motivo', () {
+    test('rejects with the reason', () {
       String why(String json, [Uri? from]) {
         try {
           parseRepo(json, from ?? _from);
@@ -116,13 +116,13 @@ void main() {
     });
   });
 
-  test('scriptMatches confere o sha256 do script', () {
+  test('scriptMatches checks the sha256 of the script', () {
     expect(scriptMatches('', _sha), isTrue);
     expect(scriptMatches('', _sha.toUpperCase()), isTrue);
     expect(scriptMatches('outro', _sha), isFalse);
   });
 
-  group('resultado de script', () {
+  group('script result', () {
     const origins = ['https://site-x.example'];
     String url(String path) => 'https://site-x.example$path';
     Matcher refuses(String field) => throwsA(
@@ -133,7 +133,7 @@ void main() {
       ),
     );
 
-    test('busca', () {
+    test('search', () {
       final r = checkSearch(
         [
           {'key': 'obra', 'title': 'Obra', 'coverUrl': url('/c.jpg')},
@@ -166,12 +166,12 @@ void main() {
       );
     });
 
-    test('obra', () {
+    test('novel', () {
       final n = checkNovelInfo(
         {
           'title': 'Obra',
           'coverUrl':
-              'https://outro.example/c.jpg', // fora das origens: fica sem capa
+              'https://outro.example/c.jpg', // outside the origins: no cover
           'latestChapterUrl': url('/obra/2'),
           'author': 'Autora',
           'url': url('/obra'),
@@ -198,7 +198,7 @@ void main() {
       expect(() => checkNovelInfo('texto', 'k', origins), refuses('objeto'));
     });
 
-    test('capítulos', () {
+    test('chapters', () {
       final list = checkChapters([
         {'title': 'C1', 'url': url('/obra/1')},
         {'title': 'C2', 'url': url('/obra/2')},
@@ -225,7 +225,7 @@ void main() {
       );
     });
 
-    test('capítulo', () {
+    test('chapter', () {
       final c = checkChapter({'title': 'C1', 'text': 'Um.\n\nDois.'});
       expect([c.title, c.text], ['C1', 'Um.\n\nDois.']);
       expect(() => checkChapter({'title': 'C1'}), refuses('text'));
@@ -241,8 +241,8 @@ void main() {
     });
   });
 
-  test('o exemplo de tool/ é um repositório válido e o sha256 confere', () {
-    const dir = 'tool/fontes-exemplo';
+  test('the example in tool/ is a valid repository and the sha256 matches', () {
+    const dir = 'tool/sources-example';
     final repo = parseRepo(
       File('$dir/shoko.json').readAsStringSync(),
       Uri.parse('https://meu.exemplo/fontes/shoko.json'),
@@ -250,7 +250,7 @@ void main() {
     final s = repo.sources.single;
     expect(s.id, 'exemplo/freewebnovel');
     expect(s.origins, ['https://freewebnovel.com']);
-    // Caminho relativo: o script mora ao lado do .json, onde quer que seja.
+    // Relative path: the script lives next to the .json, wherever that is.
     expect(
       s.scriptUrl.toString(),
       'https://meu.exemplo/fontes/freewebnovel.js',
@@ -258,11 +258,11 @@ void main() {
     expect(
       scriptMatches(File('$dir/freewebnovel.js').readAsStringSync(), s.sha256),
       isTrue,
-      reason: 'mudou o script? rode sha256sum e atualize o shoko.json',
+      reason: 'changed the script? run sha256sum and update shoko.json',
     );
   });
 
-  test('script relativo vale; http absoluto continua recusado', () {
+  test('relative script is fine; absolute http is still rejected', () {
     String repo(String script) => jsonEncode({
       'sources': [
         {
@@ -287,7 +287,7 @@ void main() {
     );
   });
 
-  test('endereço de script impossível vira erro de repositório', () {
+  test('impossible script address becomes a repository error', () {
     final json = jsonEncode({
       'sources': [
         {
@@ -308,7 +308,7 @@ void main() {
   });
 
   test(
-    'fonte num arquivo só: o cabeçalho do .js faz as vezes do repositório',
+    'source in a single file: the .js header stands in for the repository',
     () {
       const script = '''
 // ==ShokoSource==
@@ -332,10 +332,10 @@ registerSource({});
         'https://cdn.site-x.example',
       ]);
       expect(s.scriptUrl.pathSegments.last, 'site-x.js');
-      // O sha256 é o do próprio arquivo: é com ele que a fonte fica guardada.
+      // The sha256 is that of the file itself: the source is stored with it.
       expect(scriptMatches(script, s.sha256), isTrue);
 
-      // Sem cabeçalho, campo faltando, origem sem HTTPS e id reservado: recusa.
+      // No header, missing field, non-HTTPS origin and reserved id: rejected.
       for (final bad in [
         'registerSource({});',
         script.replaceFirst(RegExp(r'// @id.*\n'), ''),
@@ -353,9 +353,9 @@ registerSource({});
   );
 
   test(
-    'o .js de exemplo também vale sozinho, com os mesmos dados do .json',
+    'the example .js also works on its own, with the same data as the .json',
     () {
-      const dir = 'tool/fontes-exemplo';
+      const dir = 'tool/sources-example';
       final alone = parseSourceFile(
         File('$dir/freewebnovel.js').readAsStringSync(),
         'freewebnovel.js',
@@ -385,7 +385,7 @@ registerSource({});
   );
 
   test(
-    'data do capítulo é opcional: aceita ISO ou milissegundos, ignora lixo',
+    'chapter date is optional: accepts ISO or milliseconds, ignores garbage',
     () {
       const origins = ['https://x.example'];
       final list = checkChapters([
@@ -408,8 +408,8 @@ registerSource({});
     },
   );
 
-  test('as fontes de tool/fontes se instalam sozinhas (cabeçalho válido)', () {
-    final files = Directory('tool/fontes')
+  test('the sources in tool/sources install on their own (valid header)', () {
+    final files = Directory('tool/sources')
         .listSync(recursive: true)
         .whereType<File>()
         .where((f) => f.path.endsWith('.js'));

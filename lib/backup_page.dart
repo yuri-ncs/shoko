@@ -14,15 +14,15 @@ import 'settings_widgets.dart';
 import 'sources.dart' show loadSources;
 import 'theme.dart';
 
-/// Tela 15: backup e restauração em arquivo. Tudo fica no aparelho.
-/// O backup automático do design ainda não existe.
-/// Ajustes do backup automático (tela 15).
+/// Screen 15: backup and restore to a file. Everything stays on the device.
+/// The automatic backup from the design doesn't exist yet.
+/// Automatic backup settings (screen 15).
 const autoBackupKey = 'backup_auto',
     autoBackupDaysKey =
-        'backup_days', // 1, 7 ou 30
+        'backup_days', // 1, 7 or 30
     _autoBackupAtKey = 'backup_auto_at';
 
-/// Vence quando passou o intervalo desde o último automático.
+/// Due once the interval since the last automatic one has passed.
 bool autoBackupDue(DateTime now, int? lastMillis, int days) =>
     lastMillis == null ||
     now.difference(DateTime.fromMillisecondsSinceEpoch(lastMillis)).inHours >=
@@ -31,8 +31,8 @@ bool autoBackupDue(DateTime now, int? lastMillis, int days) =>
 String _stamp(DateTime t) =>
     '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
 
-/// Grava um arquivo em Downloads/Shoko pelo sistema, sem pedir permissão.
-/// Com [share], abre a folha de compartilhar. Devolve se gravou.
+/// Writes a file to Downloads/Shoko through the system, no permission prompt.
+/// With [share], opens the share sheet. Returns whether it was written.
 Future<bool> saveToDownloads(
   String name,
   List<int> bytes, {
@@ -58,9 +58,9 @@ Future<bool> saveToDownloads(
   }
 }
 
-/// Backup automático: roda ao abrir o app quando o intervalo venceu. Guarda os
-/// três mais recentes em Downloads/Shoko (biblioteca, progresso e ajustes; os
-/// capítulos baixados ficam de fora para o arquivo continuar pequeno).
+/// Automatic backup: runs when the app opens and the interval is due. Keeps
+/// the three most recent in Downloads/Shoko (library, progress and settings;
+/// downloaded chapters are left out so the file stays small).
 Future<void> maybeAutoBackup(Db db) async {
   if (await db.getSetting(autoBackupKey) != '1') return;
   final days = int.tryParse(await db.getSetting(autoBackupDaysKey) ?? '') ?? 7;
@@ -109,7 +109,7 @@ class _BackupPageState extends State<BackupPage> {
   bool _progress = true, _settings = true, _content = false, _running = false;
   bool _auto = false;
   int _autoDays = 7;
-  String? _savedName; // nome do arquivo do backup recém-criado
+  String? _savedName; // file name of the backup just created
   DateTime? _last;
   int _novels = 0, _downloadBytes = 0;
 
@@ -159,7 +159,7 @@ class _BackupPageState extends State<BackupPage> {
         bytes: Uint8List.fromList(utf8.encode(jsonEncode(data))),
         mimeType: 'application/json',
       );
-      if (saved == null) return; // o dono cancelou a escolha do local
+      if (saved == null) return; // the user cancelled the location picker
       await db.setSetting(lastBackupKey, '${now.millisecondsSinceEpoch}');
       if (mounted) {
         setState(() {
@@ -182,11 +182,11 @@ class _BackupPageState extends State<BackupPage> {
         jsonDecode(utf8.decode(bytes)),
         DateTime.now(),
       );
-      await loadSources(db); // o backup pode ter trazido fontes
+      await loadSources(db); // the backup may have brought sources
       final sources = (await db.sources()).length - before;
       libraryChanged.value++;
       await _load();
-      // Fonte é código de terceiros: o dono fica sabendo que entrou.
+      // A source is third-party code: the user is told it came in.
       _say(
         'Backup restaurado: $added obra(s) adicionada(s)'
         '${sources > 0 ? ' e $sources fonte(s) de script — confira em Configurações → Fontes' : ''}',

@@ -25,9 +25,10 @@ import 'tour.dart';
 late final Db db;
 final navigatorKey = GlobalKey<NavigatorState>();
 
-/// Abre a tela da novel; se ela não existe mais (notificação antiga), não faz nada.
-/// Abre a obra tocada na notificação; com [read] ("Ler agora"), vai direto
-/// ao capítulo onde você parou, ou ao seguinte se ele já foi lido.
+/// Opens the novel's screen; if it no longer exists (old notification), does
+/// nothing. Opens the novel tapped in the notification; with [read] ("Ler
+/// agora"), goes straight to the chapter where you stopped, or to the next
+/// one if it has already been read.
 Future<void> openNovel(int novelId, [bool read = false]) async {
   final novel = await db.novel(novelId);
   if (novel == null) return;
@@ -65,7 +66,8 @@ Future<void> main() async {
   final firstRun =
       await db.getSetting(onboardedKey) != '1' && (await db.novels()).isEmpty;
   WidgetsBinding.instance.addPostFrameCallback((_) async {
-    // Primeiro uso: apresentação antes de tudo. Quem já tem biblioteca não vê.
+    // First use: onboarding before anything else. Those who already have a
+    // library don't see it.
     if (firstRun) {
       await navigatorKey.currentState?.push(
         PageRouteBuilder<void>(
@@ -76,7 +78,8 @@ Future<void> main() async {
     }
     await lockIfNeeded();
     unawaited(runTourIfAsked());
-    // Novidades (tela 53): uma vez depois de atualizar; instalação nova só anota a versão.
+    // What's new (screen 53): once after updating; a fresh install only
+    // records the version.
     final version = (await PackageInfo.fromPlatform()).version;
     final seen = await db.getSetting(seenVersionKey);
     await db.setSetting(seenVersionKey, version);
@@ -87,9 +90,9 @@ Future<void> main() async {
     }
   });
   unawaited(scheduleDaily(db));
-  // Trocar de aba recarrega as telas: o que mudou numa aparece na outra.
+  // Switching tabs reloads the screens: what changed in one shows in the other.
   shellTab.addListener(() => libraryChanged.value++);
-  // Diagnóstico: uma checagem em segundo plano pedida de fora do app.
+  // Diagnostics: a background check requested from outside the app.
   if (kDebugMode && await db.getSetting('debug_bg_once') == '1') {
     await db.setSetting('debug_bg_once', '0');
     unawaited(runBackgroundCheckNow());
@@ -132,7 +135,8 @@ class _ShokoAppState extends State<ShokoApp> with WidgetsBindingObserver {
     }
   }
 
-  /// Tema "Sistema": acompanha o aparelho quando ele troca entre claro e escuro.
+  /// "Sistema" theme: follows the device when it switches between light and
+  /// dark.
   @override
   void didChangePlatformBrightness() {
     if (appThemeId == 'system') {
@@ -160,7 +164,8 @@ class _ShokoAppState extends State<ShokoApp> with WidgetsBindingObserver {
   );
 }
 
-/// Procura capítulos novos ao abrir e ao voltar para o app (ver [checkOnOpen]).
+/// Looks for new chapters when opening and returning to the app (see
+/// [checkOnOpen]).
 void _checkNow() {
   unawaited(maybeAutoBackup(db));
   _checkOnOpen();
@@ -170,8 +175,9 @@ void _checkOnOpen() => unawaited(
   checkOnOpen(db, onNew: announceNew, onDone: () => libraryChanged.value++),
 );
 
-/// Voltar de qualquer tela recarrega as abas: o que mudou lá dentro (progresso,
-/// downloads, ajustes) aparece na hora, sem depender de cada tela avisar.
+/// Going back from any screen reloads the tabs: what changed in there
+/// (progress, downloads, settings) shows right away, without relying on each
+/// screen to notify.
 class _RefreshOnBack extends NavigatorObserver {
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>

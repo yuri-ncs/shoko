@@ -9,10 +9,10 @@ import 'shell.dart' show libraryChanged;
 import 'sources.dart';
 import 'theme.dart';
 
-/// Tela 32: trocar a fonte de uma obra sem perder o lugar dela na biblioteca.
-/// Busca o título em todas as fontes ligadas; o dono escolhe o resultado e o
-/// app troca a lista de capítulos. Do design ficaram de fora "manter na fonte
-/// antiga também" e "desfazer": a obra continua a mesma, só muda de onde vem.
+/// Screen 32: switch a novel's source without losing its place in the library.
+/// Searches the title on every enabled source; the user picks the result and
+/// the app swaps the chapter list. Left out from the design: "manter na fonte
+/// antiga também" and "desfazer": the novel is the same, only its origin changes.
 class MigratePage extends StatefulWidget {
   final int novelId;
   const MigratePage({super.key, required this.novelId});
@@ -49,7 +49,7 @@ class _MigrateState extends State<MigratePage> {
         for (final g in groups)
           SourceResults(
             g.source,
-            // A própria obra, na fonte atual, não é destino.
+            // The novel itself, on its current source, is not a destination.
             results: [
               for (final r in g.results)
                 if (!(r.sourceId == novel.source && r.slug == novel.slug)) r,

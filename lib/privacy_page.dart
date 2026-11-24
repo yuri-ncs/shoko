@@ -7,8 +7,8 @@ import 'shelves.dart';
 import 'settings_page.dart';
 import 'theme.dart';
 
-/// Tela 37: bloqueio, categorias ocultas e histórico.
-/// "Enviar relatórios de erro" não existe: o app não envia nada a ninguém.
+/// Screen 37: lock, hidden categories and history.
+/// "Enviar relatórios de erro" doesn't exist: the app sends nothing to anyone.
 class PrivacyPage extends StatefulWidget {
   const PrivacyPage({super.key});
 
@@ -73,11 +73,11 @@ class _PrivacyPageState extends State<PrivacyPage> {
       await _set(lockEnabledKey, '1');
       _say('Bloqueio ligado');
     } else {
-      // Desligar exige o PIN atual.
+      // Turning it off requires the current PIN.
       if (!await confirmPin(context)) return;
       await clearPin();
       await db.setSetting(lockEnabledKey, '0');
-      // Sem PIN não há como proteger categorias: voltam a aparecer.
+      // Without a PIN categories can't be protected: they show up again.
       for (final s in _hidden) {
         await setShelfHidden(db, s, false);
       }

@@ -16,9 +16,9 @@ import 'source_repo.dart';
 import 'sources.dart';
 import 'theme.dart';
 
-/// Tela 18: as fontes de onde as obras vêm. O app só traz a de fábrica; as
-/// outras o dono adiciona pelo endereço de um repositório. "Catálogo Shoko" e
-/// "Arquivos locais" do design não existem no app.
+/// Screen 18: the sources the novels come from. The app only ships the
+/// built-in one; the user adds others by a repository's address. The design's
+/// "Catálogo Shoko" and "Arquivos locais" don't exist in the app.
 class SourcesPage extends StatefulWidget {
   const SourcesPage({super.key});
 
@@ -40,7 +40,7 @@ class _SourcesState extends State<SourcesPage> {
   Future<void> _load() async {
     final rows = await db.sources();
     final stuck = await stuckSources(db);
-    await loadSources(db); // o registro acompanha o que a tela mudou
+    await loadSources(db); // the registry follows what the screen changed
     if (mounted) {
       setState(() {
         _rows = rows;
@@ -49,7 +49,7 @@ class _SourcesState extends State<SourcesPage> {
     }
   }
 
-  /// Só aqui o app fala com repositórios; nunca em segundo plano.
+  /// Only here does the app talk to repositories; never in the background.
   Future<void> _findUpdates({bool tell = false}) async {
     final found = await sourceUpdates(db);
     if (!mounted) return;
@@ -68,7 +68,7 @@ class _SourcesState extends State<SourcesPage> {
   }
 
   Future<void> _toggle(SourceRow row, bool on) async {
-    // Ligar de novo uma fonte que travou é dar outra chance a ela.
+    // Re-enabling a source that got stuck is giving it another chance.
     if (on) await markStuck(db, row, stuck: false);
     await db.setSourceEnabled(row.id, on);
     await _load();
@@ -101,7 +101,7 @@ class _SourcesState extends State<SourcesPage> {
     }
   }
 
-  /// As obras da fonte ficam na biblioteca, "sem fonte", até ela voltar.
+  /// The source's novels stay in the library, "sem fonte", until it comes back.
   Future<void> _remove(SourceRow row) async {
     final n = await db.novelsOfSource(row.id);
     if (!mounted) return;
@@ -183,7 +183,7 @@ class _SourcesState extends State<SourcesPage> {
                 'VERSÃO',
                 '${row.version} · ${row.lang.toUpperCase()} · ${row.id}',
               ),
-              // A versão nova pode mudar os sites: o dono vê antes de aceitar.
+              // The new version may change sites: shown to the user before accepting.
               if (update != null)
                 line(
                   'A VERSÃO ${update.version} USA',
@@ -428,7 +428,7 @@ class _SourcesState extends State<SourcesPage> {
                     final list = [...added];
                     list.insert(to, list.removeAt(from));
                     setState(() => _rows = [...builtin, ...list]);
-                    // A de fábrica fica sempre na frente.
+                    // The built-in one always comes first.
                     db
                         .reorderSources([for (final r in _rows) r.id])
                         .then((_) => _load());
@@ -483,15 +483,15 @@ class _Grabber extends StatelessWidget {
   );
 }
 
-/// Folha "Adicionar fonte": cola o endereço, o app baixa e confere o
-/// repositório, mostra o que vai entrar e só instala no toque do botão.
-/// Fecha com `true` se instalou.
+/// "Adicionar fonte" sheet: paste the address, the app downloads and checks
+/// the repository, shows what will come in and only installs on the button
+/// tap. Closes with `true` if it installed.
 class AddSourceSheet extends StatefulWidget {
-  /// Só os testes passam estes dois.
+  /// Only tests pass these two.
   final http.Client? client;
   final String initialUrl;
 
-  /// Só os testes: arquivos já "escolhidos" (nome -> conteúdo).
+  /// Tests only: files already "picked" (name -> content).
   final Map<String, String>? initialFiles;
   const AddSourceSheet({
     super.key,
@@ -511,7 +511,7 @@ class _AddSourceState extends State<AddSourceSheet> {
   Uri? _url;
   String? _error;
 
-  /// Instalação por arquivos do aparelho: nome -> conteúdo. Null = pela rede.
+  /// Install from device files: name -> content. Null = over the network.
   Map<String, String>? _files;
   bool _busy = false;
 
@@ -552,7 +552,7 @@ class _AddSourceState extends State<AddSourceSheet> {
     } on RepoException catch (e) {
       error = e.message;
     }
-    // Se o texto mudou enquanto baixava, esta resposta já não vale.
+    // If the text changed while downloading, this response no longer applies.
     if (!mounted || _field.text.trim() != text) return;
     setState(() {
       _busy = false;
@@ -562,15 +562,15 @@ class _AddSourceState extends State<AddSourceSheet> {
     });
   }
 
-  /// O dono escolhe o `.js` de uma fonte (ele se descreve no cabeçalho), ou o
-  /// `.json` de um repositório junto com os `.js` dele.
+  /// The user picks a source's `.js` (it describes itself in the header), or a
+  /// repository's `.json` together with its `.js` files.
   Future<void> _pickFiles() async {
     final picked = await FilePicker.pickFiles();
     if (picked.isEmpty || !mounted) return;
     final files = <String, String>{};
     for (final f in picked) {
       final bytes = await f.xFile.readAsBytes();
-      // Mesmo teto do que vem da rede: repositório e script são texto pequeno.
+      // Same cap as network content: repository and script are small text.
       if (bytes.length > 1024 * 1024) continue;
       files[f.name] = utf8.decode(bytes, allowMalformed: true);
     }
@@ -587,7 +587,7 @@ class _AddSourceState extends State<AddSourceSheet> {
         throw const RepoException('escolha só um arquivo .json por vez');
       }
       if (lists.isEmpty) {
-        // Sem repositório: cada .js traz os próprios dados no cabeçalho.
+        // No repository: each .js carries its own data in the header.
         final scripts = files.keys.where(
           (n) => n.toLowerCase().endsWith('.js'),
         );

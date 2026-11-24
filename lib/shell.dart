@@ -13,19 +13,19 @@ import 'library_page.dart';
 import 'profile_page.dart';
 import 'theme.dart';
 
-/// Incrementado sempre que a biblioteca muda (novel adicionada, removida,
-/// backup restaurado), para as abas recarregarem.
+/// Incremented whenever the library changes (novel added, removed, backup
+/// restored), so the tabs reload.
 final libraryChanged = ValueNotifier<int>(0);
 
-/// Aba atual; as telas trocam de aba escrevendo aqui (ex.: "Ver tudo").
+/// Current tab; screens switch tabs by writing here (e.g. "Ver tudo").
 final shellTab = ValueNotifier<int>(1);
 
-/// Esconde a ilha (a biblioteca mostra a barra de ações da seleção no lugar).
+/// Hides the island (the library shows the selection action bar instead).
 final islandHidden = ValueNotifier<bool>(false);
 
-/// Barra que ocupa o lugar da ilha (a de ações da seleção, na biblioteca).
-/// Fica aqui, e não dentro da tela, para ser desenhada por cima da faixa que
-/// esmaece o conteúdo; dentro da tela ela ficaria escurecida junto.
+/// Bar that takes the island's place (the selection action bar, in the
+/// library). It lives here, not inside the screen, so it is drawn on top of
+/// the strip that fades the content; inside the screen it would be dimmed too.
 final islandBar = ValueNotifier<Widget?>(null);
 
 const _tabs = [
@@ -36,7 +36,7 @@ const _tabs = [
   (Symbols.person_rounded, 'Perfil'),
 ];
 
-/// Casca do app: as cinco abas e a ilha flutuante no centro inferior.
+/// The app's shell: the five tabs and the floating island at bottom center.
 class Shell extends StatefulWidget {
   const Shell({super.key});
 
@@ -81,7 +81,7 @@ class _ShellState extends State<Shell> {
               ProfilePage(),
             ],
           ),
-          // Esmaece o conteúdo atrás da ilha.
+          // Fades the content behind the island.
           Positioned(
             left: 0,
             right: 0,
@@ -128,17 +128,18 @@ class _ShellState extends State<Shell> {
   }
 }
 
-// Molas do guia (seção 6): a da navegação e a da ilha mudando de forma.
+// The guide's springs (section 6): navigation's and the island changing shape.
 const _navSpring = SpringDescription(mass: 1, stiffness: 128, damping: 16.7);
 const _boxSpring = SpringDescription(mass: 1, stiffness: 143, damping: 14.8);
 
-/// Medidas da ilha em modo navegação: item ativo = 62 + largura do nome.
+/// The island's sizes in navigation mode: active item = 62 + name width.
 const _itemSize = 50.0, _itemGap = 2.0, _activeExtra = 62.0;
 
-/// A ilha ("Shoko Ilha", variação 1h): a pílula desliza com leve estica — a
-/// borda da frente sai 50 ms antes —, o nome antigo some desfocando e o novo
-/// surge nítido, tudo na mesma mola. Durante um download, a ilha muda de
-/// forma e mostra o progresso; um toque devolve a navegação.
+/// The island ("Shoko Ilha", variation 1h): the pill slides with a slight
+/// stretch — the leading edge leaves 50 ms earlier —, the old name blurs
+/// away and the new one comes in sharp, all on the same spring. During a
+/// download, the island changes shape and shows the progress; a tap brings
+/// the navigation back.
 class _Island extends StatefulWidget {
   final int index;
   final ValueChanged<int> onTap;
@@ -153,10 +154,10 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
   late final _trail = AnimationController.unbounded(vsync: this, value: 1);
   late final _box = AnimationController.unbounded(
     vsync: this,
-  ); // 0 = navegação, 1 = download
+  ); // 0 = navigation, 1 = download
   Timer? _trailDelay;
   bool _movingRight = true, _pressed = false, _dismissed = false;
-  // Geometria de onde a animação parte: larguras dos itens e bordas da pílula.
+  // Geometry the animation starts from: item widths and the pill's edges.
   List<double>? _fromWidths;
   double _fromLeft = 0, _fromRight = 0;
   List<double> _labelWidths = const [];
@@ -203,7 +204,7 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
     for (var k = 0; k < i; k++) widths[k] + _itemGap,
   ].fold(0.0, (a, b) => a + b);
 
-  /// Larguras e bordas da pílula neste instante, entre a origem e o destino.
+  /// The pill's widths and edges right now, between the origin and the target.
   ({List<double> widths, double left, double right}) _now(int active) {
     final to = _widths(active);
     final from = _fromWidths ?? to;
@@ -233,7 +234,7 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
   void didUpdateWidget(_Island old) {
     super.didUpdateWidget(old);
     if (old.index == widget.index || _labelWidths.isEmpty) return;
-    // Parte de onde a ilha está agora, mesmo no meio de outra troca.
+    // Starts from where the island is now, even in the middle of a switch.
     final now = _now(old.index);
     _fromWidths = now.widths;
     _fromLeft = now.left;
@@ -252,7 +253,7 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
     });
   }
 
-  /// A camada de navegação e a largura que ela ocupa agora.
+  /// The navigation layer and the width it takes up now.
   (Widget, double) _nav(ColorScheme scheme) {
     const labelStyle = TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
     final scaler = MediaQuery.textScalerOf(context);
@@ -269,7 +270,8 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
     final now = _now(widget.index);
     final inner =
         now.widths.fold(0.0, (a, b) => a + b) + _itemGap * (_tabs.length - 1);
-    // A mola passa do alvo; a pílula nunca sai da ilha: as bordas param nas dela.
+    // The spring overshoots; the pill never leaves the island: its edges stop
+    // at the island's.
     final pillLeft = now.left.clamp(0.0, inner);
     final pillRight = now.right.clamp(pillLeft, inner);
     final layer = SizedBox(
@@ -295,7 +297,7 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
                 if (i > 0) const SizedBox(width: _itemGap),
                 () {
                   final w = now.widths[i];
-                  // 0 = só o ícone, 1 = nome todo à mostra.
+                  // 0 = icon only, 1 = whole name showing.
                   final t =
                       ((w - _itemSize) /
                               (_activeExtra + _labelWidths[i] - _itemSize))
@@ -320,7 +322,8 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  // Solto, o ícone fica no centro dos 50; ativo, 16 de cada lado.
+                                  // Inactive, the icon sits at the center of
+                                  // the 50; active, 16 on each side.
                                   SizedBox(width: 13 + 3 * t),
                                   Icon(
                                     icon,
@@ -416,7 +419,7 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
     );
   }
 
-  /// Uma camada da ilha: some desfocando e encolhendo para .88.
+  /// A layer of the island: fades out blurring and shrinking to .88.
   Widget _layer(double visible, Widget child) => IgnorePointer(
     ignoring: visible < .5,
     child: Opacity(
@@ -453,7 +456,7 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
             scale: _pressed ? .97 : 1,
             duration: const Duration(milliseconds: 120),
             child: GestureDetector(
-              // Em modo download, um toque devolve a navegação.
+              // In download mode, a tap brings the navigation back.
               onTap: b > .5
                   ? () {
                       _dismissed = true;
@@ -489,7 +492,7 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
                       child: Stack(
                         alignment: Alignment.center,
                         children: [
-                          // A navegação não encolhe com a caixa: é cortada por ela.
+                          // Navigation doesn't shrink with the box: it's clipped.
                           _layer(
                             1 - b,
                             OverflowBox(

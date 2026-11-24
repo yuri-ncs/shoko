@@ -8,10 +8,10 @@ import 'theme.dart';
 
 const _nameKey = 'profile_name';
 
-/// Aba Perfil (tela 10): quem você é no topo e, logo abaixo, todas as
-/// configurações. É a mesma tela 42, sem botão intermediário: o design
-/// separava as duas com um cartão "Todas as configurações" e uma fileira de
-/// atalhos que repetiam o que a tela seguinte já mostrava.
+/// Perfil tab (screen 10): who you are at the top and, right below, all the
+/// settings. It's the same screen 42, with no button in between: the design
+/// split the two with a "Todas as configurações" card and a row of shortcuts
+/// that repeated what the next screen already showed.
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
 
@@ -39,7 +39,7 @@ class _ProfilePageState extends State<ProfilePage> {
     await _loadPrefs();
   }
 
-  /// Diálogo de um campo só; devolve o texto ou null se cancelado.
+  /// Single-field dialog; returns the text, or null if cancelled.
   Future<String?> _ask(
     String title,
     String initial, {
@@ -87,8 +87,8 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    // O Perfil é a própria tela de configurações, com quem você é no topo:
-    // sem botão intermediário nem atalhos repetindo o que está logo abaixo.
+    // Perfil is the settings screen itself, with who you are at the top:
+    // no button in between and no shortcuts repeating what's right below.
     return SettingsPage(
       header: Padding(
         padding: EdgeInsets.fromLTRB(22, 14, 22, 4),

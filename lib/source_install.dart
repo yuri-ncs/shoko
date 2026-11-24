@@ -7,9 +7,9 @@ import 'package:http/http.dart' as http;
 import 'db.dart';
 import 'source_repo.dart';
 
-const _maxBytes = 1024 * 1024; // repositório e script são texto pequeno
+const _maxBytes = 1024 * 1024; // repository and script are small text
 
-/// Baixa um texto por HTTPS, com prazo e tamanho máximo.
+/// Downloads a text over HTTPS, with a timeout and a maximum size.
 Future<String> _get(Uri url, http.Client? client, String what) async {
   if (url.scheme != 'https') {
     throw RepoException('$what precisa vir por HTTPS');
@@ -35,24 +35,25 @@ Future<String> _get(Uri url, http.Client? client, String what) async {
   }
 }
 
-/// "Endereço" das fontes instaladas de arquivos do aparelho.
+/// "Address" of the sources installed from files on the device.
 final fileRepo = Uri.parse('arquivo');
 
-/// Lê um `.json` de repositório escolhido no aparelho. Os scripts são
-/// procurados pelo nome entre os arquivos escolhidos junto.
+/// Reads a repository `.json` picked on the device. The scripts are looked
+/// up by name among the files picked along with it.
 Repo parseRepoFile(String json) =>
     parseRepo(json, Uri.parse('https://arquivo.invalid/shoko.json'));
 
-/// Baixa e confere o `.json` de um repositório. Não instala nada.
+/// Downloads and checks a repository's `.json`. Installs nothing.
 Future<Repo> fetchRepo(Uri url, {http.Client? client}) async =>
     parseRepo(await _get(url, client, 'o repositório'), url);
 
-/// Instala (ou atualiza) as fontes de [repo], baixado de [url]: baixa cada
-/// script, confere o sha256 e só então grava. Ou entram todas, ou nenhuma.
-/// Chamar isto é a confirmação do dono; nada aqui roda sozinho.
+/// Installs (or updates) the sources of [repo], downloaded from [url]:
+/// downloads each script, checks the sha256 and only then saves. Either all
+/// go in, or none. Calling this is the owner's confirmation; nothing here
+/// runs on its own.
 ///
-/// Com [files] (nome do arquivo -> conteúdo), os scripts vêm de arquivos
-/// escolhidos no aparelho em vez da rede; [url] é então [fileRepo].
+/// With [files] (file name -> content), the scripts come from files picked
+/// on the device instead of the network; [url] is then [fileRepo].
 Future<int> installRepo(
   Db db,
   Repo repo,
@@ -102,9 +103,9 @@ Future<int> installRepo(
   return repo.sources.length;
 }
 
-/// Versões novas das fontes instaladas, nos repositórios de onde vieram. Só
-/// lista: quem instala é [installRepo], quando o dono confirma. Repositório
-/// fora do ar é ignorado.
+/// New versions of the installed sources, in the repositories they came
+/// from. It only lists: [installRepo] is what installs, when the owner
+/// confirms. A repository that is down is ignored.
 Future<List<RepoSource>> sourceUpdates(Db db, {http.Client? client}) async {
   final installed = [
     for (final s in await db.sources())
@@ -112,7 +113,7 @@ Future<List<RepoSource>> sourceUpdates(Db db, {http.Client? client}) async {
   ];
   final updates = <RepoSource>[];
   for (final url in {for (final s in installed) s.repoUrl!}) {
-    if (url == '$fileRepo') continue; // veio de arquivo: não há onde procurar
+    if (url == '$fileRepo') continue; // came from a file: nowhere to look
     final Repo repo;
     try {
       repo = await fetchRepo(Uri.parse(url), client: client);
@@ -127,18 +128,18 @@ Future<List<RepoSource>> sourceUpdates(Db db, {http.Client? client}) async {
   return updates;
 }
 
-/// Uma fonte num arquivo só: o `.js` traz no começo um cabeçalho com o que o
-/// `.json` de um repositório diria.
+/// A source in a single file: the `.js` starts with a header carrying what a
+/// repository's `.json` would say.
 ///
 ///     // ==ShokoSource==
-///     // @id      fulano/site-x
+///     // @id      someone/site-x
 ///     // @name    Site X
 ///     // @lang    pt-BR
 ///     // @version 1
 ///     // @origin  https://site-x.example
 ///     // ==/ShokoSource==
 ///
-/// Passa pelas mesmas conferências de [parseRepo]; o sha256 é o do arquivo.
+/// Goes through the same checks as [parseRepo]; the sha256 is the file's.
 Repo parseSourceFile(String script, String fileName) {
   final block = RegExp(
     r'==ShokoSource==(.*?)==/ShokoSource==',

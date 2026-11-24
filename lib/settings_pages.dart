@@ -14,28 +14,28 @@ import 'theme.dart';
 import 'translation_settings.dart';
 import 'translator.dart';
 
-// Chaves dos ajustes novos do leitor e da biblioteca.
+// Keys for the new reader and library settings.
 const readerFollowAppKey = 'reader_follow_app',
     readerMarginKey =
-        'reader_margin', // 0 estreita, 1 média, 2 larga
+        'reader_margin', // 0 narrow, 1 medium, 2 wide
     readerJustifyKey = 'reader_justify',
     readerProgressKey =
-        'reader_progress', // ligado por padrão
+        'reader_progress', // on by default
     readerLineKey = 'line_height',
     readerModeKey =
-        'reader_mode', // '0' rolagem, '1' páginas
-    readerHoldOriginalKey = 'reader_hold_original'; // ligado por padrão
+        'reader_mode', // '0' scroll, '1' pages
+    readerHoldOriginalKey = 'reader_hold_original'; // on by default
 const libLayoutKey =
-        'lib_layout', // 0 grade, 1 compacta, 2 lista
+        'lib_layout', // 0 grid, 1 compact, 2 list
     libColsKey = 'lib_cols',
     libBadgeKey =
-        'lib_badge', // ligado por padrão
+        'lib_badge', // on by default
     libTypeKey =
-        'lib_type', // ligado por padrão
+        'lib_type', // on by default
     libSortKey = 'lib_sort',
-    addShelfKey = 'add_shelf'; // 'ask' ou o nome da categoria
+    addShelfKey = 'add_shelf'; // 'ask' or the category name
 
-/// Margens laterais do texto no leitor, por [readerMarginKey].
+/// Side margins of the text in the reader, by [readerMarginKey].
 const readerMargins = [18.0, 28.0, 38.0];
 
 const librarySorts = [
@@ -55,7 +55,7 @@ Widget _page(String title, List<Widget> children) => Scaffold(
   ),
 );
 
-/// Tela 44: padrões do leitor de novel, com prévia ao vivo.
+/// Screen 44: novel reader defaults, with a live preview.
 class NovelReaderSettingsPage extends StatefulWidget {
   const NovelReaderSettingsPage({super.key});
 
@@ -358,7 +358,7 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
       );
 }
 
-/// Tela 45: atualização automática e exibição da biblioteca.
+/// Screen 45: automatic updates and library display.
 class LibrarySettingsPage extends StatefulWidget {
   const LibrarySettingsPage({super.key});
 
@@ -399,13 +399,13 @@ class _LibrarySettingsState extends State<LibrarySettingsPage> with Prefs {
     });
   }
 
-  /// Ajustes da checagem em segundo plano: grava e reagenda.
+  /// Background check settings: saves and reschedules.
   Future<void> _check(String key, String value) async {
     await setPref(key, value);
     await scheduleDaily(db, changed: true);
   }
 
-  /// Ajustes de exibição: grava e avisa a Biblioteca.
+  /// Display settings: saves and notifies the Biblioteca.
   Future<void> _show(String key, String value) async {
     await setPref(key, value);
     libraryChanged.value++;
@@ -605,7 +605,7 @@ class _LibrarySettingsState extends State<LibrarySettingsPage> with Prefs {
   );
 }
 
-/// Tela 46: criar, reordenar, renomear e apagar categorias.
+/// Screen 46: create, reorder, rename and delete categories.
 class CategoriesPage extends StatefulWidget {
   const CategoriesPage({super.key});
 
@@ -671,7 +671,7 @@ class _CategoriesState extends State<CategoriesPage> {
     await _save([for (final s in _custom) s == old ? name : s]);
   }
 
-  /// Apagar a categoria não apaga as obras: elas voltam para "Lendo".
+  /// Deleting the category doesn't delete the novels: they go back to "Lendo".
   Future<void> _delete(String name) async {
     await db.moveShelf(name, defaultShelves.first);
     await setShelfHidden(db, name, false);
@@ -807,8 +807,8 @@ class _CategoriesState extends State<CategoriesPage> {
   ]);
 }
 
-/// Tela 47: rede e downloads automáticos.
-/// Simultâneos, qualidade, pasta e formato são de mangá: novels guardam só texto.
+/// Screen 47: network and automatic downloads.
+/// Concurrent, quality, folder and format are manga things: novels store only text.
 class DownloadSettingsPage extends StatefulWidget {
   const DownloadSettingsPage({super.key});
 

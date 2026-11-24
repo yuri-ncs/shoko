@@ -1,4 +1,4 @@
-/// Bloqueio do app por PIN ou digital (telas 26 e 37).
+/// App lock by PIN or fingerprint (screens 26 and 37).
 library;
 
 import 'package:flutter/services.dart';
@@ -14,16 +14,16 @@ import 'theme.dart';
 
 const lockEnabledKey = 'lock_enabled', lockBioKey = 'lock_bio';
 const lockAfterKey =
-    'lock_after'; // segundos em segundo plano antes de pedir o PIN de novo
+    'lock_after'; // seconds in the background before asking for the PIN again
 const hideInRecentsKey = 'hide_in_recents';
 
-/// Opções de "Bloquear após": rótulo e segundos.
+/// Options of "Bloquear após": label and seconds.
 const lockAfterOptions = [('Na hora', 0), ('1 min', 60), ('5 min', 300)];
 
 const _secrets = FlutterSecureStorage();
 const _window = MethodChannel(
   'shoko/window',
-); // implementado em MainActivity.kt
+); // implemented in MainActivity.kt
 
 Future<String?> readPin() => _secrets.read(key: 'pin');
 Future<void> writePin(String pin) => _secrets.write(key: 'pin', value: pin);
@@ -32,7 +32,7 @@ Future<void> clearPin() => _secrets.delete(key: 'pin');
 Future<bool> lockEnabled() async =>
     await db.getSetting(lockEnabledKey) == '1' && await readPin() != null;
 
-/// Liga ou desliga o "Esconder na troca de apps".
+/// Turns "Esconder na troca de apps" on or off.
 Future<void> applyWindowSecure() async {
   try {
     await _window.invokeMethod<void>(
@@ -40,9 +40,9 @@ Future<void> applyWindowSecure() async {
       await db.getSetting(hideInRecentsKey) == '1',
     );
   } on PlatformException {
-    // sem suporte nesta plataforma: segue sem esconder
+    // not supported on this platform: carry on without hiding
   } on MissingPluginException {
-    // idem (testes, outras plataformas)
+    // same (tests, other platforms)
   }
 }
 
@@ -62,18 +62,18 @@ Future<bool> biometricUnlock() async {
       biometricOnly: true,
     );
   } on Exception {
-    return false; // sem digital cadastrada, cancelado ou bloqueado: cai no PIN
+    return false; // no fingerprint enrolled, canceled or locked out: use PIN
   }
 }
 
 bool _showing = false;
 DateTime? _leftAt;
 
-/// Chamado quando o app vai para segundo plano.
+/// Called when the app goes to the background.
 void noteAppPaused() => _leftAt = DateTime.now();
 
-/// Mostra a tela de bloqueio se o bloqueio estiver ligado. [resumed]: só
-/// bloqueia se o app ficou fora mais que o tempo de "Bloquear após".
+/// Shows the lock screen if the lock is on. [resumed]: only locks if the app
+/// was away longer than the "Bloquear após" time.
 Future<void> lockIfNeeded({bool resumed = false}) async {
   if (_showing || !await lockEnabled()) return;
   if (resumed) {
@@ -86,7 +86,7 @@ Future<void> lockIfNeeded({bool resumed = false}) async {
   final navigator = navigatorKey.currentState;
   if (navigator == null) return;
   _showing = true;
-  // Sai do bloqueio, as categorias ocultas voltam a exigir o PIN.
+  // On leaving the lock, the hidden categories require the PIN again.
   hiddenUnlocked.value = false;
   await navigator.push(
     PageRouteBuilder<void>(
@@ -98,7 +98,8 @@ Future<void> lockIfNeeded({bool resumed = false}) async {
   _showing = false;
 }
 
-/// Pede o PIN por cima da tela atual; devolve se acertou. Sem PIN definido, devolve false.
+/// Asks for the PIN on top of the current screen; returns whether it was
+/// right. With no PIN set, returns false.
 Future<bool> confirmPin(BuildContext context) async {
   if (await readPin() == null || !context.mounted) return false;
   return await Navigator.push(
@@ -110,17 +111,17 @@ Future<bool> confirmPin(BuildContext context) async {
       true;
 }
 
-/// Cria um PIN novo, digitado duas vezes. Devolve o PIN ou null se cancelado.
+/// Creates a new PIN, typed twice. Returns the PIN or null if canceled.
 Future<String?> createPin(BuildContext context) => Navigator.push(
   context,
   MaterialPageRoute<String>(builder: (_) => const LockPage(create: true)),
 );
 
 class LockPage extends StatefulWidget {
-  /// Criar PIN em vez de conferir.
+  /// Create a PIN instead of checking one.
   final bool create;
 
-  /// Pode ser fechada com voltar (confirmação pontual), ao contrário do bloqueio do app.
+  /// Can be closed with back (one-off confirmation), unlike the app lock.
   final bool dismissible;
   const LockPage({super.key, this.create = false, this.dismissible = false});
 
@@ -129,7 +130,7 @@ class LockPage extends StatefulWidget {
 }
 
 class _LockPageState extends State<LockPage> {
-  String _typed = '', _first = ''; // _first: primeira digitação ao criar
+  String _typed = '', _first = ''; // _first: first entry when creating
   bool _error = false, _bio = false;
 
   @override
@@ -159,7 +160,7 @@ class _LockPageState extends State<LockPage> {
     if (_typed.length < 4) return;
     await Future<void>.delayed(
       const Duration(milliseconds: 120),
-    ); // deixa o quarto ponto aparecer
+    ); // lets the fourth dot show up
     if (!mounted) return;
     if (widget.create) {
       if (_first.isEmpty) {
@@ -178,7 +179,7 @@ class _LockPageState extends State<LockPage> {
       }
     } else if (_typed == await readPin()) {
       if (!mounted) return;
-      // Confirma em verde por um instante antes de abrir.
+      // Confirms in green for a moment before opening.
       setState(() => _unlocked = true);
       await Future<void>.delayed(const Duration(milliseconds: 380));
       if (mounted) Navigator.pop(context, true);
@@ -216,7 +217,7 @@ class _LockPageState extends State<LockPage> {
         ? null
         : Press(
             child: Material(
-              // Só os números têm o disco; digital e apagar ficam soltos.
+              // Only the digits have the disc; fingerprint and delete are bare.
               color: digit == null ? Colors.transparent : palette.surface,
               shape: const CircleBorder(),
               child: InkWell(

@@ -37,17 +37,17 @@ class _Fake implements Source {
 }
 
 void main() {
-  test('registro: por id, só as ligadas e na ordem de prioridade', () {
+  test('registry: by id, only the enabled ones, in priority order', () {
     final r = SourceRegistry()
       ..set([_Fake('b'), _Fake('a'), _Fake('c')], {'a', 'b'});
     expect(r.byId('a')!.name, 'Fonte a');
-    expect(r.byId('c'), isNotNull); // desligada continua servindo as obras dela
+    expect(r.byId('c'), isNotNull); // a disabled one still serves its novels
     expect(r.byId('nao-existe'), isNull);
     expect(r.enabled.map((s) => s.id), ['b', 'a']);
   });
 
   test(
-    'busca em todas as ligadas: uma que falha não derruba as outras',
+    'search across all enabled: one failing does not take down the others',
     () async {
       final r = SourceRegistry()
         ..set(
@@ -74,7 +74,7 @@ void main() {
   );
 
   test(
-    'freewebnovel como fonte devolve o mesmo que as funções diretas',
+    'freewebnovel as a source returns the same as the direct functions',
     () async {
       final client = MockClient((r) async {
         if (r.url.queryParameters['ajax'] == 'chapters') {
@@ -97,7 +97,7 @@ void main() {
 
       final all = await source.chapters('bollywoods-king');
       expect(all.last.url, direct.latestChapterUrl);
-      // Só os posteriores ao penúltimo: sobra o último.
+      // Only those after the second to last: just the last remains.
       final fresh = await source.chapters(
         'bollywoods-king',
         afterUrl: all[all.length - 2].url,

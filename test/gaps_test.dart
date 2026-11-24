@@ -9,21 +9,21 @@ List<(int, String)> chapters(List<String> titles) => [
 ];
 
 void main() {
-  test('sequência contínua não tem falha', () {
+  test('continuous sequence has no gap', () {
     expect(
       findGaps(chapters(['Chapter 1', 'Chapter 2: Nome', 'Chapter 3'])),
       isEmpty,
     );
   });
 
-  test('salto de 40 para 45: faltam 41 a 44, marcado no 45', () {
+  test('jump from 40 to 45: 41 to 44 missing, flagged at 45', () {
     final g = findGaps(
       chapters(['Chapter 39', 'Chapter 40', 'Chapter 45: Volta', 'Chapter 46']),
     ).single;
     expect((g.beforeOrd, g.from, g.to, g.count), (3, 41, 44, 4));
   });
 
-  test('vários saltos e número do título diferente da posição', () {
+  test('several jumps, and title number different from position', () {
     final g = findGaps(
       chapters(['Chapter 10', 'Chapter 12', 'Chapter 13', 'Chapter 20']),
     );
@@ -33,7 +33,7 @@ void main() {
     ]);
   });
 
-  test('capítulo sem número não quebra a contagem', () {
+  test('chapter without a number does not break the count', () {
     expect(
       findGaps(chapters(['Chapter 1', 'Prologue', 'Side Story', 'Chapter 2'])),
       isEmpty,
@@ -44,7 +44,7 @@ void main() {
     );
   });
 
-  test('repetição, parte 2 e recomeço de volume não são falha', () {
+  test('repeat, part 2 and volume restart are not gaps', () {
     expect(
       findGaps(
         chapters([
@@ -59,7 +59,7 @@ void main() {
     );
   });
 
-  test('aceita "Ch 7", "chapter7" e número solto', () {
+  test('accepts "Ch 7", "chapter7" and a bare number', () {
     expect(
       findGaps(chapters(['Ch 7', 'chapter8', '10 - Nome'])).single.from,
       9,
@@ -67,7 +67,7 @@ void main() {
   });
 
   test(
-    'índice real do site (títulos "Chapter 75: Ch 70") não gera falso alarme',
+    'real site index (titles "Chapter 75: Ch 70") raises no false alarm',
     () {
       final index = parseIndexJson(
         File('test/fixtures/index_all.json').readAsStringSync(),

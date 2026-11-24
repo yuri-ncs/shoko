@@ -15,7 +15,7 @@ const _filters = [
   ('Sistema', 'system'),
 ];
 
-/// Cabeçalhos da central: "Hoje", "Esta semana" e "Antes".
+/// Inbox headers: "Hoje", "Esta semana" and "Antes".
 String _bucket(DateTime at, DateTime now) {
   final days = DateTime(
     now.year,
@@ -29,7 +29,7 @@ String _bucket(DateTime at, DateTime now) {
       : 'Antes';
 }
 
-/// Hora relativa da linha: "agora", "12 min", "2 h" ou o dia da semana.
+/// Relative time for the row: "agora", "12 min", "2 h" or the day of the week.
 String _ago(DateTime at) {
   final d = DateTime.now().difference(at);
   if (d.inMinutes < 1) return 'agora';
@@ -42,7 +42,7 @@ String _ago(DateTime at) {
   return '${at.day.toString().padLeft(2, '0')}/${at.month.toString().padLeft(2, '0')}';
 }
 
-/// "Hoje", "Ontem" ou a data, para os cabeçalhos da central.
+/// "Hoje", "Ontem" or the date, for the inbox headers.
 String dayLabel(DateTime day, DateTime now) {
   final days = DateTime(
     now.year,
@@ -68,7 +68,7 @@ String dayLabel(DateTime day, DateTime now) {
   return '${day.day} de ${months[day.month - 1]}';
 }
 
-/// Tela 17: tudo o que o app avisou, aberta pelo sino da Início.
+/// Screen 17: everything the app notified about, opened from the Início bell.
 class InboxPage extends StatefulWidget {
   const InboxPage({super.key});
 
@@ -162,7 +162,7 @@ class _InboxPageState extends State<InboxPage> {
                               e.title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              // Não lido = negrito e ponto, nunca só a cor.
+                              // Unread = bold and a dot, never color alone.
                               style: TextStyle(
                                 fontSize: 14.5,
                                 fontWeight: e.read

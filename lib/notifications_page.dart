@@ -8,9 +8,9 @@ import 'main.dart' show db;
 import 'settings_widgets.dart';
 import 'theme.dart';
 
-/// Tela 12: ligar ou desligar os avisos e escolher de quais obras.
-/// Lembretes, resumo diário e horário silencioso do design ainda não existem:
-/// hoje há um aviso por obra a cada checagem diária.
+/// Screen 12: turn notifications on or off and choose for which novels.
+/// Reminders, daily digest and quiet hours from the design don't exist yet:
+/// today there is one notification per novel on each daily check.
 class NotificationsPage extends StatefulWidget {
   const NotificationsPage({super.key});
 

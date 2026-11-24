@@ -1,4 +1,5 @@
-/// Tudo que conhece o freewebnovel.com: extração (funções puras) e rede.
+/// Everything that knows freewebnovel.com: parsing (pure functions) and
+/// network.
 library;
 
 import 'dart:async';
@@ -14,11 +15,11 @@ const baseUrl = 'https://freewebnovel.com';
 const userAgent =
     'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36';
 
-/// Cliente usado quando nenhum é passado. No app é o BrowserClient: o site
-/// responde 403 à conexão TLS do dart:io, mas atende um navegador de verdade.
+/// Client used when none is passed. In the app it's the BrowserClient: the
+/// site answers 403 to dart:io's TLS connection, but serves a real browser.
 http.Client httpClient = http.Client();
 
-/// Máximo que o endpoint de índice do site aceita por página.
+/// Maximum the site's index endpoint accepts per page.
 const _indexPageSize = 200;
 
 String _abs(String href) => Uri.parse(baseUrl).resolve(href).toString();
@@ -28,10 +29,10 @@ final _slugRe = RegExp(r'/novel/([^/?#\s]+)');
 String? slugFromInput(String text) =>
     RegExp(r'freewebnovel\.com/novel/([^/?#\s]+)').firstMatch(text)?.group(1);
 
-// ---------------------------------------------------------------- extração
+// ----------------------------------------------------------------- parsing
 
-/// O site só aceita uma busca a cada 3 segundos; quando recusa, devolve a
-/// página de busca com este aviso no lugar dos resultados.
+/// The site only accepts one search every 3 seconds; when it refuses, it
+/// returns the search page with this notice in place of the results.
 class SearchThrottled extends FetchException {
   const SearchThrottled()
     : super('o site pede alguns segundos entre uma busca e outra');
@@ -86,7 +87,7 @@ NovelInfo parseNovel(String body, String slug) {
   );
 }
 
-/// Resposta JSON de `/novel/<slug>?ajax=chapters&page=N`.
+/// JSON response of `/novel/<slug>?ajax=chapters&page=N`.
 IndexPage parseIndexJson(String body) {
   final Object? data;
   try {
@@ -120,8 +121,8 @@ ChapterContent parseChapter(String body) {
       doc.querySelector('span.chapter')?.text.trim() ??
       article?.querySelector('h4')?.text.trim() ??
       '';
-  // A lista de capítulos do site não tem datas; a página de cada um traz a
-  // da última alteração nos dados estruturados.
+  // The site's chapter list has no dates; each chapter's page carries the
+  // last-modified date in the structured data.
   final stamp = RegExp(r'"dateModified"\s*:\s*"([^"]+)"').firstMatch(body);
   return ChapterContent(
     title,
@@ -130,10 +131,10 @@ ChapterContent parseChapter(String body) {
   );
 }
 
-// -------------------------------------------------------------------- rede
+// ----------------------------------------------------------------- network
 
-/// GET (ou POST de busca, com [formKeyword]). Lança [FetchException] em
-/// qualquer falha de rede, status != 200 ou página de desafio do Cloudflare.
+/// GET (or search POST, with [formKeyword]). Throws [FetchException] on any
+/// network failure, status != 200 or Cloudflare challenge page.
 Future<String> fetchHtml(
   Uri url, {
   String? formKeyword,
@@ -156,7 +157,8 @@ Future<String> fetchHtml(
     }
     if (r.statusCode != 200) throw FetchException('HTTP ${r.statusCode}');
     final body = utf8.decode(r.bodyBytes, allowMalformed: true);
-    // Não usar só "Just a moment": a frase pode aparecer no texto de um capítulo.
+    // Don't use just "Just a moment": the phrase may appear in a chapter's
+    // text.
     if (body.contains('<title>Just a moment') ||
         body.contains('cf-challenge')) {
       throw const FetchException(
@@ -174,8 +176,8 @@ Future<String> fetchHtml(
   }
 }
 
-/// Se o site pedir para esperar (limite de uma busca a cada 3 s), espera
-/// [retryAfter] e tenta mais uma vez.
+/// If the site asks to wait (limit of one search every 3 s), waits
+/// [retryAfter] and tries once more.
 Future<List<SearchResult>> search(
   String keyword, {
   http.Client? client,
@@ -232,8 +234,8 @@ Future<List<ChapterRef>> fetchAllChapters(
   ];
 }
 
-/// Capítulos posteriores a [lastKnownUrl], em ordem. Lê o índice do fim para
-/// o começo e para na página que contém o último conhecido.
+/// Chapters after [lastKnownUrl], in order. Reads the index from the end to
+/// the start and stops at the page containing the last known one.
 Future<List<ChapterRef>> fetchNewChapters(
   String slug,
   String lastKnownUrl, {
@@ -254,7 +256,7 @@ Future<List<ChapterRef>> fetchNewChapters(
   );
 }
 
-/// Listas do site (mesma marcação dos resultados da busca).
+/// The site's lists (same markup as the search results).
 const _listPaths = {
   'popular': '/sort/most-popular',
   'latest': '/sort/latest-release',

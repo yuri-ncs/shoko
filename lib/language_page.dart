@@ -6,8 +6,8 @@ import 'theme.dart';
 
 const appLanguageKey = 'app_lang'; // 'system' | 'pt'
 
-/// Idiomas da tela 39: id, nome, observação e se já existe.
-/// O app só está escrito em português; os demais dependem de traduzir os textos.
+/// Languages on screen 39: id, name, note and whether it exists yet.
+/// The app is only written in Portuguese; the rest depend on translating it.
 const _languages = [
   ('system', 'Seguir o aparelho', 'Agora: Português (Brasil)', true),
   ('pt', 'Português (Brasil)', '', true),
@@ -16,7 +16,7 @@ const _languages = [
   ('ja', '日本語', 'Em breve', false),
 ];
 
-/// Tela 39: idioma dos menus e textos do app, separado do idioma das obras.
+/// Screen 39: language of the app's menus and text, separate from the novels'.
 class LanguagePage extends StatefulWidget {
   const LanguagePage({super.key});
 

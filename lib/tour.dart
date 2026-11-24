@@ -21,9 +21,10 @@ import 'theme.dart';
 import 'translation_settings.dart';
 import 'updates_page.dart';
 
-/// Passeio pelas telas, para conferência visual sem tocar no aparelho.
-/// Começa quando o app é aberto com o extra `tour` (adb). A cada tela, imprime
-/// `shoko-tour: <nome>` no log e espera: quem está de fora captura a imagem.
+/// Tour of the screens, for visual checking without touching the device.
+/// Starts when the app is opened with the `tour` extra (adb). At each screen,
+/// prints `shoko-tour: <name>` to the log and waits: whoever is outside
+/// captures the image.
 Future<void> runTourIfAsked() async {
   bool asked;
   try {
@@ -101,7 +102,7 @@ Future<void> runTourIfAsked() async {
   for (final (name, widget) in pages) {
     await page(name, widget);
   }
-  // Tema claro, só na memória: o ajuste gravado não muda.
+  // Light theme, in memory only: the saved setting doesn't change.
   final theme = appThemeId, accentLabel = accentName;
   final platform =
       WidgetsBinding.instance.platformDispatcher.platformBrightness;

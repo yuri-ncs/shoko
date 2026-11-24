@@ -1,21 +1,21 @@
-/// Detecção de capítulos faltando pela numeração dos títulos.
+/// Detection of missing chapters from the numbering in the titles.
 library;
 
-/// Chave da configuração que liga o detector ('1' = ligado; desligado por padrão).
+/// Key of the setting that turns the detector on ('1' = on; off by default).
 const detectGapsKey = 'detect_gaps';
 
 class Gap {
-  /// `ord` do capítulo que vem logo depois da falha.
+  /// `ord` of the chapter that comes right after the gap.
   final int beforeOrd;
 
-  /// Primeiro e último número faltando.
+  /// First and last missing number.
   final int from, to;
   const Gap(this.beforeOrd, this.from, this.to);
 
   int get count => to - from + 1;
 }
 
-// "Chapter 41", "Ch 41", "chapter41"; senão, o primeiro número do título.
+// "Chapter 41", "Ch 41", "chapter41"; otherwise, the first number in the title.
 final _labelled = RegExp(r'\bch(?:apter)?\.?\s*(\d+)', caseSensitive: false);
 final _anyNumber = RegExp(r'\d+');
 
@@ -26,8 +26,8 @@ int? chapterNumber(String title) {
   );
 }
 
-/// [chapters] em ordem de leitura, como (ord, título). Só um salto para
-/// frente conta: títulos sem número, repetições e recomeço de volume não.
+/// [chapters] in reading order, as (ord, title). Only a jump forward counts:
+/// titles without a number, repeats and a volume restart don't.
 List<Gap> findGaps(Iterable<(int ord, String title)> chapters) {
   final gaps = <Gap>[];
   int? last;

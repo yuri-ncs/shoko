@@ -13,12 +13,12 @@ const _row = SourceRow(
   version: 1,
 );
 
-/// Executor de mentira: responde o que o teste mandar e anota as chamadas.
+/// Fake runner: replies with whatever the test says and records the calls.
 class _Runner extends ScriptRunner {
   final Future<Object?> Function(String op, List<Object?> args) reply;
   final calls = <(String, List<Object?>)>[];
 
-  /// O que [stuck] responde: a página parou de responder?
+  /// What [stuck] answers: has the page stopped responding?
   final bool frozen;
   _Runner(this.reply, {this.frozen = false});
 
@@ -35,7 +35,7 @@ class _Runner extends ScriptRunner {
 void main() {
   String url(String path) => 'https://site-x.example$path';
 
-  test('as quatro operações passam pelo script e voltam validadas', () async {
+  test('all four operations go through the script, return validated', () async {
     final runner = _Runner(
       (op, args) async => switch (op) {
         'search' => [
@@ -62,7 +62,7 @@ void main() {
     expect((await source.chapters('obra', afterUrl: url('/obra/1'))).length, 2);
     expect((await source.chapter(url('/obra/1'))).text, 'Um.\n\nDois.');
 
-    // O script só recebe o termo, a chave e URLs: nada do app.
+    // The script only gets the term, the key and URLs: nothing from the app.
     expect(
       [
         for (final (op, args) in runner.calls) [op, ...args],
@@ -77,7 +77,7 @@ void main() {
   });
 
   test(
-    'erro, bloqueio, demora e resposta malformada viram falhas claras',
+    'error, block, slowness and malformed reply become clear failures',
     () async {
       Future<Object?> failing(Object error) =>
           ScriptSource(_row, _Runner((_, _) async => throw error)).novel('k');
@@ -99,7 +99,7 @@ void main() {
 
       final stuck = _Runner(
         (_, _) => Completer<Object?>().future,
-      ); // nunca responde
+      ); // never replies
       final slow = ScriptSource(
         _row,
         stuck,
@@ -125,7 +125,7 @@ void main() {
   );
 
   test(
-    'capítulo e capa fora dos sites da fonte nem chegam ao script',
+    'chapter and cover outside the source sites never reach the script',
     () async {
       final runner = _Runner((_, _) async => null);
       final source = ScriptSource(_row, runner);
@@ -140,7 +140,7 @@ void main() {
   );
 
   test(
-    'script que trava o navegador: a fonte se desliga e falha na hora',
+    'script that hangs the browser: the source disables itself and fails fast',
     () async {
       final runner = _Runner(
         (_, _) => Completer<Object?>().future,
@@ -164,14 +164,14 @@ void main() {
         ),
       );
       expect(told, 1);
-      // Dali em diante nem tenta: não faz ninguém esperar outro prazo.
+      // From then on it does not even try: nobody waits out another timeout.
       await expectLater(source.search('x'), throwsA(isA<FetchException>()));
       expect(await source.cover(url('/c.jpg')), isNull);
       expect([runner.calls.length, told], [1, 1]);
     },
   );
 
-  test('listas da fonte (populares, recentes) são opcionais', () async {
+  test('source lists (popular, latest) are optional', () async {
     final source = ScriptSource(
       _row,
       _Runner(
@@ -183,9 +183,9 @@ void main() {
       ),
     );
     expect((await source.list('popular'))!.single.sourceId, 'fulano/site-x');
-    // A fonte não tem a lista: não é erro, só não aparece.
+    // The source lacks the list: not an error, it just does not show.
     expect(await source.list('latest'), isNull);
-    // Nome de lista que o app não conhece nem chega ao script.
+    // A list name the app does not know never reaches the script.
     expect(await source.list('qualquer'), isNull);
   });
 }

@@ -1,5 +1,5 @@
-/// Tema do Shoko, a partir do guia de design ("Shoko Guia", seções 5 e 6)
-/// e da tela 11 (tema do app e cor de destaque).
+/// Shoko's theme, from the design guide ("Shoko Guide", sections 5 and 6)
+/// and from screen 11 (app theme and accent color).
 library;
 
 import 'package:flutter/services.dart';
@@ -9,10 +9,10 @@ import 'package:material_ui/material_ui.dart';
 
 const shokoSuccess = Color(0xFF82D2A8);
 
-/// Texto e ícones sobre a cor de destaque, em qualquer tema.
+/// Text and icons over the accent color, in any theme.
 const shokoOnAccent = Color(0xFF1A0F0A);
 
-/// Cores de um tema do app.
+/// Colors of an app theme.
 class ShokoPalette {
   final Color bg,
       surface,
@@ -39,7 +39,7 @@ class ShokoPalette {
     this.light = false,
   });
 
-  /// Linha ou preenchimento sutil: a cor do texto com pouca opacidade.
+  /// Subtle line or fill: the text color at low opacity.
   Color ink(double alpha) => fg.withValues(alpha: alpha);
 }
 
@@ -55,7 +55,8 @@ const _dark = ShokoPalette(
   faint: Color(0xFF6B655C),
   pill: Color(0xC72C2722),
 );
-// surfaceHigh e selected do AMOLED e do claro não estão no design: derivados das superfícies vizinhas.
+// surfaceHigh and selected of AMOLED and of the light theme aren't in the
+// design: derived from the neighboring surfaces.
 const _amoled = ShokoPalette(
   bg: Color(0xFF000000),
   surface: Color(0xFF151413),
@@ -82,7 +83,8 @@ const _light = ShokoPalette(
   light: true,
 );
 
-/// Temas do app (tela 11): id guardado, nome, descrição curta, ícone e a nota exibida.
+/// App themes (screen 11): stored id, name, short description, icon and the
+/// note shown.
 const appThemes = [
   (
     'system',
@@ -110,8 +112,8 @@ const appThemes = [
 
 const _coral = Color(0xFFF0764F);
 
-/// Cores de destaque. Fora o coral, os códigos são a conversão aproximada do
-/// guia (o design as define em OKLCH).
+/// Accent colors. Other than coral, the codes are the approximate conversion
+/// of the guide's (the design defines them in OKLCH).
 const accents = [
   ('Coral', _coral),
   ('Âmbar', Color(0xFFE8AA4E)),
@@ -122,8 +124,8 @@ const accents = [
 
 const appThemeKey = 'app_theme', appAccentKey = 'app_accent';
 
-/// Aparência em vigor. Um app, um tema: fica global para as telas lerem
-/// direto, e [appearance] avisa o MaterialApp para reconstruir.
+/// Appearance in effect. One app, one theme: it's global so the screens read
+/// it directly, and [appearance] tells the MaterialApp to rebuild.
 ShokoPalette palette = _dark;
 Color accent = _coral;
 String appThemeId = 'dark', accentName = 'Coral';
@@ -157,14 +159,14 @@ void applyAppearance({
   appearance.value++;
 }
 
-Color get shokoSoft => palette.soft; // texto de apoio mais forte que o muted
-Color get shokoDim => palette.dim; // capítulo lido, contadores
-Color get shokoFaint => palette.faint; // só ícone decorativo, nunca texto
-Color get shokoLine => palette.ink(.08); // divisórias
+Color get shokoSoft => palette.soft; // supporting text stronger than muted
+Color get shokoDim => palette.dim; // read chapter, counters
+Color get shokoFaint => palette.faint; // decorative icon only, never text
+Color get shokoLine => palette.ink(.08); // dividers
 
-/// O destaque usado como TEXTO ou ícone. No tema claro a cor cheia não tem
-/// contraste (2,5:1): o coral vira #B0451F, como no guia; as outras escurecem
-/// na mesma proporção (não especificado no design).
+/// The accent used as TEXT or icon. In the light theme the full color lacks
+/// contrast (2.5:1): coral becomes #B0451F, as in the guide; the others
+/// darken in the same proportion (not specified in the design).
 Color get accentText => !palette.light
     ? accent
     : accent == _coral
@@ -199,7 +201,8 @@ ThemeData buildShokoTheme() {
           error: error,
         );
   return ThemeData(
-    // Toque em linha: realce cinza que some em 250 ms, sem onda (revisão de movimento).
+    // Tap on a row: gray highlight that fades in 250 ms, no ripple (motion
+    // review).
     splashFactory: NoSplash.splashFactory,
     highlightColor: const Color(0x1F7F7F7F),
     useMaterial3: true,
@@ -209,7 +212,7 @@ ThemeData buildShokoTheme() {
       base.textTheme,
     ).apply(bodyColor: p.fg, displayColor: p.fg),
     iconTheme: IconThemeData(color: p.fg),
-    // Títulos de tela em Instrument Serif (guia: "título seção · 25–32").
+    // Screen titles in Instrument Serif (guide: "título seção · 25–32").
     appBarTheme: AppBarTheme(
       backgroundColor: p.bg,
       foregroundColor: p.fg,
@@ -228,9 +231,10 @@ ThemeData buildShokoTheme() {
         borderRadius: BorderRadius.all(Radius.circular(22)),
       ),
     ),
-    // Chave do design: trilho na cor de destaque quando ligada, só contorno quando desligada.
+    // The design's switch: track in the accent color when on, outline only
+    // when off.
     switchTheme: SwitchThemeData(
-      // Chave 52x32 rente, como no design (sem a folga de 48px do Material).
+      // Tight 52x32 switch, as in the design (without Material's 48px slack).
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       trackColor: WidgetStateProperty.resolveWith(
         (s) => s.contains(WidgetState.selected) ? accent : Colors.transparent,
@@ -242,7 +246,7 @@ ThemeData buildShokoTheme() {
         (s) => s.contains(WidgetState.selected) ? accent : p.ink(.3),
       ),
     ),
-    // Guia: snackbar flutuante.
+    // Guide: floating snackbar.
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: p.surfaceHigh,
@@ -254,7 +258,7 @@ ThemeData buildShokoTheme() {
       ),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: accent),
-    // Guia: botão principal com 52 de altura, em pílula.
+    // Guide: primary button 52 tall, pill-shaped.
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: accent,
@@ -293,11 +297,11 @@ ThemeData buildShokoTheme() {
   );
 }
 
-/// Fonte de leitura do guia: Literata; sem serifa, a fonte da interface.
+/// The guide's reading font: Literata; without serif, the interface font.
 TextStyle readerTextStyle({required bool serif}) =>
     serif ? GoogleFonts.literata() : GoogleFonts.schibstedGrotesk();
 
-/// Título grande das abas (display · Instrument Serif 38).
+/// Large title of the tabs (display · Instrument Serif 38).
 class ScreenTitle extends StatelessWidget {
   final String text;
   final List<Widget> actions;
@@ -320,20 +324,20 @@ class ScreenTitle extends StatelessWidget {
   );
 }
 
-/// Título de seção (Instrument Serif 25).
+/// Section title (Instrument Serif 25).
 TextStyle sectionTitle() =>
     GoogleFonts.instrumentSerif(fontSize: 25, height: 1);
 
-/// Paleta de um tema do leitor de novel (tela 08).
+/// Palette of a novel reader theme (screen 08).
 class ReaderPalette {
   final String label;
   final Color bg, fg, mute, line, sheet, chip;
 
-  /// O destaque deste tema quando a cor escolhida é a Coral (valor do design).
+  /// This theme's accent when the chosen color is Coral (the design's value).
   final Color coralAcc;
 
-  /// Destaque dentro do leitor: segue a cor escolhida em Aparência. Nos temas
-  /// claros ela é escurecida para o texto e os ícones terem contraste.
+  /// Accent inside the reader: follows the color chosen in Aparência. In the
+  /// light themes it is darkened so text and icons have contrast.
   Color get acc => accent == _coral
       ? coralAcc
       : bg.computeLuminance() > .5
@@ -384,17 +388,17 @@ const readerPalettes = [
   ),
 ];
 
-/// Espaçamentos de linha do leitor: apertado, médio, folgado.
+/// The reader's line spacings: tight, medium, loose.
 const readerLineHeights = [1.5, 1.7, 1.95];
 
-/// Ajustes guardados em `settings` e lidos por mais de uma tela.
-const keepScreenOnKey = 'keep_screen_on'; // '0' desliga; ligado por padrão
-const autoDeleteReadKey = 'auto_delete_read'; // '1' liga
+/// Settings stored in `settings` and read by more than one screen.
+const keepScreenOnKey = 'keep_screen_on'; // '0' turns it off; on by default
+const autoDeleteReadKey = 'auto_delete_read'; // '1' turns it on
 const readerThemeKey = 'reader_theme',
     readerSerifKey = 'reader_serif',
     readerFontKey = 'font_size';
 
-/// Rótulo pequeno em maiúsculas (kicker · 11/700 +.12em).
+/// Small uppercase label (kicker · 11/700 +.12em).
 class Kicker extends StatelessWidget {
   final String text;
   const Kicker(this.text, {super.key});
@@ -411,9 +415,9 @@ class Kicker extends StatelessWidget {
   );
 }
 
-/// Estilo de texto para botões. Um `TextStyle` solto no `textStyle` de um
-/// botão não herda a fonte do tema e cai na fonte do sistema; este traz a
-/// Schibsted Grotesk junto.
+/// Text style for buttons. A bare `TextStyle` in a button's `textStyle`
+/// doesn't inherit the theme's font and falls back to the system font; this
+/// one brings Schibsted Grotesk along.
 TextStyle uiText({
   double? fontSize,
   FontWeight? fontWeight,
@@ -428,12 +432,12 @@ TextStyle uiText({
   color: color,
 );
 
-// ------------------------------------------------------------- movimento
+// ---------------------------------------------------------------- motion
 
-/// Mola do design: passa um pouco do ponto e volta (toque, chave).
+/// The design's spring: overshoots a little and comes back (tap, switch).
 const shokoSpring = Cubic(.3, 1.35, .5, 1);
 
-/// Folhas: sobem em 500 ms desacelerando; descem rápido.
+/// Sheets: rise in 500 ms decelerating; go down fast.
 const shokoSheetMotion = AnimationStyle(
   duration: Duration(milliseconds: 500),
   reverseDuration: Duration(milliseconds: 220),
@@ -441,7 +445,7 @@ const shokoSheetMotion = AnimationStyle(
   reverseCurve: Curves.easeIn,
 );
 
-/// A mesma resposta ao toque do [Press], para os botões do Material.
+/// The same touch response as [Press], for the Material buttons.
 Widget _pressFx(BuildContext context, Set<WidgetState> states, Widget? child) {
   final down =
       states.contains(WidgetState.pressed) &&
@@ -458,8 +462,9 @@ Widget _pressFx(BuildContext context, Set<WidgetState> states, Widget? child) {
   );
 }
 
-/// Resposta ao toque: afunda para 96% e 80% de opacidade em 80 ms; ao soltar,
-/// volta na mola. Só observa o ponteiro — o toque continua sendo do filho.
+/// Touch response: sinks to 96% and 80% opacity in 80 ms; on release, comes
+/// back on the spring. It only watches the pointer — the tap still belongs
+/// to the child.
 class Press extends StatefulWidget {
   final Widget child;
   const Press({super.key, required this.child});
@@ -496,8 +501,9 @@ class _PressState extends State<Press> {
   }
 }
 
-/// Chave 52x32 do design: a bolinha cresce e desliza na mola; a cor preenche.
-/// [off] troca a cor do contorno e da bolinha desligada (folhas do leitor).
+/// The design's 52x32 switch: the thumb grows and slides on the spring; the
+/// color fills in. [off] changes the color of the outline and of the thumb
+/// when off (reader sheets).
 class ShokoSwitch extends StatelessWidget {
   final bool value;
   final ValueChanged<bool>? onChanged;
@@ -557,7 +563,7 @@ class ShokoSwitch extends StatelessWidget {
   }
 }
 
-/// Cartão que agrupa linhas de ajuste (raio 20, sobre `surfaceContainer`).
+/// Card that groups setting rows (radius 20, over `surfaceContainer`).
 class GroupCard extends StatelessWidget {
   final List<Widget> children;
   const GroupCard({super.key, required this.children});
@@ -574,7 +580,8 @@ class GroupCard extends StatelessWidget {
   );
 }
 
-/// Linha de ajuste: ícone, rótulo e, à direita, um valor com seta ou uma chave.
+/// Setting row: icon, label and, on the right, a value with an arrow or a
+/// switch.
 class SettingRow extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -646,9 +653,9 @@ class SettingRow extends StatelessWidget {
 }
 
 const autoAdvanceKey =
-    'auto_advance'; // '0' desliga o avanço ao arrastar no fim
+    'auto_advance'; // '0' turns off advancing by dragging at the end
 
-/// Borda tracejada arredondada (lacunas, estados vazios): cor nunca sozinha.
+/// Rounded dashed border (gaps, empty states): never color alone.
 class DashedBorder extends CustomPainter {
   final Color color;
   final double radius;
@@ -676,8 +683,8 @@ class DashedBorder extends CustomPainter {
       old.color != color || old.radius != radius;
 }
 
-/// Barras de esqueleto no lugar do texto enquanto carrega (guia: nunca
-/// spinner em tela cheia). Pulsa em 1,4 s; parado com movimento reduzido.
+/// Skeleton bars in place of the text while loading (guide: never a
+/// full-screen spinner). Pulses in 1.4 s; still with reduced motion.
 class Skeleton extends StatefulWidget {
   final Color color;
   final int lines;
@@ -720,7 +727,7 @@ class _SkeletonState extends State<Skeleton>
         children: [
           for (var i = 0; i < widget.lines; i++)
             FractionallySizedBox(
-              // Larguras variadas, como linhas de um parágrafo.
+              // Varied widths, like the lines of a paragraph.
               widthFactor: const [
                 1.0,
                 .94,
@@ -748,10 +755,10 @@ class _SkeletonState extends State<Skeleton>
 }
 
 const notificationsEnabledKey =
-    'notif_enabled'; // '0' desliga os avisos; ligado por padrão
-const lastBackupKey = 'last_backup'; // milissegundos desde a época
+    'notif_enabled'; // '0' turns notifications off; on by default
+const lastBackupKey = 'last_backup'; // milliseconds since the epoch
 
-/// Cabeçalho das telas internas: voltar e título em serifa.
+/// Header of the inner screens: back and a serif title.
 class PageHeader extends StatelessWidget {
   final String title;
   final List<Widget> actions;
@@ -785,7 +792,7 @@ class PageHeader extends StatelessWidget {
   );
 }
 
-/// Título de grupo com margem padrão (kicker acima de um [GroupCard]).
+/// Group title with the default margin (kicker above a [GroupCard]).
 class GroupTitle extends StatelessWidget {
   final String text;
   final String? trailing;
@@ -807,7 +814,7 @@ class GroupTitle extends StatelessWidget {
   );
 }
 
-/// Linha de esqueleto no formato de um resultado de lista: capa e duas barras.
+/// Skeleton row shaped like a list result: cover and two bars.
 class SkeletonRow extends StatelessWidget {
   const SkeletonRow({super.key});
 

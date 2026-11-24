@@ -19,9 +19,9 @@ const _langNames = {
   'id': 'Indonésio',
 };
 
-/// Tela 48, na parte que vale para novels vindas de fontes: os idiomas das
-/// obras. "+18", "gêneros ocultos" e "recomendações" do design dependem de
-/// dados que as fontes não informam (classificação, gêneros, catálogo).
+/// Screen 48, the part that applies to novels coming from sources: the novels'
+/// languages. "+18", "gêneros ocultos" and "recomendações" from the design
+/// depend on data the sources don't provide (rating, genres, catalog).
 class ContentPage extends StatefulWidget {
   const ContentPage({super.key});
 
@@ -30,7 +30,7 @@ class ContentPage extends StatefulWidget {
 }
 
 class _ContentState extends State<ContentPage> {
-  /// Idiomas das fontes instaladas e os que estão ligados (null = todos).
+  /// Languages of the installed sources and the ones turned on (null = all).
   List<String> _langs = [];
   Set<String>? _on;
 
@@ -55,8 +55,8 @@ class _ContentState extends State<ContentPage> {
   Future<void> _toggle(String lang) async {
     final on = {...(_on ?? _langs)};
     if (!on.remove(lang)) on.add(lang);
-    if (on.isEmpty) return; // pelo menos um idioma, senão a busca fica vazia
-    // Todos ligados = sem filtro: idioma de fonte nova já entra sozinho.
+    if (on.isEmpty) return; // at least one language, or search comes up empty
+    // All on = no filter: a new source's language is included automatically.
     final all = on.length == _langs.length;
     if (all) {
       await db.deleteSetting(contentLangsKey);
@@ -88,7 +88,7 @@ class _ContentState extends State<ContentPage> {
                       child: GestureDetector(
                         onTap: () => _toggle(lang),
                         child: Container(
-                          // Sem alinhamento: com ele a pílula ocuparia a linha toda.
+                          // No alignment: with it the pill would fill the whole row.
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
                             vertical: 9,

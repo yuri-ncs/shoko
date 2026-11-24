@@ -1,17 +1,95 @@
-# shoko
+# Shoko
 
-A new Flutter project.
+A web novel reader for Android, built with Flutter. Shoko keeps a library of
+the novels you follow, reads them inside the app, tells you when a new chapter
+comes out, and does all of it on the phone: no account, no server, no sync.
 
-## Getting Started
+The name is 書庫 (*shoko*), Japanese for "library stacks".
 
-This project is a starting point for a Flutter application.
+## What it does
 
-A few resources to get you started if this is your first Flutter project:
+- **Library** — shelves (Reading / Planned / Finished) plus your own
+  categories, search and filters, multi-select, reading history, anonymous
+  mode and hidden categories.
+- **Reader** — scroll or pages mode, themes, fonts and spacing, reading
+  position saved as you go, automatic advance to the next chapter.
+- **New chapter alerts** — a periodic background check, rich notifications
+  with actions, daily or weekly digest, quiet hours, and an in-app inbox.
+- **Offline** — chapters are downloaded ahead and stored one gzip file each;
+  a pausable queue, Wi-Fi only option, and storage clean-up.
+- **Translation** — chapters translated on the device (ML Kit) or by an AI
+  server you configure (OpenAI-compatible or Ollama-style endpoint), stored
+  next to the original.
+- **Installable sources** — a site is taught to Shoko by a small JavaScript
+  file. Sources are installed from a repository address or a local file, and
+  are verified by sha256.
+- **Missing chapter detector** — spots gaps in the numbering of a novel's
+  chapter list.
+- **Backup** — export/import of library, progress and settings, with optional
+  automatic backups.
+- **Privacy** — PIN or fingerprint lock, hiding the app in the app switcher.
+- **Appearance** — system, light, dark and AMOLED themes, accent colours and
+  alternative app icons.
+- **Languages** — English and Portuguese (Brazil).
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+## How sources work
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Shoko ships with one built-in source (freewebnovel). Any other site comes from
+a script that registers four functions — `search`, `novel`, `chapters` and
+`chapter` — and runs inside an invisible WebView on a page of the site itself,
+so requests are same-origin and get past the checks a plain HTTP client fails.
+The script only ever receives the search text, novel keys and URLs; it has no
+access to the library or any other app data.
+
+- [`docs/sources.md`](docs/sources.md) — the guide to writing a source.
+- [`tool/sources-example/`](tool/sources-example/) — a complete working
+  example with its repository file.
+- [`tool/sources/`](tool/sources/) — sources written for Shoko (not bundled in
+  the app) and a script to test a source on a computer with headless Chrome.
+
+## Building
+
+Requirements: Flutter 3.50 or newer (Dart 3.12), the Android SDK and JDK 17.
+Android is the only platform.
+
+```sh
+flutter pub get
+flutter run                 # debug build on a connected device
+flutter build apk --release # signed with the debug key; add your own signing config to publish
+```
+
+## Tests
+
+```sh
+flutter analyze
+flutter test
+```
+
+`test/screens_test.dart` is a tool rather than a regression test: it renders
+the app screens to `test/screens/*.png` with made-up data, with no device or
+emulator, for visual review. It only runs when asked:
+
+```sh
+flutter test test/screens_test.dart --update-goldens
+```
+
+[`tool/probe/`](tool/probe/) builds a separate app that runs a source script
+for real on a phone, without touching the installed Shoko's data.
+
+## Project layout
+
+| Path | What is there |
+|---|---|
+| `lib/` | The app. Screens are the `*_page.dart` files; `db.dart` is the SQLite layer, `checker.dart` the background check and downloads, `script_source.dart` and `source_*.dart` the installable sources, `translator.dart` the translation, `l10n.dart` and `l10n/` the app languages. |
+| `test/` | Unit and widget tests, with fixtures of the scraped pages. |
+| `tool/` | Source scripts, the example source and the device probe. |
+| `docs/` | The sources guide, and the design specs and plans the app was built from. |
+| `design/` | The design guide and screen mockups the UI follows. |
+| `android/` | The Android project. |
+
+## Adding a language
+
+English is the text written in the code: every UI string goes through
+`t('English text')` from `lib/l10n.dart`. A language is a map from the English
+text to its translation, like the files in `lib/l10n/`, registered in
+`lib/l10n.dart` and listed in `lib/language_page.dart`.

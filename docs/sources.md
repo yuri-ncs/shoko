@@ -1,0 +1,276 @@
+# How to write a source for Shoko
+
+A source teaches Shoko how to read a novel site. It is a JavaScript file with
+four functions, accompanied by a `.json` that says where it comes from and
+which sites it uses. A complete, working example is in
+[`tool/sources-example/`](../tool/sources-example/).
+
+This guide is for whoever is going to write or maintain a source. If you only
+want to install one: Perfil → Configurações → Fontes → Adicionar fonte
+(Profile → Settings → Sources → Add source).
+
+## The contract
+
+```js
+registerSource({
+  async search(query)           { return [{ key, title, coverUrl }] },
+  async novel(key)              { return { title, coverUrl, latestChapterUrl,
+                                           author, status, synopsis, url } },
+  async chapters(key, afterUrl) { return [{ title, url }] },
+  async chapter(url)            { return { title, text } },
+})
+```
+
+| Function | Receives | Returns |
+|---|---|---|
+| `search` | the typed text | up to 200 results; `coverUrl` is optional |
+| `novel` | the novel's `key` | `title` and `latestChapterUrl` required; the rest is optional |
+| `chapters` | the `key` and, sometimes, `afterUrl` | up to 20,000 chapters, **in ascending order** |
+| `chapter` | a chapter's URL | `text` with the paragraphs separated by a blank line (`\n\n`), up to 2 MB |
+
+Optional, in `chapters` (per item) and in `chapter`: `date`, when the chapter
+came out — ISO 8601 text (`2026-03-04T10:00:00Z`) or milliseconds since 1970.
+The app shows the date in the chapter list. Provide it in the list if the site
+has it; if only the chapter page has it, return it in `chapter` and the date
+appears after the chapter is opened or downloaded. A date the app doesn't
+understand is ignored, without error.
+
+The script runs inside a page of the site itself: the app opens
+`<first origin>/robots.txt` in an invisible browser and injects the script
+there. That is why `fetch` and `DOMParser` are the browser's own, requests are
+same-origin and carry the site's cookies.
+
+The app only passes the script what is in the table: the search term, the
+novel's key and URLs. It has no access to the library, the history or any
+other app data.
+
+### Optional lists
+
+Besides the four functions, the source can register `popular()` and
+`latest()`, with no arguments, returning the same format as `search`. Explorar
+(Explore) shows "Populares" (Popular) and "Recentes" (Recent) for the sources
+that have them; one that doesn't register them simply doesn't appear there.
+
+## The repository
+
+```json
+{
+  "name": "Minhas fontes",
+  "sources": [
+    {
+      "id": "seu-nome/site-x",
+      "name": "Site X",
+      "lang": "pt-BR",
+      "version": 1,
+      "origins": ["https://site-x.example"],
+      "script": "site-x.js",
+      "sha256": "…64 caracteres…"
+    }
+  ]
+}
+```
+
+- **`id`**: unique and stable. Use `quem-mantém/site` (maintainer/site). Never
+  change it after publishing: the novels in the library point to it.
+  `freewebnovel` is reserved for the app.
+- **`origins`**: the sites the source uses, HTTPS only, no path. The first one
+  is the page where the script runs. Declare the minimum: the owner sees this
+  list before installing.
+- **`script`**: address of the `.js`. It can be relative to the `.json` (the
+  most practical: both in the same folder).
+- **`sha256`**: of the exact `.js` file. `sha256sum site-x.js`.
+- **`lang`**: language of the content. `pt…` sources don't go through
+  automatic translation.
+
+The app accepts the repository by HTTPS address or by files chosen on the
+device (the `.json` and the `.js` files together). In both cases it checks the
+`sha256`.
+
+### A source in a single file
+
+To hand a source to someone without hosting anything, the `.js` can describe
+itself, with a header at the start of the file:
+
+```js
+// ==ShokoSource==
+// @id      seu-nome/site-x
+// @name    Site X
+// @lang    pt-BR
+// @version 1
+// @origin  https://site-x.example
+// ==/ShokoSource==
+registerSource({ /* … */ })
+```
+
+The fields are the same as in the `.json` and go through the same checks; use
+one `@origin` per site. Whoever receives the file picks just that file in
+Fontes → Adicionar fonte → "Ou escolher um arquivo do aparelho" ("Or choose a
+file from the device"). There is no `sha256` to provide: the app computes the
+file's own when storing it.
+
+If the same source is also published in a repository, keep the header and the
+`.json` identical. A source installed from a file doesn't look for updates: to
+change versions, install the new file over it.
+
+## Rules the app enforces
+
+A result that doesn't follow these rules is rejected whole, with the message
+in Avançado → Registros (Advanced → Logs):
+
+- Chapter URLs, `latestChapterUrl` and `url` must be **absolute, HTTPS and
+  from one of the `origins`**.
+- A `coverUrl` outside the `origins` is discarded (the novel is left without a
+  cover).
+- No repeated chapter URL in the list.
+- `key` and `title` cannot be empty.
+- Each call has **60 seconds**.
+- The page only navigates within the `origins`.
+
+What the script returns is treated as **text**. HTML inside `text` shows up as
+text, it is not interpreted: extract the content with `textContent`.
+
+## Good practices
+
+### Stable keys and URLs
+
+- The `key` should be the identifier the site uses in the novel's URL (the
+  *slug*), not the title nor a position in the list.
+- A chapter's URL is its identity in the app. If it changes, the app thinks it
+  is a new chapter. Always normalize the same way (with or without a trailing
+  slash, without tracking parameters).
+- Build absolute URLs with `new URL(href, BASE).href`, never by concatenating
+  text.
+
+### `chapters` and `afterUrl`
+
+- Without `afterUrl`: return the whole list, from first to last.
+- With `afterUrl`: return **only the chapters after it**. This is the path of
+  the background check, which runs several times a day for each novel; if the
+  site paginates the index, read from the end to the beginning and stop at the
+  page that contains `afterUrl`.
+- If `afterUrl` no longer exists on the site, return the whole list. The app
+  ignores the chapters it already has.
+- An empty list with `afterUrl` means "nothing new" and is correct.
+
+### Errors
+
+- **Throw an error, don't return empty.** `throw new Error('HTTP 503')` becomes
+  a clear line in the logs; an empty list becomes "no results" and hides the
+  problem.
+- Check `response.ok` on every `fetch`.
+- A page without what you expected (no title, no text) is an error: the site
+  probably changed. Say what was missing in the message.
+- Don't catch errors to "carry on anyway". Half a chapter list is worse than
+  none.
+
+### Respect the site
+
+- Make the minimum number of requests: one per operation when possible.
+  `chapter` is called once per downloaded chapter.
+- If the site rate-limits (search every N seconds, HTTP 429), handle it: wait
+  and try **once**; if it insists, throw an error. The example does this in
+  search.
+- Don't parallelize dozens of requests to build an index. In series it is
+  slower and doesn't take anyone down.
+- The app already waits 1 second between chapters when downloading and between
+  novels when checking; don't add long pauses of your own (the deadline is
+  60 s).
+
+### Never freeze the page
+
+- All the work must be asynchronous (`await`). A loop that never ends
+  (`while (true) {}`) freezes the entire internal browser. The app detects it,
+  **disables the source** and tells the owner to reopen the app.
+- Don't use `alert`, `confirm`, `prompt`, nor navigate the page
+  (`location = …`). Don't open windows.
+- Don't leave timers or listeners hanging between calls.
+
+### No state between calls
+
+- Each function must work on its own. The page can be reloaded at any moment
+  (the app re-injects the script), and the background check runs in a process
+  separate from the open app.
+- Don't store anything in `localStorage`, cookies of your own or global
+  variables that a following call would need.
+
+### Chapter text
+
+- One paragraph per block, separated by `\n\n`. Discard empty paragraphs.
+- Remove what isn't story: site notices, "read at …", buttons, ads. Do this by
+  selector, not by guessing from the text.
+- Don't translate or rewrite. The app has its own translation, and it is the
+  owner's choice.
+
+### Browser verification (Cloudflare)
+
+Don't try to get around it. If the site responds 403 or 503 with a challenge,
+the `fetch` fails, you throw the error normally and the app offers the owner
+the verification screen on the source's site. After it, the cookies are valid
+for the script.
+
+The app recognizes the Cloudflare challenge on its own. If the site has its
+own verification (a "checking the browser" page in another format), signal it
+by marking the error:
+
+```js
+throw Object.assign(new Error('o site pediu verificação'), { blocked: true })
+```
+
+With `blocked: true` the app shows the "Verificar" (Verify) button instead of
+just the error.
+
+### Versions
+
+- Any change to the `.js` requires a new `sha256` and a higher `version` in
+  the `.json`.
+- The app never updates on its own: it shows "versão N disponível" ("version N
+  available") on the Fontes screen and only switches when the owner confirms,
+  seeing the sites the new version uses.
+- Changed the `origins`? Say why somewhere the owner will read. It is the
+  change that most deserves suspicion.
+- Don't change the `id` nor the format of the `key`s and chapter URLs between
+  versions: that leaves already-added novels orphaned or with duplicated
+  chapters.
+
+### Privacy of whoever uses it
+
+The source receives what the person searches for and the novels they open.
+Don't send that anywhere besides the source's site: no statistics, no server
+of yours in the middle. The app cannot prevent requests to other domains, and
+that is why the list of `origins` and the code are visible to whoever
+installs.
+
+## How to test
+
+1. **Syntax:** `node --check site-x.js`.
+2. **In the computer's browser:** open `https://site-x.example/robots.txt`,
+   open the console and paste:
+
+   ```js
+   let fonte; const registerSource = (ops) => { fonte = ops };
+   // …paste the contents of the .js here…
+   await fonte.search('algum título')
+   await fonte.novel('a-key-que-voltou')
+   (await fonte.chapters('a-key')).length
+   await fonte.chapter('https://site-x.example/…/capitulo-1')
+   ```
+
+   It is the same environment in which the app runs the script.
+3. **In the app:** copy the `.json` and the `.js` to the phone and install via
+   "Ou escolher arquivos do aparelho" ("Or choose files from the device").
+   Search, add a novel, read a chapter and run Avançado → "Testar checagem em
+   segundo plano" ("Test background check"). Errors appear in Avançado →
+   Registros with the source's name.
+4. **Without touching the screen:** `tool/probe/` installs a separate app that
+   runs the example script end to end and writes the result to logcat. It
+   serves as a model for testing yours.
+
+Before publishing, check:
+
+- [ ] `search` with a term that doesn't exist returns `[]`, without error.
+- [ ] `chapters` returns in ascending order and with no repeated URL.
+- [ ] `chapters(key, urlDoPenúltimo)` (the second-to-last chapter's URL)
+      returns exactly one chapter.
+- [ ] `chapter` returns only the story, with paragraphs separated by `\n\n`.
+- [ ] Every returned URL is HTTPS and from one of the `origins`.
+- [ ] The `sha256` in the `.json` is that of the file you are going to publish.

@@ -6,34 +6,34 @@
 // @origin  https://ranobes.top
 // ==/ShokoSource==
 //
-// Fonte do Ranobes para o Shoko. Este arquivo se instala sozinho (Fontes →
-// Adicionar fonte → escolher um arquivo do aparelho).
+// Ranobes source for Shoko. This file installs on its own (Fontes →
+// Adicionar fonte → choose a file from the device).
 //
-// O site tem um domínio por idioma com a mesma estrutura: ranobes.top
-// (inglês) e ranobes.com (russo). O script usa o domínio em que está rodando,
-// então para o russo basta trocar @origin, @lang e @id no cabeçalho.
+// The site has one domain per language with the same structure: ranobes.top
+// (English) and ranobes.com (Russian). The script uses the domain it runs on,
+// so for Russian just change @origin, @lang and @id in the header.
 //
-// Estrutura do site:
-//   obra      /novels/<id>-<slug>.html   (no russo: /ranobe/…)
-//   capítulos /chapters/<id>/page/<n>/   lista em JSON dentro da página
-//   capítulo  /<slug>-<id>/<capítulo>.html
+// Site structure:
+//   novel     /novels/<id>-<slug>.html   (on the Russian one: /ranobe/…)
+//   chapters  /chapters/<id>/page/<n>/   list as JSON inside the page
+//   chapter   /<slug>-<id>/<chapter>.html
 
 const BASE = location.origin;
-// A pasta das obras muda com o idioma do domínio.
+// The novels folder changes with the domain language.
 const SECTION = location.hostname.endsWith('.com') ? 'ranobe' : 'novels';
 const abs = (href) => new URL(href, BASE).href;
 
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-// O site responde 503/429 a rajadas de pedidos: espera e tenta de novo, no
-// máximo duas vezes, antes de desistir.
+// The site answers 503/429 to bursts of requests: wait and retry, at most
+// twice, before giving up.
 async function get(url) {
   for (let attempt = 0; ; attempt++) {
     const r = await fetch(url);
     if (r.ok) return r.text();
     if (r.status === 503 || r.status === 429 || r.status === 403) {
-      // "Verificando o navegador": só se resolve abrindo o site de verdade.
-      // O erro marcado com `blocked` faz o app oferecer a tela de verificação.
+      // "Checking your browser": only solved by actually opening the site.
+      // The error flagged `blocked` makes the app offer the verification screen.
       const body = await r.text().catch(() => '');
       if (/Just a moment|Checking your browser|Проверяем браузер|Одну минуту|One moment/i.test(body)) {
         throw Object.assign(new Error('o site pediu verificação de navegador'), { blocked: true });
@@ -48,7 +48,7 @@ async function get(url) {
 }
 const dom = async (url) => new DOMParser().parseFromString(await get(url), 'text/html');
 
-// Só o texto próprio do elemento, sem o dos filhos (o h1 traz subtítulo junto).
+// Only the element's own text, without its children's (the h1 carries a subtitle).
 const ownText = (el) =>
   [...(el?.childNodes || [])]
     .filter((n) => n.nodeType === 3)
@@ -57,13 +57,13 @@ const ownText = (el) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-// A chave da obra é o caminho dela sem ".html": "novels/123-nome-da-obra".
+// The novel key is its path without ".html": "novels/123-novel-name".
 const keyOf = (href) => /\/((?:novels|ranobe)\/\d+-[^/.?#]+)\.html/.exec(href || '')?.[1];
 const novelUrl = (key) => `${BASE}/${key}.html`;
 
 const bgImage = (el) => /url\(["']?([^"')]+)/.exec(el?.getAttribute('style') || '')?.[1];
 
-// Linhas das páginas de lista (busca e catálogo) e do ranking.
+// Rows of the list pages (search and catalog) and of the ranking.
 function rows(doc) {
   const out = [];
   for (const item of doc.querySelectorAll('.short-cont, article.rank-story')) {
@@ -79,8 +79,8 @@ function rows(doc) {
   return out;
 }
 
-// Uma página do índice de capítulos: o site entrega a lista pronta em
-// `window.__DATA__`, do mais novo para o mais antigo, 25 por página.
+// One page of the chapter index: the site delivers the list ready-made in
+// `window.__DATA__`, newest to oldest, 25 per page.
 function indexData(html, where) {
   const m = /window\.__DATA__\s*=\s*(\{[\s\S]*?\})\s*;?\s*<\/script>/.exec(html);
   if (!m) throw new Error('índice de capítulos sem dados (' + where + ')');
@@ -91,14 +91,14 @@ function indexData(html, where) {
     chapters: data.chapters.map((c) => ({
       title: String(c.title || '').trim(),
       url: abs(c.link),
-      // "2026-11-18 05:19:30" -> ISO; o app mostra a data na lista.
+      // "2026-11-18 05:19:30" -> ISO; the app shows the date in the list.
       date: c.date ? String(c.date).replace(' ', 'T') : undefined,
     })),
   };
 }
 
-// Endereço do índice de uma obra. Normalmente é /chapters/<id>/; se o domínio
-// usar outro formato, pega o link que a página da obra traz.
+// Address of a novel's index. Normally /chapters/<id>/; if the domain uses
+// another format, take the link the novel page carries.
 async function indexBase(key) {
   const id = /\/(\d+)-/.exec('/' + key)?.[1];
   const direct = `${BASE}/chapters/${id}/`;
@@ -119,7 +119,7 @@ registerSource({
     return rows(await dom(`${BASE}/search/${encodeURIComponent(query)}/`));
   },
 
-  // Opcionais: listas para o Explorar.
+  // Optional: lists for Explorar.
   async popular() { return rows(await dom(`${BASE}/ranking/`)); },
   async latest() { return rows(await dom(`${BASE}/${SECTION}/`)); },
 
@@ -134,16 +134,16 @@ registerSource({
     const cover =
       doc.querySelector('.r-fullstory-poster img')?.getAttribute('src') ||
       doc.querySelector('meta[property="og:image"]')?.content;
-    // Sinopse longa vem em duas versões (curta e completa): fica a completa.
+    // A long synopsis comes in two versions (short and full): keep the full one.
     const text = doc.querySelector('.moreless__full') || doc.querySelector('.moreless');
-    // A sinopse usa <br>: vira quebra de parágrafo.
+    // The synopsis uses <br>: becomes a paragraph break.
     text?.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
     return {
       title,
       coverUrl: cover ? abs(cover) : '',
       latestChapterUrl: abs(latest),
       author: doc.querySelector('a[href*="/tags/authors/"]')?.textContent.trim() || '',
-      // "Ongoing" / "Completed", tirado do endereço da etiqueta (não depende do idioma).
+      // "Ongoing" / "Completed", taken from the tag address (language-independent).
       status: /\/tags\/status-end\/([^/]+)/.exec(
         doc.querySelector('a[href*="/tags/status-end/"]')?.getAttribute('href') || '',
       )?.[1] || '',
@@ -156,14 +156,14 @@ registerSource({
     };
   },
 
-  // -> [{ title, url, date }] em ordem crescente. Com afterUrl, só os posteriores.
+  // -> [{ title, url, date }] in ascending order. With afterUrl, only the later ones.
   async chapters(key, afterUrl) {
     const { base, first } = await indexBase(key);
     const head = indexData(first, 'página 1');
     const page = async (n) => indexData(await get(`${base}page/${n}/`), 'página ' + n).chapters;
 
-    // Só os novos: o índice começa pelos mais recentes, então quase sempre
-    // basta a primeira página.
+    // Only the new ones: the index starts with the most recent, so the first
+    // page is almost always enough.
     if (afterUrl) {
       let newer = [];
       for (let n = 1; n <= head.pages; n++) {
@@ -172,25 +172,25 @@ registerSource({
         if (i >= 0) return [...newer, ...list.slice(0, i)].reverse();
         newer = [...newer, ...list];
       }
-      return newer.reverse(); // afterUrl sumiu do site: devolve tudo
+      return newer.reverse(); // afterUrl is gone from the site: return everything
     }
 
-    // Tudo: uma página por vez. Em paralelo o site responde 503.
+    // Everything: one page at a time. In parallel the site answers 503.
     const all = [head.chapters];
     for (let n = 2; n <= head.pages; n++) all.push(await page(n));
     return all.flat().reverse();
   },
 
-  // -> { title, text } com os parágrafos separados por linha em branco
+  // -> { title, text } with paragraphs separated by a blank line
   async chapter(url) {
     const doc = await dom(url);
-    // O id é "arrticle" mesmo (com dois "r") no site.
+    // The id really is "arrticle" (with two "r"s) on the site.
     const body = doc.querySelector('#arrticle');
     if (!body) throw new Error('capítulo sem texto (o site pode exigir login para este)');
     body.querySelectorAll('script, style, ins, iframe, .adsbygoogle, [class*="banner"]').forEach((e) => e.remove());
     body.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
     const blocks = [...body.querySelectorAll('p')].map((p) => p.textContent);
-    // Capítulo sem <p>: o texto vem solto, separado por quebras de linha.
+    // Chapter without <p>: the text comes loose, separated by line breaks.
     const paragraphs = (blocks.length ? blocks : body.textContent.split('\n'))
       .flatMap((t) => t.split('\n'))
       .map((t) => t.replace(/\s+/g, ' ').trim())

@@ -5,11 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import 'main.dart' show db;
 import 'theme.dart';
 
-/// Vermelho das ações destrutivas e dos erros (telas 46, 49 e 50).
+/// Red of destructive actions and errors (screens 46, 49 and 50).
 Color get shokoDanger =>
     palette.light ? const Color(0xFFB3261E) : const Color(0xFFFF8A7A);
 
-/// Ajustes de uma tela: carrega as chaves pedidas e grava a cada mudança.
+/// A screen's settings: loads the requested keys and saves on every change.
 mixin Prefs<T extends StatefulWidget> on State<T> {
   final prefs = <String, String>{};
   List<String> get prefKeys;
@@ -38,7 +38,7 @@ mixin Prefs<T extends StatefulWidget> on State<T> {
   }
 }
 
-/// Controle segmentado solto (o trilho e as opções).
+/// Standalone segmented control (the track and the options).
 class SegBar extends StatelessWidget {
   final List<String> labels;
   final int selected;
@@ -71,7 +71,7 @@ class SegBar extends StatelessWidget {
           child: Stack(
             clipBehavior: Clip.none,
             children: [
-              // Uma pílula só, que desliza até a opção escolhida.
+              // A single pill, which slides to the chosen option.
               AnimatedPositioned(
                 duration: Duration(milliseconds: still ? 150 : 500),
                 curve: still ? Curves.linear : const Cubic(.3, 1.25, .5, 1),
@@ -134,7 +134,7 @@ class SegBar extends StatelessWidget {
   );
 }
 
-/// Linha de cartão com ícone, rótulo e um controle segmentado embaixo.
+/// Card row with icon, label and a segmented control below.
 class SegRow extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -172,7 +172,7 @@ class SegRow extends StatelessWidget {
   );
 }
 
-/// Nota de rodapé de um grupo de ajustes.
+/// Footnote of a group of settings.
 class SettingNote extends StatelessWidget {
   final String text;
   const SettingNote(this.text, {super.key});
@@ -239,7 +239,7 @@ Widget _option(
         children: [
           Icon(
             icon,
-            // Caixa marcada é preenchida; o rádio continua vazado.
+            // A checked box is filled; the radio stays hollow.
             fill: on && icon == Symbols.check_box_rounded ? 1 : 0,
             color: on ? accent : shokoFaint,
           ),
@@ -263,8 +263,8 @@ Widget _option(
   ),
 );
 
-/// Folha de opções (escolha única): devolve o índice escolhido ou null.
-/// Linhas com valor abrem esta folha; nunca trocam o valor direto ao tocar.
+/// Options sheet (single choice): returns the chosen index or null. Rows
+/// with a value open this sheet; they never change the value directly on tap.
 Future<int?> pickOption(
   BuildContext context,
   String title,
@@ -293,7 +293,8 @@ Future<int?> pickOption(
   ]),
 );
 
-/// Folha de opções (várias): devolve o conjunto marcado, ou null se fechada por fora.
+/// Options sheet (multiple): returns the checked set, or null if dismissed
+/// from outside.
 Future<Set<String>?> pickMany(
   BuildContext context,
   String title,
@@ -343,7 +344,7 @@ Future<Set<String>?> pickMany(
   );
 }
 
-/// Pede um nome curto (categoria nova, renomear). Devolve null se cancelado.
+/// Asks for a short name (new category, rename). Returns null if canceled.
 Future<String?> askName(
   BuildContext context,
   String title, {

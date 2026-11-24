@@ -10,41 +10,41 @@ import 'models.dart';
 import 'source.dart';
 import 'source_repo.dart';
 
-/// O script falhou; [blocked] = o site pediu verificação de navegador.
+/// The script failed; [blocked] = the site asked for a browser check.
 class ScriptError implements Exception {
   final String message;
   final bool blocked;
 
-  /// O script não registrou a operação pedida (as listas são opcionais).
+  /// The script didn't register the requested operation (lists are optional).
   final bool missing;
   const ScriptError(this.message, {this.blocked = false, this.missing = false});
   @override
   String toString() => 'ScriptError: $message';
 }
 
-/// Quem roda de fato uma operação do script. No app é o [WebScriptRunner];
-/// nos testes, um de mentira.
+/// What actually runs a script operation. In the app it's the
+/// [WebScriptRunner]; in tests, a fake one.
 abstract class ScriptRunner {
-  /// [op] é `search`, `novel`, `chapters`, `chapter` ou `cover` (esta última
-  /// é do app, não do script: devolve a imagem em base64). Falha com
-  /// [ScriptError].
+  /// [op] is `search`, `novel`, `chapters`, `chapter` or `cover` (the last
+  /// one belongs to the app, not the script: it returns the image in base64).
+  /// Fails with [ScriptError].
   Future<Object?> call(String op, List<Object?> args);
 
-  /// Chamado quando uma operação estoura o prazo: a página parou de
-  /// responder de vez (script preso num laço)? Isso segura o navegador
-  /// interno inteiro, não só esta fonte.
+  /// Called when an operation times out: has the page stopped responding
+  /// for good (script stuck in a loop)? That holds up the whole internal
+  /// browser, not just this source.
   Future<bool> stuck() async => false;
 }
 
-/// Uma fonte instalada pelo dono. O script só recebe o termo buscado, a chave
-/// da obra e URLs; tudo o que ele devolve passa pela validação antes de ser
-/// usado, e é tratado como texto.
+/// A source installed by the owner. The script only receives the search
+/// term, the novel's key and URLs; everything it returns goes through
+/// validation before being used, and is treated as text.
 class ScriptSource implements Source, ListingSource {
   final SourceRow row;
   final ScriptRunner runner;
   final Duration timeout;
 
-  /// Avisado uma vez, quando a fonte trava o navegador interno.
+  /// Notified once, when the source hangs the internal browser.
   final Future<void> Function()? onStuck;
   ScriptSource(
     this.row,
@@ -65,7 +65,7 @@ class ScriptSource implements Source, ListingSource {
   @override
   String get lang => row.lang;
 
-  /// A página em que o script roda; é onde se resolve a verificação do site.
+  /// The page the script runs on; it's where the site's check gets solved.
   String get origin => row.origins.first;
 
   bool _mine(String url) {
@@ -84,8 +84,9 @@ class ScriptSource implements Source, ListingSource {
     } on ScriptError catch (e) {
       throw FetchException('$name: ${e.message}', blocked: e.blocked);
     } on TimeoutException {
-      // Demora comum (rede, promessa que não resolve) só perde esta chamada.
-      // Script preso num laço não devolve o navegador: a fonte sai de cena.
+      // An ordinary delay (network, promise that never resolves) only loses
+      // this call. A script stuck in a loop doesn't give the browser back:
+      // the source is taken out.
       if (await runner.stuck()) {
         _dead = true;
         await onStuck?.call();
@@ -150,13 +151,13 @@ class ScriptSource implements Source, ListingSource {
       final raw = await runner.call('cover', [url]).timeout(timeout);
       return raw is String ? base64Decode(raw) : null;
     } on Exception {
-      return null; // obra sem capa guardada; não é motivo para falhar
+      return null; // novel with no stored cover; not a reason to fail
     }
   }
 }
 
-/// Preparo da página: guarda as operações que o script registrar e anota
-/// quando uma requisição dele bate na verificação do Cloudflare.
+/// Page setup: stores the operations the script registers and notes when one
+/// of its requests hits the Cloudflare check.
 const _prelude = '''
 (() => {
   const st = window.__shoko = {ops: null, blocked: false};
@@ -172,8 +173,8 @@ const _prelude = '''
 
 const _maxCoverBytes = 5 * 1024 * 1024;
 
-/// Roda o script num WebView invisível aberto no site da própria fonte (a
-/// primeira origem declarada), que só navega dentro das origens dela.
+/// Runs the script in an invisible WebView opened on the source's own site
+/// (the first declared origin), which only navigates within its origins.
 class WebScriptRunner extends ScriptRunner {
   final HiddenPage _page;
   WebScriptRunner(List<String> origins, String script, String userAgent)
@@ -205,15 +206,15 @@ class WebScriptRunner extends ScriptRunner {
       if (r['status'] != 200 || body is! String) {
         throw ScriptError('capa: ${r['error'] ?? 'HTTP ${r['status']}'}');
       }
-      // base64 ocupa 4/3 do tamanho da imagem.
+      // base64 takes 4/3 of the image's size.
       if (body.length > _maxCoverBytes * 4 ~/ 3) {
         throw const ScriptError('capa grande demais');
       }
       return body;
     }
-    // ponytail: o sinal de bloqueio é um só por página; duas chamadas ao
-    // mesmo tempo podem trocar o aviso entre si. Vira por-chamada se as
-    // fontes passarem a rodar operações em paralelo.
+    // ponytail: there is a single block flag per page; two calls at the same
+    // time can swap the signal between them. Becomes per-call if sources
+    // start running operations in parallel.
     final r = await _page.eval(
       (id) =>
           '''

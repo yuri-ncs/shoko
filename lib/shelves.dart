@@ -1,4 +1,4 @@
-/// Estantes (categorias) da biblioteca e o modo anônimo.
+/// Library shelves (categories) and anonymous mode.
 library;
 
 import 'dart:convert';
@@ -11,10 +11,10 @@ const defaultShelves = ['Lendo', 'Planejo', 'Concluídos'];
 const _shelvesKey = 'shelves', _hiddenKey = 'hidden_shelves';
 const alwaysAnonymousKey = 'always_anonymous';
 
-/// Modo anônimo: não salva histórico nem progresso. Vale até fechar o app.
+/// Anonymous mode: saves no history or progress. Lasts until the app closes.
 final anonymous = ValueNotifier<bool>(false);
 
-/// Categorias ocultas já liberadas pelo PIN nesta sessão.
+/// Hidden categories already unlocked by the PIN in this session.
 final hiddenUnlocked = ValueNotifier<bool>(false);
 
 Future<List<String>> _list(Db db, String key, List<String> fallback) async {
@@ -22,17 +22,18 @@ Future<List<String>> _list(Db db, String key, List<String> fallback) async {
     final raw = await db.getSetting(key);
     return raw == null ? fallback : (jsonDecode(raw) as List).cast<String>();
   } on Object {
-    return fallback; // ajuste corrompido
+    return fallback; // corrupted setting
   }
 }
 
-/// As três estantes fixas seguidas das criadas pelo dono.
+/// The three fixed shelves followed by the ones created by the owner.
 Future<List<String>> loadShelves(Db db) async => [
   ...defaultShelves,
   ...await _list(db, _shelvesKey, const []),
 ];
 
-/// Cria uma estante; nome vazio ou repetido não muda nada. Devolve se criou.
+/// Creates a shelf; an empty or repeated name changes nothing. Returns
+/// whether it was created.
 Future<bool> addShelf(Db db, String name) async {
   final clean = name.trim();
   if (clean.isEmpty ||
@@ -48,7 +49,7 @@ Future<bool> addShelf(Db db, String name) async {
   return true;
 }
 
-/// Grava a lista (e a ordem) das categorias criadas pelo dono.
+/// Saves the list (and the order) of the categories created by the owner.
 Future<void> saveCustomShelves(Db db, List<String> names) =>
     db.setSetting(_shelvesKey, jsonEncode(names));
 

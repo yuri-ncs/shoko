@@ -9,15 +9,15 @@ import 'translator.dart';
 
 const onboardedKey = 'onboarded';
 
-/// Tela 01, reduzida ao que o app faz hoje: a apresentação e as preferências
-/// de leitura de novels. Os passos de tipos, gêneros e direção do mangá do
-/// design não teriam efeito nenhum ainda.
+/// Screen 01, reduced to what the app does today: the intro and the novel
+/// reading preferences. The design's steps for types, genres and manga
+/// direction would have no effect yet.
 class OnboardingPage extends StatefulWidget {
-  /// Só para rever: percorre as telas sem gravar nenhuma escolha.
+  /// Review only: walks through the screens without saving any choice.
   final bool preview;
 
-  /// Passo em que a tela abre (0 boas-vindas, 1 preferências); usado para
-  /// desenhar cada passo na conferência visual.
+  /// Step the screen opens on (0 welcome, 1 preferences); used to draw each
+  /// step in the visual check.
   final int initialStep;
   const OnboardingPage({super.key, this.preview = false, this.initialStep = 0});
 
@@ -27,7 +27,7 @@ class OnboardingPage extends StatefulWidget {
 
 class _OnboardingPageState extends State<OnboardingPage> {
   late int _step = widget.initialStep;
-  int _theme = 2; // índice em readerPalettes; Escuro
+  int _theme = 2; // index into readerPalettes; Escuro
   bool _translate = false;
 
   Future<void> _finish({bool skipped = false}) async {
@@ -47,7 +47,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
   }
 
   Widget _hero() {
-    // Colunas inclinadas de capas vazias, só como textura.
+    // Tilted columns of empty covers, purely as texture.
     final tones = [
       palette.selected,
       palette.surfaceHigh,
@@ -79,8 +79,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
                       padding: const EdgeInsets.symmetric(horizontal: 6),
                       child: Transform.translate(
                         offset: Offset(0, offset),
-                        // A parede de capas é mais alta que a tela de propósito:
-                        // sem a OverflowBox o Flutter acusa estouro de layout.
+                        // The cover wall is taller than the screen on purpose:
+                        // without the OverflowBox Flutter flags a layout overflow.
                         child: SizedBox(
                           width: 118,
                           child: OverflowBox(
@@ -130,9 +130,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
     );
   }
 
-  /// Marca, título e frase da primeira tela. Fica na mesma coluna do botão
-  /// (ver build): assim nunca encosta nele, com qualquer barra de gestos ou
-  /// tamanho de letra.
+  /// Brand, title and tagline of the first screen. Lives in the same column as
+  /// the button (see build): so it never touches it, whatever the gesture bar
+  /// or font size.
   Widget _heroText() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
@@ -159,7 +159,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
             ),
           ],
         ),
-        // Altura 1.0: com menos, a perna do "g" encosta na frase de baixo.
+        // Height 1.0: with less, the tail of the "g" touches the tagline below.
         style: GoogleFonts.instrumentSerif(fontSize: 50, height: 1),
       ),
       const SizedBox(height: 16),
@@ -184,7 +184,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 onPressed: () => setState(() => _step = 0),
               ),
               const SizedBox(width: 10),
-              // Dois passos (boas-vindas e preferências), os dois já percorridos aqui.
+              // Two steps (welcome and preferences), both already walked through here.
               for (var i = 0; i < 2; i++) ...[
                 if (i > 0) const SizedBox(width: 6),
                 Expanded(
@@ -372,7 +372,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 24,
                 (_step == 0 ? 12 : 34) + MediaQuery.paddingOf(context).bottom,
               ),
-              // Degradê: a lista de preferências some por baixo do botão.
+              // Gradient: the preferences list fades out under the button.
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.bottomCenter,
@@ -382,7 +382,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                     palette.bg,
                     palette.bg.withValues(alpha: 0),
                   ],
-                  // Na primeira tela o degradê cobre também o texto.
+                  // On the first screen the gradient also covers the text.
                   stops: [0, _step == 0 ? .86 : .72, 1],
                 ),
               ),

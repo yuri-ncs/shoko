@@ -2,7 +2,7 @@ import 'db.dart';
 
 const _customUaKey = 'user_agent_custom';
 
-/// User-Agent escolhido pelo dono; vazio = usar o do navegador do aparelho.
+/// User-Agent chosen by the owner; empty = use the device browser's.
 Future<String> customUserAgent(Db db) async =>
     await db.getSetting(_customUaKey) ?? '';
 

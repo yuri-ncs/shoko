@@ -16,43 +16,48 @@ class NovelRow {
   final DateTime? checkedAt;
   final int unread;
 
-  /// Total de capítulos e quantos já têm o texto guardado.
+  /// Total chapters and how many already have their text stored.
   final int total, downloaded;
 
-  /// Imagem da capa, baixada uma vez; null enquanto não foi.
+  /// Cover image, downloaded once; null until then.
   final Uint8List? cover;
 
-  /// Avisar de capítulos novos desta obra (o sino da tela de notificações).
+  /// Notify about new chapters of this novel (the bell on the notifications
+  /// screen).
   final bool notify;
 
-  /// O sino da obra: 0 silenciada, 1 padrão, 2 prioridade (som e destaque).
+  /// The novel's bell: 0 muted, 1 default, 2 priority (sound and highlight).
   final int notifyLevel;
 
-  /// O capítulo do ponto de leitura já tem o texto guardado (dá para continuar sem rede).
+  /// The chapter at the reading point already has its text stored (reading can
+  /// continue offline).
   final bool currentDownloaded;
 
-  /// Estante (categoria) em que a obra está: Lendo, Planejo, Concluídos ou uma própria.
+  /// Shelf (category) the novel is on: Lendo, Planejo, Concluídos or a custom
+  /// one.
   final String shelf;
 
-  /// Id da fonte de onde a obra vem.
+  /// Id of the source the novel comes from.
   final String source;
 
-  /// Autor, situação ("OnGoing", "Completed") e sinopse, como o site traz.
+  /// Author, status ("OnGoing", "Completed") and synopsis, as the site gives
+  /// them.
   final String author, status, synopsis;
 
-  /// Endereço da obra no site; vazio se a fonte não informa.
+  /// The novel's address on the site; empty if the source doesn't provide it.
   final String url;
 
-  /// False = prévia: aberta pela busca, ainda não adicionada. Não aparece em
-  /// nenhuma listagem e some quando a página dela é fechada.
+  /// False = preview: opened from search, not added yet. It shows up in no
+  /// listing and goes away when its page is closed.
   final bool inLibrary;
 
-  /// O capítulo do ponteiro foi lido até o fim. Aberto e largado no meio não
-  /// conta como lido: continua nos "não lidos".
+  /// The pointer's chapter was read to the end. Opened and dropped halfway
+  /// doesn't count as read: it stays among the unread ones.
   final bool pointerDone;
 
-  /// Onde você parou no capítulo do ponteiro: "38%", "Lido" ou vazio se ainda
-  /// não começou (ou se a posição guardada é antiga, em pixels).
+  /// Where you stopped in the pointer's chapter: "38%", "Lido" or empty if
+  /// you haven't started yet (or if the stored position is an old one, in
+  /// pixels).
   String get stoppedAt => pointerOrd == 0
       ? ''
       : pointerDone
@@ -61,7 +66,7 @@ class NovelRow {
       ? '${(pointerOffset * 100).round()}%'
       : '';
 
-  /// O capítulo [ord] já foi lido até o fim?
+  /// Has chapter [ord] been read to the end?
   bool isRead(int ord) =>
       ord < pointerOrd || (ord == pointerOrd && pointerDone);
 
@@ -98,21 +103,23 @@ class ChapterRow {
   final String title, url;
   final String? content;
 
-  /// Tradução do texto, quando já foi feita.
+  /// Translation of the text, once it has been made.
   final String? translated;
 
-  /// O texto já está guardado (vale também na listagem, que não traz o texto).
+  /// The text is already stored (also set in the listing, which doesn't carry
+  /// the text).
   final bool downloaded;
 
-  /// Quando o app viu o capítulo chegar numa checagem; null nos que já
-  /// existiam ao adicionar a obra (o site não informa datas).
+  /// When the app saw the chapter arrive in a check; null for those that
+  /// already existed when the novel was added (the site gives no dates).
   final DateTime? addedAt;
 
-  /// Quando o capítulo saiu, segundo a fonte. No freewebnovel só se sabe
-  /// depois de abrir ou baixar o capítulo (a lista do site não traz datas).
+  /// When the chapter came out, according to the source. On freewebnovel it
+  /// is only known after opening or downloading the chapter (the site's list
+  /// has no dates).
   final DateTime? publishedAt;
 
-  /// Favoritado pelo dono, para achar depois.
+  /// Bookmarked by the owner, to find later.
   final bool bookmarked;
 
   ChapterRow.fromMap(Map<String, Object?> m)
@@ -124,7 +131,7 @@ class ChapterRow {
       content = m['content'] as String?,
       translated = m['translated'] as String?,
       downloaded = m['downloaded'] == 1 || m['content'] != null,
-      // (content vem do arquivo: quem lê é Db.chapter)
+      // (content comes from the file: Db.chapter is what reads it)
       addedAt = m['added_at'] == null
           ? null
           : DateTime.fromMillisecondsSinceEpoch(m['added_at'] as int),
@@ -134,7 +141,7 @@ class ChapterRow {
       bookmarked = m['bookmarked'] == 1;
 }
 
-/// Um item da central de notificações.
+/// An item in the notification center.
 class EventRow {
   final int id;
   final int? novelId;
@@ -152,14 +159,14 @@ class EventRow {
       read = m['read'] == 1;
 }
 
-// O índice atende a listagem por data e a limpeza dos antigos.
+// The index serves the listing by date and the cleanup of old ones.
 const _eventsTable = '''
 CREATE TABLE events(id INTEGER PRIMARY KEY, novel_id INTEGER, kind TEXT NOT NULL,
   title TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL,
   read INTEGER NOT NULL DEFAULT 0)''';
 
-/// Uma leitura registrada no histórico.
-/// Um registro de erro ou aviso (tela 50).
+/// A reading recorded in the history.
+/// An error or warning log entry (screen 50).
 class LogRow {
   final DateTime at;
   final String level, source, message;
@@ -171,32 +178,33 @@ CREATE TABLE logs(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, level TEXT NOT NU
   source TEXT NOT NULL, message TEXT NOT NULL)''';
 const _logsIndex = 'CREATE INDEX logs_at ON logs(at)';
 
-/// Fontes instaladas. `script` é NULL na de fábrica; `position` é a prioridade.
+/// Installed sources. `script` is NULL for the built-in one; `position` is
+/// the priority.
 const _sourcesTable = '''
 CREATE TABLE sources(id TEXT PRIMARY KEY, name TEXT NOT NULL, lang TEXT NOT NULL,
   origins TEXT NOT NULL, version INTEGER NOT NULL, script TEXT, sha256 TEXT,
   repo_url TEXT, enabled INTEGER NOT NULL DEFAULT 1, position INTEGER NOT NULL DEFAULT 0)''';
 
-/// Versão 11: o endereço da obra no site (para "Copiar link"), que as fontes
-/// de script informam e não dá para montar pelo slug.
+/// Version 11: the novel's address on the site (for "Copiar link"), which
+/// script sources provide and which can't be built from the slug.
 const _v11 = "ALTER TABLE novels ADD COLUMN url TEXT NOT NULL DEFAULT ''";
 
-/// Versão 12: obra aberta pela busca sem estar na biblioteca (prévia). Tudo o
-/// que já existia é da biblioteca.
+/// Version 12: novel opened from search without being in the library
+/// (preview). Everything that already existed belongs to the library.
 const _v12 =
     'ALTER TABLE novels ADD COLUMN in_library INTEGER NOT NULL DEFAULT 1';
 
-/// Versão 13: data de lançamento do capítulo, quando a fonte informa.
+/// Version 13: the chapter's release date, when the source provides it.
 const _v13 = 'ALTER TABLE chapters ADD COLUMN published_at INTEGER';
 
-/// Versão 14: capítulo favoritado pelo dono.
+/// Version 14: chapter bookmarked by the owner.
 const _v14 =
     'ALTER TABLE chapters ADD COLUMN bookmarked INTEGER NOT NULL DEFAULT 0';
 
-/// Versão 15: o texto dos capítulos sai do banco e vai para arquivos
-/// comprimidos. `size` e `tsize` são os bytes em disco do original e da
-/// tradução; `size` NULL = capítulo não baixado. As colunas antigas `content`
-/// e `translated` ficam, vazias, só para a mudança ser feita aos poucos.
+/// Version 15: the chapters' text leaves the database and goes to compressed
+/// files. `size` and `tsize` are the on-disk bytes of the original and of the
+/// translation; `size` NULL = chapter not downloaded. The old `content` and
+/// `translated` columns stay, empty, only so the move can be done gradually.
 Future<void> _v15(DatabaseExecutor db) async {
   await db.execute('ALTER TABLE chapters ADD COLUMN size INTEGER');
   await db.execute('ALTER TABLE chapters ADD COLUMN tsize INTEGER');
@@ -206,10 +214,10 @@ const _novelColumns =
     'id, slug, title, cover_url, latest_url, pointer_ord, pointer_offset, '
     'checked_at, cover, notify, shelf, pointer_done, author, status, synopsis';
 
-/// Versão 10: fontes. Cada obra passa a dizer de que fonte veio, e a
-/// unicidade muda de `slug` para `(source, slug)`. No SQLite isso exige
-/// recriar a tabela; os ids não mudam, então capítulos, histórico e avisos
-/// continuam apontando para a obra certa.
+/// Version 10: sources. Each novel now says which source it came from, and
+/// uniqueness changes from `slug` to `(source, slug)`. In SQLite that requires
+/// recreating the table; the ids don't change, so chapters, history and
+/// notifications keep pointing to the right novel.
 Future<void> _v10(DatabaseExecutor db) async {
   await db.execute(_sourcesTable);
   await db.insert('sources', {
@@ -219,7 +227,8 @@ Future<void> _v10(DatabaseExecutor db) async {
     'origins': '["https://freewebnovel.com"]',
     'version': 1,
   });
-  // `source` vem primeiro na UNIQUE: é o índice que atende WHERE source = ?.
+  // `source` comes first in the UNIQUE: it's the index serving
+  // WHERE source = ?.
   await db.execute('''
 CREATE TABLE novels_new(id INTEGER PRIMARY KEY,
   source TEXT NOT NULL DEFAULT 'freewebnovel', slug TEXT NOT NULL, title TEXT NOT NULL,
@@ -229,8 +238,8 @@ CREATE TABLE novels_new(id INTEGER PRIMARY KEY,
   pointer_done INTEGER NOT NULL DEFAULT 1, author TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT '', synopsis TEXT NOT NULL DEFAULT '',
   UNIQUE(source, slug))''');
-  // Sem WHERE de propósito: copia a tabela inteira, uma única vez, na
-  // atualização do app. Toda obra antiga é do freewebnovel (o DEFAULT).
+  // No WHERE on purpose: it copies the whole table, just once, when the app
+  // is updated. Every old novel is from freewebnovel (the DEFAULT).
   await db.execute(
     'INSERT INTO novels_new($_novelColumns) SELECT $_novelColumns FROM novels',
   );
@@ -238,9 +247,9 @@ CREATE TABLE novels_new(id INTEGER PRIMARY KEY,
   await db.execute('ALTER TABLE novels_new RENAME TO novels');
 }
 
-/// Uma fonte instalada (sem o script, que só é lido ao executar).
-/// Linha com origens ilegíveis não pode impedir o app de abrir: fica sem
-/// origens, e a fonte simplesmente não é montada.
+/// An installed source (without the script, which is only read to run it).
+/// A row with unreadable origins must not keep the app from opening: it ends
+/// up with no origins, and the source simply isn't built.
 List<String> _origins(Object? raw) {
   try {
     return [
@@ -259,7 +268,7 @@ class SourceRow {
   final String? sha256, repoUrl;
   final bool enabled;
 
-  /// A de fábrica (freewebnovel): não tem script nem pode ser removida.
+  /// The built-in one (freewebnovel): it has no script and can't be removed.
   final bool builtin;
   const SourceRow({
     required this.id,
@@ -287,7 +296,7 @@ class SourceRow {
       builtin = m['has_script'] == 0;
 }
 
-/// Versão 9: dados da página da obra e quando cada capítulo novo chegou.
+/// Version 9: data from the novel's page and when each new chapter arrived.
 Future<void> _v9(DatabaseExecutor db) async {
   for (final column in const ['author', 'status', 'synopsis']) {
     await db.execute(
@@ -303,7 +312,7 @@ class HistoryRow {
   final Uint8List? cover;
   final DateTime readAt;
 
-  /// "terminado", "38%" ou vazio: até onde este capítulo foi lido.
+  /// "terminado", "38%" or empty: how far this chapter was read.
   final String progress;
 
   HistoryRow.fromMap(Map<String, Object?> m)
@@ -318,7 +327,8 @@ class HistoryRow {
       progress = (m['progress'] as String?) ?? '';
 }
 
-// UNIQUE(novel_id, ord): reler o mesmo capítulo atualiza a linha, não duplica.
+// UNIQUE(novel_id, ord): rereading the same chapter updates the row instead
+// of duplicating it.
 const _historyTable = '''
 CREATE TABLE history(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INTEGER NOT NULL,
   title TEXT NOT NULL, read_at INTEGER NOT NULL, UNIQUE(novel_id, ord))''';
@@ -326,15 +336,15 @@ CREATE TABLE history(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INTE
 class Db {
   final Database _db;
 
-  /// Pasta dos capítulos baixados: `<obra>/<capítulo>.gz` (original) e
-  /// `<capítulo>.pt.gz` (tradução), texto UTF-8 comprimido com gzip.
+  /// Folder of the downloaded chapters: `<novel>/<chapter>.gz` (original) and
+  /// `<chapter>.pt.gz` (translation), UTF-8 text compressed with gzip.
   final Directory files;
   Db._(this._db, this.files);
 
   File _text(int novelId, int chapterId, {bool translated = false}) =>
       File('${files.path}/$novelId/$chapterId${translated ? '.pt' : ''}.gz');
 
-  /// Grava [text] comprimido e devolve os bytes em disco.
+  /// Writes [text] compressed and returns the bytes on disk.
   static Future<int> _write(File file, String text) async {
     await file.parent.create(recursive: true);
     final bytes = gzip.encode(utf8.encode(text));
@@ -342,7 +352,7 @@ class Db {
     return bytes.length;
   }
 
-  /// Null se o arquivo não existe ou não dá para ler.
+  /// Null if the file doesn't exist or can't be read.
   static Future<String?> _read(File file) async {
     try {
       return utf8.decode(gzip.decode(await file.readAsBytes()));
@@ -369,7 +379,7 @@ class Db {
     if (dir.existsSync()) await dir.delete(recursive: true);
   }
 
-  /// Quantos capítulos ainda têm texto dentro do banco (0 depois da mudança).
+  /// How many chapters still have text inside the database (0 after the move).
   Future<int> textStillInDatabase() async {
     final rows = await _db.rawQuery(
       'SELECT COUNT(*) AS n FROM chapters WHERE content IS NOT NULL',
@@ -377,15 +387,15 @@ class Db {
     return rows.first['n'] as int;
   }
 
-  /// Leva para arquivos o texto que ainda está no banco (quem atualiza o
-  /// app). Aos poucos e podendo ser retomado: cada capítulo só perde o texto
-  /// do banco depois de o arquivo estar gravado.
+  /// Moves to files the text that is still in the database (for those
+  /// updating the app). Gradual and resumable: each chapter only loses its
+  /// text in the database after the file has been written.
   Future<void> _moveTextToFiles() async {
     const done = 'text_in_files';
     if (await getSetting(done) == '1') return;
     var moved = 0;
     while (true) {
-      // Sem índice em content: varre chapters, uma vez só na vida do banco.
+      // No index on content: scans chapters, only once in the database's life.
       final rows = await _db.query(
         'chapters',
         columns: ['id', 'novel_id', 'content', 'translated'],
@@ -410,12 +420,12 @@ class Db {
       }
     }
     await setSetting(done, '1');
-    // O banco só devolve o espaço ao sistema depois de compactado.
+    // The database only gives the space back to the system once compacted.
     if (moved > 0) await _db.execute('VACUUM');
   }
 
-  /// [files] é a pasta dos capítulos; por padrão fica ao lado do banco (e
-  /// numa pasta temporária quando o banco é em memória, nos testes).
+  /// [files] is the chapters folder; by default it sits next to the database
+  /// (and in a temporary folder when the database is in memory, in tests).
   static Future<Db> open({
     String? path,
     DatabaseFactory? factory,
@@ -430,8 +440,8 @@ class Db {
       where,
       options: OpenDatabaseOptions(
         version: 15,
-        // A tela e a tarefa diária abrem o mesmo arquivo; com instância única,
-        // o close() de uma fecharia a conexão da outra.
+        // The UI and the daily task open the same file; with a single instance,
+        // one's close() would close the other's connection.
         singleInstance: false,
         onUpgrade: (db, from, _) async {
           if (from < 2) {
@@ -453,7 +463,7 @@ class Db {
             await db.execute(_historyTable);
           }
           if (from < 8) {
-            // Quem já usava o app: o capítulo do ponteiro contava como lido.
+            // Existing users: the pointer's chapter used to count as read.
             await db.execute(
               'ALTER TABLE novels ADD COLUMN pointer_done INTEGER NOT NULL DEFAULT 1',
             );
@@ -477,7 +487,7 @@ CREATE TABLE novels(id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, title TEX
   pointer_offset REAL NOT NULL DEFAULT 0, checked_at INTEGER, cover BLOB,
   notify INTEGER NOT NULL DEFAULT 1, shelf TEXT NOT NULL DEFAULT 'Lendo',
   pointer_done INTEGER NOT NULL DEFAULT 1)''');
-          // As duas UNIQUE são os índices que atendem todo WHERE novel_id = ?.
+          // The two UNIQUEs are the indexes serving every WHERE novel_id = ?.
           await db.execute('''
 CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INTEGER NOT NULL,
   title TEXT NOT NULL, url TEXT NOT NULL, content TEXT, translated TEXT,
@@ -503,8 +513,8 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     try {
       await opened._moveTextToFiles();
     } on Object catch (e) {
-      // Disco cheio, por exemplo: o app abre mesmo assim; o que não foi
-      // movido continua no banco e a mudança é retomada na próxima abertura.
+      // Disk full, for example: the app opens anyway; what wasn't moved stays
+      // in the database and the move resumes the next time the app opens.
       await opened.addLog('ERRO', 'Armazenamento', 'mudança para arquivos: $e');
     }
     return opened;
@@ -520,7 +530,8 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
   EXISTS(SELECT 1 FROM chapters c WHERE c.novel_id = n.id AND c.ord = MAX(n.pointer_ord, 1)
     AND c.size IS NOT NULL) AS current_downloaded''';
 
-  /// Insere a novel e seus capítulos. Slug já existente: devolve o id sem alterar nada.
+  /// Inserts the novel and its chapters. Slug already exists: returns the id
+  /// without changing anything.
   Future<int> addNovel(
     NovelInfo info,
     List<ChapterRef> chapters,
@@ -580,9 +591,9 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
   }
 
   Future<List<NovelRow>> novels() async {
-    // Biblioteca inteira de um usuário só; LIMIT como teto de segurança.
-    // Sem índice em in_library: a tabela tem no máximo algumas centenas de
-    // linhas e quase todas são da biblioteca; um índice não filtraria nada.
+    // A single user's whole library; LIMIT as a safety cap.
+    // No index on in_library: the table has a few hundred rows at most and
+    // nearly all are in the library; an index wouldn't filter anything.
     final rows = await _db.rawQuery(
       'SELECT $_novelCols FROM novels n WHERE n.in_library = 1 '
       'ORDER BY n.title LIMIT 500',
@@ -590,12 +601,12 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
     return rows.map(NovelRow.fromMap).toList();
   }
 
-  /// Troca a fonte da obra [id]: a lista de capítulos passa a ser a da fonte
-  /// nova; categoria, avisos, histórico e ponto de leitura ficam (o ponto, pela
-  /// posição do capítulo, recuando se a fonte nova tiver menos). O texto
-  /// baixado e a capa eram da fonte antiga e saem.
+  /// Switches the source of novel [id]: the chapter list becomes the new
+  /// source's; category, notifications, history and reading point stay (the
+  /// point, by chapter position, moving back if the new source has fewer). The
+  /// downloaded text and the cover belonged to the old source and are dropped.
   ///
-  /// Lança [StateError] se o destino já é outra obra guardada.
+  /// Throws [StateError] if the target is already another stored novel.
   Future<void> migrateNovel(
     int id,
     String source,
@@ -640,11 +651,12 @@ WHERE id = ?''',
     await _dropNovel(id);
   }
 
-  /// Outra obra da biblioteca com o mesmo título que [id] (a mesma obra vinda
-  /// de outra fonte, quase sempre). Null se não houver.
+  /// Another novel in the library with the same title as [id] (the same novel
+  /// from another source, almost always). Null if there is none.
   Future<NovelRow?> duplicateOf(int id) async {
-    // ponytail: compara o título sem maiúsculas e espaços das pontas; LOWER do
-    // SQLite só mexe em ASCII. Título com grafia diferente entre fontes passa.
+    // ponytail: compares the title ignoring case and surrounding spaces;
+    // SQLite's LOWER only handles ASCII. A title spelled differently across
+    // sources slips through.
     final rows = await _db.rawQuery(
       '''
 SELECT $_novelCols FROM novels n
@@ -656,12 +668,12 @@ LIMIT 1''',
     return rows.isEmpty ? null : NovelRow.fromMap(rows.first);
   }
 
-  /// A prévia vira obra da biblioteca; o que já foi lido nela continua.
+  /// The preview becomes a library novel; what was already read in it stays.
   Future<void> addToLibrary(int id) =>
       _db.update('novels', {'in_library': 1}, where: 'id = ?', whereArgs: [id]);
 
-  /// Apaga as prévias que ficaram para trás (obra aberta e não adicionada),
-  /// com capítulos e histórico. Devolve quantas eram.
+  /// Deletes the previews left behind (novel opened and not added), with
+  /// chapters and history. Returns how many there were.
   Future<int> purgePreviews() async {
     final rows = await _db.query(
       'novels',
@@ -693,7 +705,7 @@ LIMIT 1''',
     await _dropNovel(id);
   }
 
-  /// Mais novo primeiro, sem o texto (pode ser grande).
+  /// Newest first, without the text (it can be large).
   Future<List<ChapterRow>> chapters(int novelId) async {
     final rows = await _db.query(
       'chapters',
@@ -728,7 +740,7 @@ LIMIT 1''',
         ? null
         : await _read(_text(novelId, id));
     if (row['size'] != null && content == null) {
-      // O arquivo sumiu por fora do app: volta a "não baixado".
+      // The file vanished outside the app: back to "not downloaded".
       await _db.update(
         'chapters',
         {'size': null, 'tsize': null},
@@ -746,8 +758,8 @@ LIMIT 1''',
     });
   }
 
-  /// Próximos capítulos ainda sem texto guardado, depois de [afterOrd].
-  /// Capítulos sem texto depois de [afterOrd]; com [ords], só os escolhidos.
+  /// Next chapters with no stored text yet, after [afterOrd].
+  /// Chapters without text after [afterOrd]; with [ords], only the chosen ones.
   Future<List<ChapterRow>> chaptersToDownload(
     int novelId,
     int afterOrd,
@@ -775,15 +787,15 @@ LIMIT 1''',
         whereArgs: [novelId, ...ords],
       );
 
-  /// Apaga o texto baixado (e a tradução) dos capítulos escolhidos. Devolve
-  /// quantos tinham texto.
+  /// Deletes the downloaded text (and the translation) of the chosen chapters.
+  /// Returns how many had text.
   Future<int> clearContentOf(int novelId, List<int> ords) => _clear(
     'novel_id = ? AND size IS NOT NULL AND ord IN (${_marks(ords.toList())})',
     [novelId, ...ords],
   );
 
-  /// Apaga os arquivos dos capítulos que casam com [where] e os marca como
-  /// não baixados. Devolve quantos eram.
+  /// Deletes the files of the chapters matching [where] and marks them as not
+  /// downloaded. Returns how many there were.
   Future<int> _clear(String where, List<Object?> args) async {
     final rows = await _db.query(
       'chapters',
@@ -806,9 +818,9 @@ LIMIT 1''',
     return rows.length;
   }
 
-  /// Bytes em disco dos capítulos guardados (original + tradução) por obra.
-  /// Varre os capítulos baixados de todas as obras: não há índice que ajude,
-  /// e é chamado só ao abrir a aba Downloads.
+  /// On-disk bytes of the stored chapters (original + translation) per novel.
+  /// Scans the downloaded chapters of every novel: no index would help, and
+  /// it is only called when the Downloads tab opens.
   Future<Map<int, int>> downloadSizes() async {
     final rows = await _db.rawQuery('''
 SELECT novel_id, SUM(size + COALESCE(tsize, 0)) AS size
@@ -816,8 +828,9 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
     return {for (final r in rows) r['novel_id'] as int: r['size'] as int};
   }
 
-  /// Apaga o texto dos capítulos já lidos, menos os [keep] últimos antes do
-  /// ponto de leitura (para voltar um pouco sem baixar de novo). Devolve quantos.
+  /// Deletes the text of the chapters already read, except the last [keep]
+  /// before the reading point (to go back a bit without downloading again).
+  /// Returns how many.
   Future<int> clearReadContent(int novelId, {int keep = 3}) => _clear(
     'novel_id = ? AND size IS NOT NULL '
     'AND ord < (SELECT pointer_ord FROM novels WHERE id = ?) - ?',
@@ -826,16 +839,16 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
 
   // ---------------------------------------------------------------- backup
 
-  /// Backup em um mapa JSON. A biblioteca (obras e lista de capítulos) entra
-  /// sempre; [progress] leva o ponto de leitura, [settings] os ajustes e
-  /// [content] o texto dos capítulos baixados, que deixa o arquivo pesado.
-  /// As capas ficam de fora: o app baixa de novo.
+  /// Backup as a JSON map. The library (novels and chapter list) always goes
+  /// in; [progress] carries the reading point, [settings] the settings and
+  /// [content] the text of the downloaded chapters, which makes the file heavy.
+  /// Covers are left out: the app downloads them again.
   Future<Map<String, Object?>> exportData({
     bool progress = true,
     bool settings = true,
     bool content = false,
   }) async {
-    // Histórico inteiro de propósito: é um backup. LIMIT como teto de segurança.
+    // The whole history on purpose: it's a backup. LIMIT as a safety cap.
     final novels = await _db.query(
       'novels',
       columns: [
@@ -849,7 +862,7 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
         'pointer_ord',
         'pointer_offset',
       ],
-      where: 'in_library = 1', // prévias não entram no backup
+      where: 'in_library = 1', // previews don't go into the backup
       orderBy: 'id',
       limit: 500,
     );
@@ -883,7 +896,7 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
                   'title': c['title'],
                   'url': c['url'],
                   'published_at': c['published_at'],
-                  // O texto mora em arquivo; no backup vai por extenso.
+                  // The text lives in a file; in the backup it goes in full.
                   if (content && c['size'] != null) ...{
                     'content': await _read(
                       _text(n['id'] as int, c['id'] as int),
@@ -903,8 +916,8 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
           }..remove('id'),
       ],
       'settings': {for (final s in saved) s['key'] as String: s['value']},
-      // As fontes de script instaladas vão junto, com o script: restaurar em
-      // outro aparelho não deixa as obras delas "sem fonte".
+      // The installed script sources go along, with the script: restoring on
+      // another device doesn't leave their novels "sem fonte".
       'sources': await _db.query(
         'sources',
         columns: [
@@ -926,9 +939,10 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
     };
   }
 
-  /// Restaura um backup por cima do que existe: novels novas entram inteiras;
-  /// nas que já existem, o ponto de leitura só avança. Devolve quantas entraram.
-  /// Lança [FormatException] sem alterar nada se [data] não for um backup válido.
+  /// Restores a backup on top of what exists: new novels go in whole; for
+  /// those that already exist, the reading point only moves forward. Returns
+  /// how many went in. Throws [FormatException] without changing anything if
+  /// [data] isn't a valid backup.
   Future<int> importData(Object? data, DateTime now) async {
     final List<
       ({
@@ -937,7 +951,7 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
         int ord,
         double offset,
         List<ChapterRef> chapters,
-        // Texto guardado no backup, por URL do capítulo (original, tradução).
+        // Text stored in the backup, by chapter URL (original, translation).
         Map<String, (String, String?)> texts,
       })
     >
@@ -959,7 +973,7 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
               n['latest_url'] as String,
               url: (n['url'] as String?) ?? '',
             ),
-            // Backups antigos (versão 2) não têm fonte: tudo era do freewebnovel.
+            // Old backups (version 2) have no source: all was freewebnovel.
             source: (n['source'] as String?) ?? 'freewebnovel',
             ord: n['pointer_ord'] as int,
             offset: (n['pointer_offset'] as num).toDouble(),
@@ -991,7 +1005,7 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
       };
       sources = [
         for (final m in ((root['sources'] ?? const []) as List).cast<Map>())
-          // O arquivo vem de fora: fonte que não passa nas travas fica de fora.
+          // The file is external: a source failing the checks is left out.
           if (installedSourceOk(
             id: m['id'] as String,
             originsJson: m['origins'] as String,
@@ -1014,12 +1028,12 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
     } on TypeError {
       throw const FormatException('backup com formato inesperado');
     }
-    // (obra, url do capítulo, texto, tradução): gravados em arquivo depois
-    // que as linhas existem.
+    // (novel, chapter url, text, translation): written to file after the
+    // rows exist.
     final pendingTexts = <(int, String, String, String?)>[];
     final added = await _db.transaction((tx) async {
       var added = 0;
-      // Fonte que já existe aqui fica como está (pode ser mais nova).
+      // A source that already exists here stays as is (it may be newer).
       for (final source in sources) {
         await tx.insert(
           'sources',
@@ -1095,7 +1109,7 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
     return rows.isEmpty ? null : rows.first['url'] as String;
   }
 
-  // -------------------------------------------------------------- estantes
+  // --------------------------------------------------------------- shelves
 
   static String _marks(List<int> ids) =>
       List.filled(ids.length, '?').join(', ');
@@ -1108,7 +1122,7 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
     );
   }
 
-  /// Põe o ponto de leitura no último capítulo de cada obra.
+  /// Puts the reading point on the last chapter of each novel.
   Future<void> markNovelsRead(List<int> novelIds) async {
     if (novelIds.isEmpty) return;
     await _db.rawUpdate('''
@@ -1123,7 +1137,7 @@ WHERE id IN (${_marks(novelIds)})''', novelIds);
     }
   }
 
-  // ------------------------------------------------------------- histórico
+  // --------------------------------------------------------------- history
 
   Future<void> addHistory(int novelId, int ord, String title, DateTime now) =>
       _db.insert('history', {
@@ -1133,7 +1147,7 @@ WHERE id IN (${_marks(novelIds)})''', novelIds);
         'read_at': now.millisecondsSinceEpoch,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
 
-  /// As leituras mais recentes primeiro.
+  /// Most recent readings first.
   Future<List<HistoryRow>> history() async {
     final rows = await _db.rawQuery('''
 SELECT h.id, h.novel_id, h.ord, h.title, h.read_at,
@@ -1153,12 +1167,13 @@ ORDER BY h.read_at DESC, h.id DESC LIMIT 300''');
   Future<void> deleteHistory(int id) =>
       _db.delete('history', where: 'id = ?', whereArgs: [id]);
 
-  /// Apaga o histórico inteiro, de propósito: é o botão "Limpar histórico".
+  /// Deletes the whole history, on purpose: it's the "Limpar histórico" button.
   Future<void> clearHistory() => _db.delete('history', where: 'read_at >= 0');
 
-  // ------------------------------------------------- central de notificações
+  // ----------------------------------------------------- notification center
 
-  /// Registra um aviso na central e descarta os de mais de 90 dias.
+  /// Records a notification in the center and discards those older than 90
+  /// days.
   Future<void> addEvent(
     int? novelId,
     String kind,
@@ -1218,8 +1233,8 @@ ORDER BY h.read_at DESC, h.id DESC LIMIT 300''');
     whereArgs: [novelId],
   );
 
-  /// Bytes de texto guardado em capítulos já lidos, somando todas as obras.
-  /// Varre os capítulos baixados; chamado só ao abrir a tela de armazenamento.
+  /// Bytes of text stored in chapters already read, summed over all novels.
+  /// Scans the downloaded chapters; only called when the storage screen opens.
   Future<int> readDownloadSize() async {
     final rows = await _db.rawQuery('''
 SELECT SUM(c.size + COALESCE(c.tsize, 0)) AS size
@@ -1228,14 +1243,15 @@ WHERE c.size IS NOT NULL AND c.ord < n.pointer_ord''');
     return (rows.first['size'] as int?) ?? 0;
   }
 
-  /// Apaga o texto de tudo o que já foi lido, em todas as obras. Devolve quantos capítulos.
+  /// Deletes the text of everything already read, in every novel. Returns how
+  /// many chapters.
   Future<int> clearAllReadContent() => _clear(
     'size IS NOT NULL AND ord < '
     '(SELECT pointer_ord FROM novels WHERE novels.id = chapters.novel_id)',
     const [],
   );
 
-  /// Espaço ocupado pelo banco mais os capítulos guardados em arquivo.
+  /// Space taken by the database plus the chapters stored in files.
   Future<int> fileSize() async {
     final rows = await _db.rawQuery(
       'SELECT SUM(size + COALESCE(tsize, 0)) AS n FROM chapters '
@@ -1249,8 +1265,8 @@ WHERE c.size IS NOT NULL AND c.ord < n.pointer_ord''');
     }
   }
 
-  /// Quanto as capas guardadas ocupam (o "cache de imagens" da tela 34).
-  /// Sem índice em cover: varre novels, que é pequena.
+  /// How much the stored covers take up (the "cache de imagens" of screen 34).
+  /// No index on cover: scans novels, which is small.
   Future<int> coversSize() async {
     final rows = await _db.rawQuery(
       'SELECT SUM(LENGTH(cover)) AS size FROM novels WHERE cover IS NOT NULL',
@@ -1258,7 +1274,7 @@ WHERE c.size IS NOT NULL AND c.ord < n.pointer_ord''');
     return rows.first['size'] as int? ?? 0;
   }
 
-  /// Apaga as capas guardadas; a Biblioteca baixa de novo quando precisar.
+  /// Deletes the stored covers; the Library downloads them again when needed.
   Future<void> clearCovers() =>
       _db.update('novels', {'cover': null}, where: 'cover IS NOT NULL');
 
@@ -1294,9 +1310,10 @@ WHERE c.size IS NOT NULL AND c.ord < n.pointer_ord''');
     );
   }
 
-  /// Apaga as traduções guardadas (o original fica). Usado quando o tradutor
-  /// muda: senão o leitor continuaria mostrando a tradução do tradutor antigo.
-  /// Sem índice em translated: varre chapters; roda só na troca de tradutor.
+  /// Deletes the stored translations (the original stays). Used when the
+  /// translator changes: otherwise the reader would keep showing the old
+  /// translator's translation. No index on translated: scans chapters; only
+  /// runs when the translator is switched.
   Future<int> clearTranslations() async {
     final rows = await _db.query(
       'chapters',
@@ -1310,7 +1327,7 @@ WHERE c.size IS NOT NULL AND c.ord < n.pointer_ord''');
     return _db.update('chapters', {'tsize': null}, where: 'tsize IS NOT NULL');
   }
 
-  /// [published] = a data que a página do capítulo informou, se informou.
+  /// [published] = the date the chapter's page gave, if it gave one.
   Future<void> saveContent(
     int chapterId,
     String text, {
@@ -1330,14 +1347,14 @@ WHERE c.size IS NOT NULL AND c.ord < n.pointer_ord''');
     );
   }
 
-  /// Acrescenta capítulos ainda desconhecidos e devolve quantos entraram.
+  /// Appends chapters not known yet and returns how many went in.
   Future<int> appendChapters(
     int novelId,
     List<ChapterRef> refs,
     String latestUrl,
     DateTime now,
   ) => _db.transaction((tx) async {
-    // Novel removida durante a checagem: não deixar capítulos órfãos.
+    // Novel removed during the check: don't leave orphan chapters.
     final alive = await tx.query(
       'novels',
       columns: ['id'],
@@ -1355,7 +1372,8 @@ WHERE c.size IS NOT NULL AND c.ord < n.pointer_ord''');
       refs,
       (max.first['m'] as int?) ?? 0,
     );
-    // Os que acabaram de entrar ganham a data de chegada (selo NOVO e data na lista).
+    // Those that just went in get the arrival date (NOVO badge and date in
+    // the list).
     await tx.update(
       'chapters',
       {'added_at': now.millisecondsSinceEpoch},
@@ -1371,7 +1389,7 @@ WHERE c.size IS NOT NULL AND c.ord < n.pointer_ord''');
     return inserted;
   });
 
-  /// Atualiza autor, situação e sinopse com o que a página da obra traz agora.
+  /// Updates author, status and synopsis with what the novel's page has now.
   Future<void> saveMeta(int novelId, NovelInfo info) => _db.update(
     'novels',
     {
@@ -1391,8 +1409,9 @@ WHERE c.size IS NOT NULL AND c.ord < n.pointer_ord''');
     whereArgs: [novelId],
   );
 
-  /// O ponteiro só avança sozinho: abrir capítulo anterior não muda nada.
-  /// Um capítulo recém-aberto ainda não foi lido: só [finishChapter] o marca.
+  /// The pointer only moves forward on its own: opening an earlier chapter
+  /// changes nothing. A chapter just opened hasn't been read yet: only
+  /// [finishChapter] marks it.
   Future<void> openChapter(int novelId, int ord) => _db.update(
     'novels',
     {'pointer_ord': ord, 'pointer_offset': 0.0, 'pointer_done': 0},
@@ -1400,7 +1419,7 @@ WHERE c.size IS NOT NULL AND c.ord < n.pointer_ord''');
     whereArgs: [novelId, ord],
   );
 
-  /// Chegou ao fim do capítulo do ponteiro: agora ele conta como lido.
+  /// Reached the end of the pointer's chapter: now it counts as read.
   Future<void> finishChapter(int novelId, int ord) => _db.update(
     'novels',
     {'pointer_done': 1},
@@ -1422,9 +1441,10 @@ WHERE c.size IS NOT NULL AND c.ord < n.pointer_ord''');
     whereArgs: [novelId, ord],
   );
 
-  // ------------------------------------------------------------------ fontes
+  // ----------------------------------------------------------------- sources
 
-  /// As fontes na ordem de prioridade, sem o script (a de fábrica não tem).
+  /// The sources in priority order, without the script (the built-in one has
+  /// none).
   Future<List<SourceRow>> sources() async {
     final rows = await _db.rawQuery('''
 SELECT id, name, lang, origins, version, sha256, repo_url, enabled, position,
@@ -1443,8 +1463,8 @@ FROM sources ORDER BY position, id LIMIT 200''');
     return rows.isEmpty ? null : rows.first['script'] as String?;
   }
 
-  /// Instala ou atualiza uma fonte de script. Uma fonte nova vai para o fim da
-  /// lista; numa atualização, posição e ligada/desligada ficam como estavam.
+  /// Installs or updates a script source. A new source goes to the end of the
+  /// list; on an update, position and enabled/disabled stay as they were.
   Future<void> saveSource(SourceRow row, String script) => _db.transaction((
     tx,
   ) async {
@@ -1465,7 +1485,7 @@ FROM sources ORDER BY position, id LIMIT 200''');
     );
     if (updated > 0) return;
     final last = await tx.rawQuery(
-      // MAX sobre a tabela inteira de propósito: são poucas linhas (as fontes).
+      // MAX over the whole table on purpose: it's few rows (the sources).
       'SELECT COALESCE(MAX(position), 0) AS p FROM sources WHERE position >= 0',
     );
     await tx.insert('sources', {
@@ -1482,7 +1502,7 @@ FROM sources ORDER BY position, id LIMIT 200''');
     whereArgs: [id],
   );
 
-  /// Grava a ordem de prioridade: [ids] do primeiro ao último.
+  /// Saves the priority order: [ids] from first to last.
   Future<void> reorderSources(List<String> ids) => _db.transaction((tx) async {
     for (final (i, id) in ids.indexed) {
       await tx.update(
@@ -1494,8 +1514,8 @@ FROM sources ORDER BY position, id LIMIT 200''');
     }
   });
 
-  /// Remove uma fonte de script; a de fábrica (sem script) nunca sai. As obras
-  /// dela ficam na biblioteca, "sem fonte". Devolve se removeu.
+  /// Removes a script source; the built-in one (no script) never goes. Its
+  /// novels stay in the library, "sem fonte". Returns whether it was removed.
   Future<bool> deleteSource(String id) async =>
       await _db.delete(
         'sources',
@@ -1504,7 +1524,7 @@ FROM sources ORDER BY position, id LIMIT 200''');
       ) >
       0;
 
-  /// Quantas obras da biblioteca vêm de cada fonte.
+  /// How many library novels come from each source.
   Future<int> novelsOfSource(String id) async {
     final rows = await _db.rawQuery(
       'SELECT COUNT(*) AS n FROM novels WHERE source = ? AND in_library = 1',
@@ -1513,9 +1533,10 @@ FROM sources ORDER BY position, id LIMIT 200''');
     return rows.first['n'] as int;
   }
 
-  // ------------------------------------------------------- registros de erro
+  // -------------------------------------------------------------- error logs
 
-  /// Guarda um registro ([level]: ERRO, AVISO ou INFO) e mantém só os 500 mais novos.
+  /// Stores a log entry ([level]: ERRO, AVISO or INFO) and keeps only the 500
+  /// newest.
   Future<void> addLog(String level, String source, String message) async {
     final id = await _db.insert('logs', {
       'at': DateTime.now().millisecondsSinceEpoch,
@@ -1526,7 +1547,7 @@ FROM sources ORDER BY position, id LIMIT 200''');
     await _db.delete('logs', where: 'id <= ?', whereArgs: [id - 500]);
   }
 
-  /// Os registros mais novos primeiro; [level] filtra por nível.
+  /// Newest log entries first; [level] filters by level.
   Future<List<LogRow>> logs({String? level}) async {
     final rows = await _db.query(
       'logs',
@@ -1546,7 +1567,7 @@ FROM sources ORDER BY position, id LIMIT 200''');
     ];
   }
 
-  /// Quantos erros desde [since] (usa o índice logs_at).
+  /// How many errors since [since] (uses the logs_at index).
   Future<int> errorsSince(DateTime since) async {
     final rows = await _db.rawQuery(
       "SELECT COUNT(*) AS n FROM logs WHERE at >= ? AND level = 'ERRO'",
@@ -1555,13 +1576,15 @@ FROM sources ORDER BY position, id LIMIT 200''');
     return rows.first['n'] as int;
   }
 
-  /// Limpa todos os registros: é o pedido da tela (botão "Limpar registros").
+  /// Clears every log entry: it's what the screen asks for (the "Limpar
+  /// registros" button).
   Future<void> clearLogs() => _db.delete('logs', where: 'id > 0');
 
-  // ------------------------------------------------------------- categorias
+  // ------------------------------------------------------------- categories
 
-  /// Move as obras de uma categoria para outra (renomear ou apagar a categoria).
-  /// Sem índice em shelf: varre novels, que é pequena (a biblioteca do dono).
+  /// Moves the novels of one category to another (renaming or deleting the
+  /// category). No index on shelf: scans novels, which is small (the owner's
+  /// library).
   Future<void> moveShelf(String from, String to) => _db.update(
     'novels',
     {'shelf': to},
@@ -1569,20 +1592,21 @@ FROM sources ORDER BY position, id LIMIT 200''');
     whereArgs: [from],
   );
 
-  /// Quantas obras em cada categoria.
+  /// How many novels in each category.
   Future<Map<String, int>> shelfCounts() async {
     final rows = await _db.rawQuery(
-      // Total da biblioteca inteira, de propósito: novels é pequena e o LIMIT cobre o absurdo.
+      // Total over the whole library, on purpose: novels is small and the
+      // LIMIT covers the absurd case.
       'SELECT shelf, COUNT(*) AS n FROM novels WHERE in_library = 1 '
       'GROUP BY shelf LIMIT 200',
     );
     return {for (final r in rows) r['shelf'] as String: r['n'] as int};
   }
 
-  // ---------------------------------------------------------- zona de perigo
+  // ------------------------------------------------------------- danger zone
 
-  /// Volta os ajustes ao padrão, guardando o que não é "ajuste": categorias,
-  /// bloqueio, nome do perfil, apresentação vista e data do último backup.
+  /// Resets the settings to default, keeping what isn't a "setting":
+  /// categories, lock, profile name, onboarding seen and last backup date.
   Future<void> resetSettings() => _db.delete(
     'settings',
     where:
@@ -1590,8 +1614,9 @@ FROM sources ORDER BY position, id LIMIT 200''');
         "'profile_name', 'onboarded', 'last_backup', 'seen_version')",
   );
 
-  /// Apaga tudo deste aparelho: biblioteca, progresso, downloads e ajustes.
-  /// Sem recorte de propósito — é o "Apagar todos os dados", confirmado na tela.
+  /// Deletes everything from this device: library, progress, downloads and
+  /// settings. Unfiltered on purpose — it's "Apagar todos os dados",
+  /// confirmed on screen.
   Future<void> wipe() async {
     await _db.transaction((t) async {
       for (final table in const [

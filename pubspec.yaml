@@ -1,5 +1,5 @@
 name: shoko
-description: "A new Flutter project."
+description: "Web novel reader for Android with installable sources, offline chapters and on-device translation."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -82,7 +82,7 @@ flutter:
     - assets/icon/shoko-coral-1024.png
     - assets/icon/shoko-marcador-1024.png
     - assets/icon/shoko-kanji-1024.png
-    # Fontes do design embutidas: funcionam sem internet e nos testes de tela.
+    # Bundled design fonts: work offline and in the screen tests.
     - google_fonts/
 
   # To add assets to your application, add an assets section, like this:

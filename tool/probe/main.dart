@@ -1,6 +1,6 @@
-// Sonda de aparelho: roda o script de exemplo de verdade, num app separado
-// (app.shoko.shoko.probe), e escreve o resultado no logcat com "SONDA".
-// Não toca nos dados do Shoko instalado. Ver tool/sonda/README.md.
+// Device probe: runs the example script for real, in a separate app
+// (app.shoko.shoko.probe), and writes the result to logcat tagged "PROBE".
+// Does not touch the installed Shoko's data. See tool/probe/README.md.
 import 'dart:async';
 import 'dart:io';
 
@@ -21,7 +21,7 @@ import 'script.g.dart';
 
 const _id = 'exemplo/freewebnovel';
 
-void _log(String s) => debugPrint('SONDA $s');
+void _log(String s) => debugPrint('PROBE $s');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -39,83 +39,83 @@ Future<void> main() async {
           origins: ['https://freewebnovel.com'],
           version: 1,
           sha256: exampleSha,
-          repoUrl: 'https://sonda.invalid/shoko.json',
+          repoUrl: 'https://probe.invalid/shoko.json',
         ),
         exampleScript,
       );
     } else {
-      // O caminho de verdade da tela Fontes: baixar o repositório por HTTPS,
-      // conferir o sha256 e instalar. Só a sonda aceita o certificado de
-      // teste do computador; o app não.
+      // The real path of the Fontes screen: download the repository over HTTPS,
+      // check the sha256 and install. Only the probe accepts the computer's
+      // test certificate; the app does not.
       final client = IOClient(
         HttpClient()..badCertificateCallback = (_, _, _) => true,
       );
       final url = Uri.parse(repo);
       final found = await fetchRepo(url, client: client);
       _log(
-        'repositório "${found.name}": '
+        'repository "${found.name}": '
         '${found.sources.map((s) => '${s.id} v${s.version} ${s.origins}').join('; ')}',
       );
       final n = await installRepo(db, found, url, client: client);
       final row = (await db.sources()).firstWhere((s) => s.id == _id);
       _log(
-        'instaladas $n; sha confere com o script local: ${row.sha256 == exampleSha}; '
-        'script guardado: ${(await db.sourceScript(_id))?.length} caracteres',
+        'installed $n; sha matches the local script: ${row.sha256 == exampleSha}; '
+        'stored script: ${(await db.sourceScript(_id))?.length} characters',
       );
       try {
         await installRepo(
           db,
           found,
-          Uri.parse('https://outro.invalid/shoko.json'),
+          Uri.parse('https://other.invalid/shoko.json'),
           client: client,
         );
-        _log('ERRO: aceitou o mesmo id vindo de outro repositório');
+        _log('ERROR: accepted the same id coming from another repository');
       } on RepoException catch (e) {
-        _log('outro repositório com o mesmo id recusado: ${e.message}');
+        _log('another repository with the same id rejected: ${e.message}');
       }
     }
     await loadSources(db);
-    _log('fontes: ${sourceRegistry.all.map((s) => s.id).join(', ')}');
+    _log('sources: ${sourceRegistry.all.map((s) => s.id).join(', ')}');
 
-    // Logo depois de instalar, o WebView pode ainda não ter rede: espera a
-    // página do site abrir antes de começar.
+    // Right after installing, the WebView may not have network yet: wait for
+    // the site page to open before starting.
     for (var i = 0; i < 5; i++) {
       await Future<void>.delayed(const Duration(seconds: 4));
       try {
         await sourceRegistry.byId(_id)!.novel('bollywoods-king');
         break;
       } on Object catch (e) {
-        _log('tentativa ${i + 1}: $e');
+        _log('attempt ${i + 1}: $e');
       }
     }
-    // As duas fontes buscam no mesmo site ao mesmo tempo: o limite de uma
-    // busca a cada 3 s faz uma delas esperar e tentar de novo.
+    // Both sources search the same site at the same time: the limit of one
+    // search every 3 s makes one of them wait and retry.
     for (final g in await searchAll('king')) {
       _log(
-        'busca ${g.source.id}: ${g.results.length} resultados'
-        '${g.error == null ? '' : ' ERRO ${g.error} bloqueada=${g.blocked}'}',
+        'search ${g.source.id}: ${g.results.length} results'
+        '${g.error == null ? '' : ' ERROR ${g.error} blocked=${g.blocked}'}',
       );
     }
     final src = sourceRegistry.byId(_id)!;
     await Future<void>.delayed(const Duration(seconds: 4));
     final found = await src.search('king');
     _log(
-      'primeiro resultado: ${found.firstOrNull?.title} (${found.firstOrNull?.slug})',
+      'first result: ${found.firstOrNull?.title} (${found.firstOrNull?.slug})',
     );
-    // Busca vazia não impede o resto: usa uma obra conhecida.
+    // An empty search does not block the rest: use a known novel.
     final info = await src.novel(found.firstOrNull?.slug ?? 'bollywoods-king');
-    _log('obra: ${info.title} | autor ${info.author} | ${info.url}');
+    _log('novel: ${info.title} | author ${info.author} | ${info.url}');
     final chapters = await src.chapters(info.slug);
-    _log('capítulos: ${chapters.length}');
+    _log('chapters: ${chapters.length}');
     final after = await src.chapters(
       info.slug,
       afterUrl: chapters[chapters.length - 3].url,
     );
-    _log('posteriores ao antepenúltimo: ${after.length} (esperado 2)');
+    _log('after the third to last: ${after.length} (expected 2)');
     final cover = await src.cover(info.coverUrl);
-    _log('capa: ${cover?.length ?? 0} bytes');
+    _log('cover: ${cover?.length ?? 0} bytes');
 
-    // Entra na biblioteca sem os 2 últimos, para a checagem ter o que achar.
+    // Added to the library without the last 2, so the check finds something.
     final kept = chapters.sublist(0, chapters.length - 2);
     final id = await db.addNovel(
       NovelInfo(info.slug, info.title, info.coverUrl, kept.last.url),
@@ -124,26 +124,26 @@ Future<void> main() async {
       source: _id,
     );
     final text = await src.chapter(kept.first.url);
-    _log('leitura: "${text.title}" com ${text.text.length} caracteres');
+    _log('reading: "${text.title}" with ${text.text.length} characters');
     final n = await downloadChapters(db, id, afterOrd: 0, limit: 2);
-    _log('download pelo app: $n capítulos');
+    _log('download by the app: $n chapters');
 
     await runBackgroundCheckNow();
-    _log('checagem em segundo plano pedida; esperando…');
+    _log('background check requested; waiting…');
     for (var i = 0; i < 36; i++) {
       await Future<void>.delayed(const Duration(seconds: 5));
       final total = (await db.novel(id))!.total;
       if (total > kept.length) {
-        _log('SEGUNDO PLANO OK: ${total - kept.length} capítulos novos');
+        _log('BACKGROUND OK: ${total - kept.length} new chapters');
         break;
       }
-      if (i == 35) _log('SEGUNDO PLANO: nada em 3 min');
+      if (i == 35) _log('BACKGROUND: nothing in 3 min');
     }
-    // Script preso num laço infinito, no mesmo site: o prazo estoura e a
-    // fonte boa tem de continuar respondendo.
+    // Script stuck in an infinite loop, on the same site: the timeout expires
+    // and the good source must keep responding.
     const hang = SourceRow(
-      id: 'sonda/trava',
-      name: 'Trava',
+      id: 'probe/hang',
+      name: 'Hang',
       lang: 'en',
       origins: ['https://freewebnovel.com'],
       version: 1,
@@ -157,24 +157,24 @@ Future<void> main() async {
       ),
       timeout: const Duration(seconds: 8),
       onStuck: () async =>
-          _log('aviso de trava recebido: a fonte seria desligada'),
+          _log('hang notice received: the source would be disabled'),
     );
     try {
       await stuck.search('x');
-      _log('ERRO: o script travado respondeu');
+      _log('ERROR: the hung script replied');
     } on FetchException catch (e) {
-      _log('script travado: ${e.message}');
+      _log('hung script: ${e.message}');
     }
     try {
       await stuck.search('y');
     } on FetchException catch (e) {
-      _log('segunda chamada falha na hora: ${e.message}');
+      _log('second call fails right away: ${e.message}');
     }
     for (final l in (await db.logs()).take(8)) {
-      _log('registro ${l.level} ${l.source}: ${l.message}');
+      _log('log ${l.level} ${l.source}: ${l.message}');
     }
   } on Object catch (e, st) {
-    _log('FALHOU: $e\n$st');
+    _log('FAILED: $e\n$st');
   }
-  _log('FIM');
+  _log('END');
 }
