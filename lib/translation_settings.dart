@@ -2,12 +2,13 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'l10n.dart';
 import 'main.dart' show db;
 import 'settings_widgets.dart';
 import 'theme.dart';
 import 'translator.dart';
 
-/// Opens the Tradução screen (54).
+/// Opens the Translation screen (54).
 Future<void> showTranslationSettings(BuildContext context) => Navigator.push(
   context,
   MaterialPageRoute<void>(builder: (_) => const TranslationPage()),
@@ -133,7 +134,14 @@ class _TranslationState extends State<TranslationPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '$cleared ${cleared == 1 ? 'capítulo será traduzido' : 'capítulos serão traduzidos'} de novo com o tradutor atual',
+            cleared == 1
+                ? t(
+                    '1 chapter will be translated again with the current translator',
+                  )
+                : t(
+                    '{n} chapters will be translated again with the current translator',
+                    {'n': cleared},
+                  ),
           ),
         ),
       );
@@ -166,7 +174,7 @@ class _TranslationState extends State<TranslationPage> {
     if (!mounted || models.isEmpty) return;
     final i = await pickOption(
       context,
-      'Modelos do servidor',
+      t('Server models'),
       models,
       models.indexOf(_model.text.trim()),
     );
@@ -220,41 +228,47 @@ class _TranslationState extends State<TranslationPage> {
     if (_mode == 'off') {
       return (
         Symbols.block_rounded,
-        'Tradução desligada — o capítulo aparece só no original.',
+        t('Translation off — the chapter shows only in the original.'),
       );
     }
     if (_mode == 'device') {
       return switch (_dev) {
         _Dev.none => (
           Symbols.download_rounded,
-          'Baixe o modelo de português para ver a prévia.',
+          t('Download the Portuguese model to see the preview.'),
         ),
         _Dev.downloading => (
           Symbols.downloading_rounded,
-          'A prévia aparece quando o modelo terminar de baixar.',
+          t('The preview shows up when the model finishes downloading.'),
         ),
         _Dev.failed => (
           Symbols.error_rounded,
-          'Sem prévia — o download do modelo falhou.',
+          t('No preview — the model download failed.'),
         ),
-        _Dev.ready => (Symbols.hourglass_top_rounded, 'Traduzindo o exemplo…'),
+        _Dev.ready => (
+          Symbols.hourglass_top_rounded,
+          t('Translating the sample…'),
+        ),
       };
     }
     if (!_configured) {
       return (
         Symbols.settings_rounded,
-        'Configure o servidor abaixo para ver a prévia.',
+        t('Set up the server below to see the preview.'),
       );
     }
     return switch (_test) {
-      _Test.testing => (Symbols.hourglass_top_rounded, 'Testando conexão…'),
+      _Test.testing => (
+        Symbols.hourglass_top_rounded,
+        t('Testing connection…'),
+      ),
       _Test.failed => (
         Symbols.error_rounded,
-        'Sem prévia — a conexão com o servidor falhou.',
+        t('No preview — the connection to the server failed.'),
       ),
       _ => (
         Symbols.network_check_rounded,
-        'Toque em “Testar conexão” para ver a prévia.',
+        t('Tap “Test connection” to see the preview.'),
       ),
     };
   }
@@ -352,7 +366,7 @@ class _TranslationState extends State<TranslationPage> {
                     size: 20,
                     color: palette.muted,
                   ),
-                  tooltip: _showKey ? 'Ocultar chave' : 'Mostrar chave',
+                  tooltip: _showKey ? t('Hide key') : t('Show key'),
                   onPressed: () => setState(() => _showKey = !_showKey),
                 )
               : suffix,
@@ -365,26 +379,34 @@ class _TranslationState extends State<TranslationPage> {
     final (icon, status, color) = switch (_dev) {
       _Dev.none => (
         Symbols.download_rounded,
-        'Não baixado · cerca de 30 MB',
+        t('Not downloaded · about 30 MB'),
         palette.muted,
       ),
       _Dev.downloading => (
         Symbols.downloading_rounded,
-        'Baixando… cerca de 30 MB',
+        t('Downloading… about 30 MB'),
         palette.fg,
       ),
-      _Dev.ready => (Symbols.check_circle_rounded, 'Pronto · no aparelho', _ok),
-      _Dev.failed => (Symbols.error_rounded, 'Falhou: $_devError', shokoDanger),
+      _Dev.ready => (
+        Symbols.check_circle_rounded,
+        t('Ready · on the device'),
+        _ok,
+      ),
+      _Dev.failed => (
+        Symbols.error_rounded,
+        t('Failed: {e}', {'e': _devError}),
+        shokoDanger,
+      ),
     };
     final button = switch (_dev) {
-      _Dev.none => 'Baixar',
-      _Dev.failed => 'Tentar de novo',
+      _Dev.none => t('Download'),
+      _Dev.failed => t('Try again'),
       _ => null,
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const GroupTitle('NO APARELHO'),
+        GroupTitle(t('ON DEVICE')),
         _card(
           Column(
             children: [
@@ -402,9 +424,9 @@ class _TranslationState extends State<TranslationPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           spacing: 2,
                           children: [
-                            const Text(
-                              'Modelo de português',
-                              style: TextStyle(fontSize: 15),
+                            Text(
+                              t('Portuguese model'),
+                              style: const TextStyle(fontSize: 15),
                             ),
                             Text(
                               status,
@@ -469,14 +491,16 @@ class _TranslationState extends State<TranslationPage> {
                             spacing: 2,
                             children: [
                               Text(
-                                'Apagar modelo',
+                                t('Delete model'),
                                 style: TextStyle(
                                   fontSize: 15,
                                   color: shokoDanger,
                                 ),
                               ),
                               Text(
-                                'Libera cerca de 30 MB · dá para baixar de novo',
+                                t(
+                                  'Frees about 30 MB · can be downloaded again',
+                                ),
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   color: palette.muted,
@@ -495,7 +519,9 @@ class _TranslationState extends State<TranslationPage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(22, 10, 22, 0),
           child: Text(
-            'Baixa uma vez (cerca de 30 MB). Depois funciona sem internet.',
+            t(
+              'Downloads once (about 30 MB). After that it works without internet.',
+            ),
             style: TextStyle(fontSize: 12.5, height: 1.5, color: palette.muted),
           ),
         ),
@@ -506,7 +532,7 @@ class _TranslationState extends State<TranslationPage> {
   Widget _aiSection() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const GroupTitle('POR IA'),
+      GroupTitle(t('BY AI')),
       _card(
         Padding(
           padding: const EdgeInsets.all(16),
@@ -514,37 +540,37 @@ class _TranslationState extends State<TranslationPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _field(
-                'Endereço da API',
+                t('API address'),
                 _url,
                 'http://192.168.1.10:11434/v1',
                 keyboard: TextInputType.url,
               ),
               const SizedBox(height: 6),
               Text(
-                'Ex.: um Ollama na sua rede local',
+                t('E.g. an Ollama on your local network'),
                 style: TextStyle(fontSize: 12, color: palette.muted),
               ),
               const SizedBox(height: 14),
               _field(
-                'Modelo',
+                t('Model'),
                 _model,
-                'ex.: qwen2.5:7b',
+                t('e.g. qwen2.5:7b'),
                 suffix: IconButton(
                   icon: Icon(
                     Symbols.list_rounded,
                     size: 20,
                     color: palette.muted,
                   ),
-                  tooltip: 'Ver modelos do servidor',
+                  tooltip: t('See the server models'),
                   onPressed: _pickModel,
                 ),
               ),
               const SizedBox(height: 14),
               _field(
-                'Chave da API',
+                t('API key'),
                 _key,
-                'Opcional',
-                optional: '(opcional)',
+                t('Optional'),
+                optional: t('(optional)'),
                 secret: true,
               ),
               const SizedBox(height: 6),
@@ -553,7 +579,7 @@ class _TranslationState extends State<TranslationPage> {
                   Icon(Symbols.lock_rounded, size: 14, color: palette.muted),
                   const SizedBox(width: 5),
                   Text(
-                    'Guardada no cofre do sistema',
+                    t('Kept in the system vault'),
                     style: TextStyle(fontSize: 12, color: palette.muted),
                   ),
                 ],
@@ -570,7 +596,7 @@ class _TranslationState extends State<TranslationPage> {
                   ),
                 ),
                 icon: const Icon(Symbols.network_check_rounded, size: 20),
-                label: const Text('Testar conexão'),
+                label: Text(t('Test connection')),
                 onPressed: _configured && _test != _Test.testing
                     ? _runTest
                     : null,
@@ -578,7 +604,7 @@ class _TranslationState extends State<TranslationPage> {
               if (!_configured) ...[
                 const SizedBox(height: 8),
                 Text(
-                  'Preencha endereço e modelo para testar.',
+                  t('Fill in address and model to test.'),
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12, color: palette.muted),
                 ),
@@ -602,9 +628,9 @@ class _TranslationState extends State<TranslationPage> {
                             ),
                           ),
                           const SizedBox(width: 10),
-                          const Text(
-                            'Testando conexão…',
-                            style: TextStyle(fontSize: 13.5),
+                          Text(
+                            t('Testing connection…'),
+                            style: const TextStyle(fontSize: 13.5),
                           ),
                         ],
                       ),
@@ -625,7 +651,11 @@ class _TranslationState extends State<TranslationPage> {
                               ),
                               const SizedBox(width: 8),
                               Text(
-                                'Funcionou · respondeu em ${(_testTook.inMilliseconds / 1000).toStringAsFixed(1).replaceAll('.', ',')} s',
+                                t('Worked · answered in {s} s', {
+                                  's': (_testTook.inMilliseconds / 1000)
+                                      .toStringAsFixed(1)
+                                      .replaceAll('.', t('.')),
+                                }),
                                 style: TextStyle(
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.w600,
@@ -662,7 +692,7 @@ class _TranslationState extends State<TranslationPage> {
                               ),
                               const SizedBox(width: 8),
                               Text(
-                                'Falhou',
+                                t('Failed'),
                                 style: TextStyle(
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.w600,
@@ -680,7 +710,9 @@ class _TranslationState extends State<TranslationPage> {
                             ),
                           ),
                           Text(
-                            'Confira se o servidor está ligado e na mesma rede.',
+                            t(
+                              'Check that the server is on and on the same network.',
+                            ),
                             style: TextStyle(
                               fontSize: 12.5,
                               height: 1.45,
@@ -704,9 +736,9 @@ class _TranslationState extends State<TranslationPage> {
   Widget build(BuildContext context) {
     final off = _mode == 'off';
     final (engineIcon, engine) = switch (_mode) {
-      'device' => (Symbols.smartphone_rounded, 'No aparelho'),
-      'ai' => (Symbols.dns_rounded, 'Por IA'),
-      _ => (Symbols.block_rounded, 'Desligado'),
+      'device' => (Symbols.smartphone_rounded, t('On device')),
+      'ai' => (Symbols.dns_rounded, t('By AI')),
+      _ => (Symbols.block_rounded, t('Off')),
     };
     final (emptyIcon, emptyText) = _emptyPreview;
     TextStyle small(Color color) => TextStyle(
@@ -727,7 +759,7 @@ class _TranslationState extends State<TranslationPage> {
                 children: [
                   IconButton(
                     icon: const Icon(Symbols.arrow_back_rounded),
-                    tooltip: 'Voltar',
+                    tooltip: t('Back'),
                     onPressed: () => Navigator.pop(context),
                   ),
                   Expanded(
@@ -735,14 +767,14 @@ class _TranslationState extends State<TranslationPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Tradução',
+                          t('Translation'),
                           style: GoogleFonts.instrumentSerif(
                             fontSize: 32,
                             height: 1.1,
                           ),
                         ),
                         Text(
-                          'Inglês → português · novels',
+                          t('English → Portuguese · novels'),
                           style: TextStyle(
                             fontSize: 12.5,
                             color: palette.muted,
@@ -768,7 +800,7 @@ class _TranslationState extends State<TranslationPage> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Kicker('PRÉVIA'),
+                      Kicker(t('PREVIEW')),
                       Container(
                         height: 26,
                         padding: const EdgeInsets.fromLTRB(8, 0, 10, 0),
@@ -796,7 +828,10 @@ class _TranslationState extends State<TranslationPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: 5,
                     children: [
-                      Text('ORIGINAL · INGLÊS', style: small(palette.muted)),
+                      Text(
+                        t('ORIGINAL · ENGLISH'),
+                        style: small(palette.muted),
+                      ),
                       Text(
                         _sample,
                         style: GoogleFonts.literata(
@@ -814,7 +849,10 @@ class _TranslationState extends State<TranslationPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       spacing: 6,
                       children: [
-                        Text('TRADUÇÃO · PORTUGUÊS', style: small(accentText)),
+                        Text(
+                          t('TRANSLATION · PORTUGUESE'),
+                          style: small(accentText),
+                        ),
                         if (_preview.isNotEmpty)
                           Text(
                             _preview,
@@ -849,7 +887,7 @@ class _TranslationState extends State<TranslationPage> {
                 ],
               ),
             ),
-            const GroupTitle('MODO'),
+            GroupTitle(t('MODE')),
             _card(
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -857,7 +895,7 @@ class _TranslationState extends State<TranslationPage> {
                   Padding(
                     padding: const EdgeInsets.all(6),
                     child: SegBar(
-                      const ['Desligado', 'No aparelho', 'Por IA'],
+                      [t('Off'), t('On device'), t('By AI')],
                       const ['off', 'device', 'ai'].indexOf(_mode).clamp(0, 2),
                       (i) => _setMode(const ['off', 'device', 'ai'][i]),
                       height: 44,
@@ -868,11 +906,13 @@ class _TranslationState extends State<TranslationPage> {
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
                     child: Text(
                       switch (_mode) {
-                        'device' =>
-                          'Tradução offline, feita no próprio telefone.',
-                        'ai' =>
-                          'Usa um servidor compatível com a API da OpenAI configurado por você.',
-                        _ => 'Os capítulos aparecem só no original em inglês.',
+                        'device' => t(
+                          'Offline translation, done on the phone itself.',
+                        ),
+                        'ai' => t(
+                          'Uses a server compatible with the OpenAI API that you set up.',
+                        ),
+                        _ => t('Chapters show only in the English original.'),
                       },
                       style: TextStyle(
                         fontSize: 13,
@@ -888,7 +928,7 @@ class _TranslationState extends State<TranslationPage> {
               _In(key: const ValueKey('device'), child: _deviceSection()),
             if (_mode == 'ai')
               _In(key: const ValueKey('ai'), child: _aiSection()),
-            const GroupTitle('AUTOMÁTICO'),
+            GroupTitle(t('AUTOMATIC')),
             _card(
               Opacity(
                 opacity: off ? .45 : 1,
@@ -904,14 +944,14 @@ class _TranslationState extends State<TranslationPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           spacing: 2,
                           children: [
-                            const Text(
-                              'Traduzir automaticamente',
-                              style: TextStyle(fontSize: 15),
+                            Text(
+                              t('Translate automatically'),
+                              style: const TextStyle(fontSize: 15),
                             ),
                             Text(
                               off
-                                  ? 'Escolha um modo primeiro'
-                                  : 'Ao abrir e ao baixar capítulos',
+                                  ? t('Pick a mode first')
+                                  : t('When opening and downloading chapters'),
                               style: TextStyle(
                                 fontSize: 12.5,
                                 color: palette.muted,
@@ -949,10 +989,12 @@ class _TranslationState extends State<TranslationPage> {
                 children: [
                   Icon(Symbols.shield_rounded, color: accentText),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Por IA, o texto do capítulo é enviado ao servidor que você configurou. No aparelho, nada sai do telefone.',
-                      style: TextStyle(fontSize: 13, height: 1.5),
+                      t(
+                        'By AI, the chapter text is sent to the server you set up. On device, nothing leaves the phone.',
+                      ),
+                      style: const TextStyle(fontSize: 13, height: 1.5),
                     ),
                   ),
                 ],

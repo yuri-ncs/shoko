@@ -6,7 +6,7 @@ import 'package:shoko/models.dart';
 import 'package:shoko/script_source.dart';
 
 const _row = SourceRow(
-  id: 'fulano/site-x',
+  id: 'someone/site-x',
   name: 'Site X',
   lang: 'pt-BR',
   origins: ['https://site-x.example'],
@@ -39,28 +39,28 @@ void main() {
     final runner = _Runner(
       (op, args) async => switch (op) {
         'search' => [
-          {'key': 'obra', 'title': 'Obra'},
+          {'key': 'tale', 'title': 'Tale'},
         ],
-        'novel' => {'title': 'Obra', 'latestChapterUrl': url('/obra/2')},
+        'novel' => {'title': 'Tale', 'latestChapterUrl': url('/tale/2')},
         'chapters' => [
-          {'title': 'C1', 'url': url('/obra/1')},
-          {'title': 'C2', 'url': url('/obra/2')},
+          {'title': 'C1', 'url': url('/tale/1')},
+          {'title': 'C2', 'url': url('/tale/2')},
         ],
-        'chapter' => {'title': 'C1', 'text': 'Um.\n\nDois.'},
+        'chapter' => {'title': 'C1', 'text': 'One.\n\nTwo.'},
         _ => null,
       },
     );
     final source = ScriptSource(_row, runner);
     expect(
       [source.id, source.name, source.lang],
-      ['fulano/site-x', 'Site X', 'pt-BR'],
+      ['someone/site-x', 'Site X', 'pt-BR'],
     );
 
-    final found = await source.search('obra');
-    expect(found.single.sourceId, 'fulano/site-x');
-    expect((await source.novel('obra')).latestChapterUrl, url('/obra/2'));
-    expect((await source.chapters('obra', afterUrl: url('/obra/1'))).length, 2);
-    expect((await source.chapter(url('/obra/1'))).text, 'Um.\n\nDois.');
+    final found = await source.search('tale');
+    expect(found.single.sourceId, 'someone/site-x');
+    expect((await source.novel('tale')).latestChapterUrl, url('/tale/2'));
+    expect((await source.chapters('tale', afterUrl: url('/tale/1'))).length, 2);
+    expect((await source.chapter(url('/tale/1'))).text, 'One.\n\nTwo.');
 
     // The script only gets the term, the key and URLs: nothing from the app.
     expect(
@@ -68,10 +68,10 @@ void main() {
         for (final (op, args) in runner.calls) [op, ...args],
       ],
       [
-        ['search', 'obra'],
-        ['novel', 'obra'],
-        ['chapters', 'obra', url('/obra/1')],
-        ['chapter', url('/obra/1')],
+        ['search', 'tale'],
+        ['novel', 'tale'],
+        ['chapters', 'tale', url('/tale/1')],
+        ['chapter', url('/tale/1')],
       ],
     );
   });
@@ -111,14 +111,14 @@ void main() {
           isA<FetchException>().having(
             (e) => e.message,
             'message',
-            contains('tempo'),
+            contains('in time'),
           ),
         ),
       );
 
       final garbage = ScriptSource(
         _row,
-        _Runner((_, _) async => 'isto não é uma obra'),
+        _Runner((_, _) async => 'this is not a novel'),
       );
       await expectLater(garbage.novel('k'), throwsA(isA<ParseException>()));
     },
@@ -130,10 +130,10 @@ void main() {
       final runner = _Runner((_, _) async => null);
       final source = ScriptSource(_row, runner);
       await expectLater(
-        source.chapter('https://outro.example/c1'),
+        source.chapter('https://other.example/c1'),
         throwsA(isA<ParseException>()),
       );
-      expect(await source.cover('https://outro.example/c.jpg'), isNull);
+      expect(await source.cover('https://other.example/c.jpg'), isNull);
       expect(await source.cover(''), isNull);
       expect(runner.calls, isEmpty);
     },
@@ -159,7 +159,7 @@ void main() {
           isA<FetchException>().having(
             (e) => e.message,
             'message',
-            contains('travou'),
+            contains('hung'),
           ),
         ),
       );
@@ -177,15 +177,15 @@ void main() {
       _Runner(
         (op, _) async => op == 'popular'
             ? [
-                {'key': 'obra', 'title': 'Obra'},
+                {'key': 'tale', 'title': 'Tale'},
               ]
-            : throw const ScriptError('sem latest', missing: true),
+            : throw const ScriptError('no latest', missing: true),
       ),
     );
-    expect((await source.list('popular'))!.single.sourceId, 'fulano/site-x');
+    expect((await source.list('popular'))!.single.sourceId, 'someone/site-x');
     // The source lacks the list: not an error, it just does not show.
     expect(await source.list('latest'), isNull);
     // A list name the app does not know never reaches the script.
-    expect(await source.list('qualquer'), isNull);
+    expect(await source.list('whatever'), isNull);
   });
 }

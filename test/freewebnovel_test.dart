@@ -75,7 +75,7 @@ void main() {
       // The date comes from the page's structured data (dateModified).
       expect(c.date!.toUtc(), DateTime.utc(2026, 11, 20, 8, 1, 49));
       expect(
-        parseChapter('<div id="article"><p>Só texto.</p></div>').date,
+        parseChapter('<div id="article"><p>Just text.</p></div>').date,
         isNull,
       );
     });

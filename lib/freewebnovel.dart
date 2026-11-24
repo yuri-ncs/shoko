@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:html/parser.dart' as html;
 import 'package:http/http.dart' as http;
 
+import 'l10n.dart';
 import 'models.dart';
 
 const baseUrl = 'https://freewebnovel.com';
@@ -34,15 +35,15 @@ String? slugFromInput(String text) =>
 /// The site only accepts one search every 3 seconds; when it refuses, it
 /// returns the search page with this notice in place of the results.
 class SearchThrottled extends FetchException {
-  const SearchThrottled()
-    : super('o site pede alguns segundos entre uma busca e outra');
+  SearchThrottled()
+    : super(t('the site asks for a few seconds between searches'));
 }
 
 List<SearchResult> parseSearch(String body) {
   final out = <SearchResult>[];
   final doc = html.parse(body);
   if (doc.querySelector('div.rank-empty')?.text.contains('wait') ?? false) {
-    throw const SearchThrottled();
+    throw SearchThrottled();
   }
   for (final row in doc.querySelectorAll('div.li-row')) {
     final a = row.querySelector('h3.tit a');
@@ -62,7 +63,7 @@ NovelInfo parseNovel(String body, String slug) {
       .querySelector('meta[property="og:novel:lastest_chapter_url"]')
       ?.attributes['content'];
   if (title.isEmpty || latest == null || latest.isEmpty) {
-    throw const ParseException('página da novel sem título ou último capítulo');
+    throw ParseException(t('novel page has no title or latest chapter'));
   }
   final cover = doc.querySelector('div.pic img')?.attributes['src'];
   String meta(String name) =>
@@ -93,10 +94,10 @@ IndexPage parseIndexJson(String body) {
   try {
     data = jsonDecode(body);
   } on FormatException {
-    throw const ParseException('índice de capítulos não é JSON');
+    throw ParseException(t('chapter index is not JSON'));
   }
   if (data is! Map || data['code'] != 200 || data['html'] is! String) {
-    throw const ParseException('índice de capítulos com formato inesperado');
+    throw ParseException(t('chapter index has an unexpected format'));
   }
   final chapters = [
     for (final a
@@ -105,7 +106,7 @@ IndexPage parseIndexJson(String body) {
             .querySelectorAll('a[href]'))
       ChapterRef(a.text.trim(), _abs(a.attributes['href']!)),
   ];
-  if (chapters.isEmpty) throw const ParseException('índice de capítulos vazio');
+  if (chapters.isEmpty) throw ParseException(t('chapter index is empty'));
   return IndexPage(chapters, int.tryParse('${data['totalPage']}') ?? 1);
 }
 
@@ -116,7 +117,7 @@ ChapterContent parseChapter(String body) {
     for (final p in article?.querySelectorAll('p') ?? const [])
       if (p.text.trim().isNotEmpty) p.text.trim(),
   ];
-  if (paragraphs.isEmpty) throw const ParseException('capítulo sem texto');
+  if (paragraphs.isEmpty) throw ParseException(t('chapter has no text'));
   final title =
       doc.querySelector('span.chapter')?.text.trim() ??
       article?.querySelector('h4')?.text.trim() ??
@@ -161,14 +162,14 @@ Future<String> fetchHtml(
     // text.
     if (body.contains('<title>Just a moment') ||
         body.contains('cf-challenge')) {
-      throw const FetchException(
-        'site pediu verificação (Cloudflare)',
+      throw FetchException(
+        t('site asked for verification (Cloudflare)'),
         blocked: true,
       );
     }
     return body;
   } on TimeoutException {
-    throw const FetchException('tempo esgotado');
+    throw FetchException(t('timed out'));
   } on SocketException catch (e) {
     throw FetchException(e.message);
   } on http.ClientException catch (e) {
@@ -251,9 +252,7 @@ Future<List<ChapterRef>> fetchNewChapters(
     if (i >= 0) return [...chapters.sublist(i + 1), ...after];
     after.insertAll(0, chapters);
   }
-  throw const ParseException(
-    'último capítulo conhecido não está mais no índice',
-  );
+  throw ParseException(t('last known chapter is no longer in the index'));
 }
 
 /// The site's lists (same markup as the search results).

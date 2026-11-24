@@ -6,8 +6,7 @@ which sites it uses. A complete, working example is in
 [`tool/sources-example/`](../tool/sources-example/).
 
 This guide is for whoever is going to write or maintain a source. If you only
-want to install one: Perfil → Configurações → Fontes → Adicionar fonte
-(Profile → Settings → Sources → Add source).
+want to install one: Profile → Settings → Sources → Add source.
 
 ## The contract
 
@@ -47,30 +46,30 @@ other app data.
 ### Optional lists
 
 Besides the four functions, the source can register `popular()` and
-`latest()`, with no arguments, returning the same format as `search`. Explorar
-(Explore) shows "Populares" (Popular) and "Recentes" (Recent) for the sources
-that have them; one that doesn't register them simply doesn't appear there.
+`latest()`, with no arguments, returning the same format as `search`. Explore
+shows "Popular" and "Latest" for the sources that have them; one that
+doesn't register them simply doesn't appear there.
 
 ## The repository
 
 ```json
 {
-  "name": "Minhas fontes",
+  "name": "My sources",
   "sources": [
     {
-      "id": "seu-nome/site-x",
+      "id": "your-name/site-x",
       "name": "Site X",
       "lang": "pt-BR",
       "version": 1,
       "origins": ["https://site-x.example"],
       "script": "site-x.js",
-      "sha256": "…64 caracteres…"
+      "sha256": "…64 characters…"
     }
   ]
 }
 ```
 
-- **`id`**: unique and stable. Use `quem-mantém/site` (maintainer/site). Never
+- **`id`**: unique and stable. Use `maintainer/site`. Never
   change it after publishing: the novels in the library point to it.
   `freewebnovel` is reserved for the app.
 - **`origins`**: the sites the source uses, HTTPS only, no path. The first one
@@ -93,7 +92,7 @@ itself, with a header at the start of the file:
 
 ```js
 // ==ShokoSource==
-// @id      seu-nome/site-x
+// @id      your-name/site-x
 // @name    Site X
 // @lang    pt-BR
 // @version 1
@@ -104,9 +103,8 @@ registerSource({ /* … */ })
 
 The fields are the same as in the `.json` and go through the same checks; use
 one `@origin` per site. Whoever receives the file picks just that file in
-Fontes → Adicionar fonte → "Ou escolher um arquivo do aparelho" ("Or choose a
-file from the device"). There is no `sha256` to provide: the app computes the
-file's own when storing it.
+Sources → Add source → "Or pick a file from the device". There is no `sha256`
+to provide: the app computes the file's own when storing it.
 
 If the same source is also published in a repository, keep the header and the
 `.json` identical. A source installed from a file doesn't look for updates: to
@@ -115,7 +113,7 @@ change versions, install the new file over it.
 ## Rules the app enforces
 
 A result that doesn't follow these rules is rejected whole, with the message
-in Avançado → Registros (Advanced → Logs):
+in Advanced → Error logs:
 
 - Chapter URLs, `latestChapterUrl` and `url` must be **absolute, HTTPS and
   from one of the `origins`**.
@@ -213,19 +211,19 @@ own verification (a "checking the browser" page in another format), signal it
 by marking the error:
 
 ```js
-throw Object.assign(new Error('o site pediu verificação'), { blocked: true })
+throw Object.assign(new Error('the site asked for verification'), { blocked: true })
 ```
 
-With `blocked: true` the app shows the "Verificar" (Verify) button instead of
-just the error.
+With `blocked: true` the app shows the "Verify" button instead of just the
+error.
 
 ### Versions
 
 - Any change to the `.js` requires a new `sha256` and a higher `version` in
   the `.json`.
-- The app never updates on its own: it shows "versão N disponível" ("version N
-  available") on the Fontes screen and only switches when the owner confirms,
-  seeing the sites the new version uses.
+- The app never updates on its own: it shows "Version N available" on the
+  Sources screen and only switches when the owner confirms, seeing the sites
+  the new version uses.
 - Changed the `origins`? Say why somewhere the owner will read. It is the
   change that most deserves suspicion.
 - Don't change the `id` nor the format of the `key`s and chapter URLs between
@@ -247,20 +245,19 @@ installs.
    open the console and paste:
 
    ```js
-   let fonte; const registerSource = (ops) => { fonte = ops };
+   let source; const registerSource = (ops) => { source = ops };
    // …paste the contents of the .js here…
-   await fonte.search('algum título')
-   await fonte.novel('a-key-que-voltou')
-   (await fonte.chapters('a-key')).length
-   await fonte.chapter('https://site-x.example/…/capitulo-1')
+   await source.search('some title')
+   await source.novel('the-key-that-came-back')
+   (await source.chapters('the-key')).length
+   await source.chapter('https://site-x.example/…/chapter-1')
    ```
 
    It is the same environment in which the app runs the script.
 3. **In the app:** copy the `.json` and the `.js` to the phone and install via
-   "Ou escolher arquivos do aparelho" ("Or choose files from the device").
-   Search, add a novel, read a chapter and run Avançado → "Testar checagem em
-   segundo plano" ("Test background check"). Errors appear in Avançado →
-   Registros with the source's name.
+   "Or pick a file from the device" (select both files). Search, add a novel,
+   read a chapter and run Advanced → "Test the background check". Errors
+   appear in Advanced → Error logs with the source's name.
 4. **Without touching the screen:** `tool/probe/` installs a separate app that
    runs the example script end to end and writes the result to logcat. It
    serves as a model for testing yours.
@@ -269,7 +266,7 @@ Before publishing, check:
 
 - [ ] `search` with a term that doesn't exist returns `[]`, without error.
 - [ ] `chapters` returns in ascending order and with no repeated URL.
-- [ ] `chapters(key, urlDoPenúltimo)` (the second-to-last chapter's URL)
+- [ ] `chapters(key, secondToLastUrl)` (the second-to-last chapter's URL)
       returns exactly one chapter.
 - [ ] `chapter` returns only the story, with paragraphs separated by `\n\n`.
 - [ ] Every returned URL is HTTPS and from one of the `origins`.

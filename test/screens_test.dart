@@ -4,7 +4,7 @@
 //   flutter test test/screens_test.dart --update-goldens
 //
 // It is an image-generating tool, not a regression test: the screens show
-// the time and "hoje", so a pixel-by-pixel comparison would break on its own.
+// the time and "today", so a pixel-by-pixel comparison would break on its own.
 // So it only runs with --update-goldens; a plain `flutter test` skips it.
 import 'dart:convert';
 import 'dart:io';
@@ -24,6 +24,7 @@ import 'package:shoko/db.dart';
 import 'package:shoko/explore_page.dart';
 import 'package:shoko/history_page.dart';
 import 'package:shoko/inbox_page.dart';
+import 'package:shoko/l10n.dart';
 import 'package:shoko/language_page.dart';
 import 'package:shoko/main.dart' as app;
 import 'package:shoko/migrate_page.dart';
@@ -51,9 +52,9 @@ String _url(String slug, int n) =>
     'https://freewebnovel.com/novel/$slug/chapter-$n';
 
 const _paragraph =
-    'A maré tinha recuado antes do amanhecer, e a ponte de cordas rangia '
-    'sob o peso da neblina. Mira contou os degraus de novo, como fazia toda '
-    'manhã, e de novo faltava um.';
+    'The tide had gone out before dawn, and the rope bridge creaked '
+    'under the weight of the fog. Mira counted the steps again, as she did every '
+    'morning, and again one was missing.';
 
 /// Plugin channels that do not exist in the test: minimal replies.
 void _mockChannels() {
@@ -118,35 +119,35 @@ Future<int> _seed(Db db) async {
   final now = DateTime.now();
   List<ChapterRef> refs(String slug, int to) => [
     for (var n = 1; n <= to; n++)
-      ChapterRef('Capítulo $n: O degrau que falta', _url(slug, n)),
+      ChapterRef('Chapter $n: The missing step', _url(slug, n)),
   ];
   final first = await db.addNovel(
     NovelInfo(
-      'o-farol-de-vidro',
-      'O Farol de Vidro',
+      'the-glass-lighthouse',
+      'The Glass Lighthouse',
       '',
-      _url('o-farol-de-vidro', 40),
-      author: 'Autora de Teste',
+      _url('the-glass-lighthouse', 40),
+      author: 'Test Author',
       status: 'OnGoing',
       synopsis:
-          'Numa ilha onde a neblina nunca levanta, a guardiã de um farol sem '
-          'luz descobre que cada degrau da torre guarda um dia que ela '
-          'esqueceu.\n\nSubir é lembrar; descer é perder de novo.',
+          'On an island where the fog never lifts, the keeper of a lighthouse with no '
+          'light finds out that each step of the tower holds a day she '
+          'forgot.\n\nTo climb is to remember; to descend is to lose again.',
     ),
-    refs('o-farol-de-vidro', 40),
+    refs('the-glass-lighthouse', 40),
     now.subtract(const Duration(hours: 5)),
   );
-  // Two chapters that "arrived" in a check: NOVO badge and date.
+  // Two chapters that "arrived" in a check: NEW badge and date.
   await db.appendChapters(
     first,
     [
       ChapterRef(
-        'Capítulo 41: A lanterna emprestada',
-        _url('o-farol-de-vidro', 41),
+        'Chapter 41: The borrowed lantern',
+        _url('the-glass-lighthouse', 41),
       ),
-      ChapterRef('Capítulo 42: Maré de vidro', _url('o-farol-de-vidro', 42)),
+      ChapterRef('Chapter 42: Glass tide', _url('the-glass-lighthouse', 42)),
     ],
-    _url('o-farol-de-vidro', 42),
+    _url('the-glass-lighthouse', 42),
     now,
   );
   final chapters = await db.chapters(first);
@@ -161,41 +162,41 @@ Future<int> _seed(Db db) async {
   await db.setBookmarked(first, [39], true);
   await db.openChapter(first, 38);
   await db.saveScroll(first, 38, .38);
-  await db.addHistory(first, 38, 'Capítulo 38: O degrau que falta', now);
+  await db.addHistory(first, 38, 'Chapter 38: The missing step', now);
   await db.addEvent(
     first,
     'chapters',
-    'O Farol de Vidro',
-    '2 capítulos novos',
+    'The Glass Lighthouse',
+    '2 new chapters',
     now,
   );
   await db.addEvent(
     first,
     'download',
-    'O Farol de Vidro',
-    '2 capítulos baixados',
+    'The Glass Lighthouse',
+    '2 chapters downloaded',
     now.subtract(const Duration(hours: 2)),
   );
   await db.addLog(
-    'ERRO',
+    logError,
     'Download',
-    'O Farol de Vidro, cap. 41: tempo esgotado',
+    'The Glass Lighthouse, ch. 41: timed out',
   );
-  await db.addLog('AVISO', 'Tradução', 'servidor de IA respondeu HTTP 503');
+  await db.addLog(logWarning, 'Translation', 'AI server answered HTTP 503');
 
   final second = await db.addNovel(
     NovelInfo(
-      'cronicas-do-vale-cinzento',
-      'Crônicas do Vale Cinzento',
+      'chronicles-of-the-grey-valley',
+      'Chronicles of the Grey Valley',
       '',
-      _url('cronicas-do-vale-cinzento', 12),
-      author: 'Autor de Teste',
+      _url('chronicles-of-the-grey-valley', 12),
+      author: 'Test Author',
       status: 'Completed',
     ),
-    refs('cronicas-do-vale-cinzento', 12),
+    refs('chronicles-of-the-grey-valley', 12),
     now.subtract(const Duration(days: 2)),
   );
-  await db.setShelf([second], 'Planejo');
+  await db.setShelf([second], plannedShelf);
   return first;
 }
 
@@ -247,8 +248,8 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         debugShowCheckedModeBanner: false,
-        locale: const Locale('pt', 'BR'),
-        supportedLocales: const [Locale('pt', 'BR')],
+        locale: const Locale('en'),
+        supportedLocales: const [Locale('en')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         theme: buildShokoTheme(),
         home: page,
@@ -278,18 +279,16 @@ void main() {
       matchesGoldenFile('screens/$name.png'),
     );
     await tester.pumpWidget(const SizedBox());
-    await tester.pump(
-      const Duration(seconds: 6),
-    ); // lets timers finish
+    await tester.pump(const Duration(seconds: 6)); // lets timers finish
     while (tester.takeException() != null) {}
   }
 
   const tabs = [
-    '02-inicio',
-    '03-biblioteca',
-    '04-explorar',
+    '02-home',
+    '03-library',
+    '04-explore',
     '09-downloads',
-    '10-perfil',
+    '10-profile',
   ];
   for (final (i, name) in tabs.indexed) {
     testWidgets(
@@ -301,30 +300,30 @@ void main() {
   final pages = <String, Widget Function()>{
     '01-onboarding': () => const OnboardingPage(),
     '01-onboarding-2': () => const OnboardingPage(initialStep: 1),
-    '06-obra': () => NovelPage(novelId: novelId),
-    '08-leitor': () => ReaderPage(novelId: novelId, ord: 38),
-    '11-aparencia': () => const AppearancePage(),
-    '12-notificacoes': () => const NotificationsPage(),
+    '06-novel': () => NovelPage(novelId: novelId),
+    '08-reader': () => ReaderPage(novelId: novelId, ord: 38),
+    '11-appearance': () => const AppearancePage(),
+    '12-notifications': () => const NotificationsPage(),
     '15-backup': () => const BackupPage(),
-    '17-central': () => const InboxPage(),
-    '25-historico': () => const HistoryPage(),
-    '33-atualizacoes': () => const UpdatesPage(),
-    '34-armazenamento': () => const StoragePage(),
-    '35-sobre': () => const AboutPage(),
-    '37-privacidade': () => const PrivacyPage(),
-    '39-idioma': () => const LanguagePage(),
-    '42-configuracoes': () => const SettingsPage(),
-    '44-leitor-novel': () => const NovelReaderSettingsPage(),
-    '45-biblioteca': () => const LibrarySettingsPage(),
-    '46-categorias': () => const CategoriesPage(),
+    '17-inbox': () => const InboxPage(),
+    '25-history': () => const HistoryPage(),
+    '33-updates': () => const UpdatesPage(),
+    '34-storage': () => const StoragePage(),
+    '35-about': () => const AboutPage(),
+    '37-privacy': () => const PrivacyPage(),
+    '39-language': () => const LanguagePage(),
+    '42-settings': () => const SettingsPage(),
+    '44-novel-reader': () => const NovelReaderSettingsPage(),
+    '45-library': () => const LibrarySettingsPage(),
+    '46-categories': () => const CategoriesPage(),
     '47-downloads': () => const DownloadSettingsPage(),
-    '48-conteudo': () => const ContentPage(),
-    '49-avancado': () => const AdvancedPage(),
-    '50-registros': () => const LogsPage(),
-    '51-alterar-pin': () => const ChangePinPage(),
-    '52-termos': () => const LegalPage('Termos de uso', LegalPage.terms),
-    '53-novidades': () => const WhatsNewPage(),
-    '54-traducao': () => const TranslationPage(),
+    '48-content': () => const ContentPage(),
+    '49-advanced': () => const AdvancedPage(),
+    '50-logs': () => const LogsPage(),
+    '51-change-pin': () => const ChangePinPage(),
+    '52-terms': () => const LegalPage('Terms of use', LegalPage.terms),
+    '53-whats-new': () => const WhatsNewPage(),
+    '54-translation': () => const TranslationPage(),
   };
   for (final e in pages.entries) {
     testWidgets(
@@ -336,21 +335,21 @@ void main() {
 
   // Screen 18: with no source added, with two, and the add sheet.
   testWidgets(
-    '18-fontes-vazia',
-    (t) => shot(t, '18-fontes-vazia', const SourcesPage()),
+    '18-sources-empty',
+    (t) => shot(t, '18-sources-empty', const SourcesPage()),
   );
-  testWidgets('18-fontes', (t) async {
+  testWidgets('18-sources', (t) async {
     const rows = [
       SourceRow(
-        id: 'teste/vale',
-        name: 'Vale das Novels',
+        id: 'test/valley',
+        name: 'Novel Valley',
         lang: 'pt-BR',
-        origins: ['https://vale.example'],
+        origins: ['https://valley.example'],
         version: 3,
         repoUrl: 'https://repo.example/shoko.json',
       ),
       SourceRow(
-        id: 'teste/harbor',
+        id: 'test/harbor',
         name: 'Harbor Reads',
         lang: 'en',
         origins: ['https://harbor.example'],
@@ -362,31 +361,31 @@ void main() {
       for (final r in rows) {
         await app.db.saveSource(r, 'registerSource({})');
       }
-      await app.db.setSourceEnabled('teste/harbor', false);
+      await app.db.setSourceEnabled('test/harbor', false);
     });
-    await shot(t, '18-fontes', const SourcesPage());
+    await shot(t, '18-sources', const SourcesPage());
     await t.runAsync(() => markStuck(app.db, rows[1]));
-    await shot(t, '18-fontes-travada', const SourcesPage());
+    await shot(t, '18-sources-stuck', const SourcesPage());
     await t.runAsync(() => markStuck(app.db, rows[1], stuck: false));
     await shot(
       t,
-      '18-fontes-detalhes',
+      '18-sources-details',
       const SourcesPage(),
-      act: (t) => t.tap(find.text('Vale das Novels')),
+      act: (t) => t.tap(find.text('Novel Valley')),
     );
     await shot(
       t,
-      '18-fontes-remover',
+      '18-sources-remove',
       const SourcesPage(),
       act: (t) async {
-        await t.tap(find.text('Vale das Novels'));
+        await t.tap(find.text('Novel Valley'));
         await t.pumpAndSettle(const Duration(milliseconds: 100));
-        await t.tap(find.text('Remover fonte'));
+        await t.tap(find.text('Remove source'));
       },
     );
     await shot(
       t,
-      '18-fontes-adicionar',
+      '18-sources-add',
       Scaffold(
         body: Align(
           alignment: Alignment.bottomCenter,
@@ -394,12 +393,12 @@ void main() {
             color: palette.surface,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
             child: AddSourceSheet(
-              initialUrl: 'https://repo.exemplo.dev/shoko.json',
+              initialUrl: 'https://repo.example.dev/shoko.json',
               client: MockClient(
                 (_) async => http.Response.bytes(
                   utf8.encode(
                     jsonEncode({
-                      'name': 'Repositório de teste',
+                      'name': 'Test repository',
                       'sources': [
                         for (final r in rows)
                           {
@@ -408,7 +407,7 @@ void main() {
                             'lang': r.lang,
                             'version': r.version,
                             'origins': r.origins,
-                            'script': 'https://repo.exemplo.dev/x.js',
+                            'script': 'https://repo.example.dev/x.js',
                             'sha256': 'a' * 64,
                           },
                       ],
@@ -425,7 +424,7 @@ void main() {
     const js = 'registerSource({})';
     await shot(
       t,
-      '18-fontes-arquivos',
+      '18-sources-files',
       Scaffold(
         body: Align(
           alignment: Alignment.bottomCenter,
@@ -434,14 +433,14 @@ void main() {
             borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
             child: AddSourceSheet(
               initialFiles: {
-                'vale.js':
+                'valley.js':
                     '''
 // ==ShokoSource==
-// @id teste/arquivo
-// @name Vale das Novels
+// @id test/file
+// @name Novel Valley
 // @lang pt-BR
 // @version 1
-// @origin https://vale.example
+// @origin https://valley.example
 // ==/ShokoSource==
 $js
 ''',
@@ -459,92 +458,92 @@ $js
   });
 
   testWidgets(
-    '06-obra-selecao',
+    '06-novel-selection',
     (t) => shot(
       t,
-      '06-obra-selecao',
+      '06-novel-selection',
       NovelPage(novelId: novelId),
       act: (t) async {
         await t.drag(find.byType(ListView), const Offset(0, -520));
         await t.pump(const Duration(milliseconds: 300));
-        await t.longPress(find.text('Cap. 41'));
+        await t.longPress(find.text('Ch. 41'));
         await t.pump(const Duration(milliseconds: 300));
-        await t.longPress(find.text('Cap. 39'));
+        await t.longPress(find.text('Ch. 39'));
       },
     ),
   );
 
   // Screen 32: switch source, with a target found in another source.
-  testWidgets('32-migrar', (t) async {
+  testWidgets('32-migrate', (t) async {
     sourceRegistry.set(
       [
         const FreewebnovelSource(),
-        _FakeSource('teste/vale', 'Vale das Novels', [
-          'O Farol de Vidro',
-          'O Farol de Vidro (edição revista)',
+        _FakeSource('test/valley', 'Novel Valley', [
+          'The Glass Lighthouse',
+          'The Glass Lighthouse (revised edition)',
         ]),
       ],
-      {'teste/vale'},
+      {'test/valley'},
     );
     await shot(
       t,
-      '32-migrar',
+      '32-migrate',
       MigratePage(novelId: novelId),
-      act: (t) => t.tap(find.text('O Farol de Vidro').last),
+      act: (t) => t.tap(find.text('The Glass Lighthouse').last),
     );
     sourceRegistry.set([const FreewebnovelSource()], {builtinSourceId});
   });
-  // Explorar with the lists of one source (popular).
-  testWidgets('04-explorar-listas', (t) async {
+  // Explore with the lists of one source (popular).
+  testWidgets('04-explore-lists', (t) async {
     sourceRegistry.set(
       [
-        _ListFake('teste/vale', 'Vale das Novels', [
-          'O Farol de Vidro',
-          'Crônicas do Vale Cinzento',
-          'A Ponte de Cordas',
+        _ListFake('test/valley', 'Novel Valley', [
+          'The Glass Lighthouse',
+          'Chronicles of the Grey Valley',
+          'The Rope Bridge',
         ]),
       ],
-      {'teste/vale'},
+      {'test/valley'},
     );
     await shot(
       t,
-      '04-explorar-listas',
+      '04-explore-lists',
       const Shell(),
       before: () => shellTab.value = 2,
     );
     sourceRegistry.set([const FreewebnovelSource()], {builtinSourceId});
   });
   testWidgets(
-    '03-biblioteca-busca',
+    '03-library-search',
     (t) => shot(
       t,
-      '03-biblioteca-busca',
+      '03-library-search',
       const Shell(),
       before: () => shellTab.value = 1,
       act: (t) async {
-        await t.tap(find.byTooltip('Buscar'));
+        await t.tap(find.byTooltip('Search'));
         await t.pump(const Duration(milliseconds: 300));
-        await t.enterText(find.byType(TextField), 'vale');
+        await t.enterText(find.byType(TextField), 'valley');
       },
     ),
   );
 
   testWidgets(
-    '10-perfil-inteiro',
+    '10-profile-full',
     (t) => shot(
       t,
-      '10-perfil-inteiro',
+      '10-profile-full',
       const Shell(),
       before: () => shellTab.value = 4,
       size: const Size(412, 1500),
     ),
   );
-  // The whole Configurações screen, not cut off at phone height.
+  // The whole Settings screen, not cut off at phone height.
   testWidgets(
-    '42-configuracoes-inteira',
+    '42-settings-full',
     (t) => shot(
       t,
-      '42-configuracoes-inteira',
+      '42-settings-full',
       const SettingsPage(),
       size: const Size(412, 1660),
     ),
@@ -552,124 +551,124 @@ $js
 
   // Screen 24: library selection, with the action bar in place of the island.
   testWidgets(
-    '24-selecao',
+    '24-selection',
     (t) => shot(
       t,
-      '24-selecao',
+      '24-selection',
       const Shell(),
       before: () => shellTab.value = 1,
-      act: (t) => t.longPress(find.text('O Farol de Vidro').first),
+      act: (t) => t.longPress(find.text('The Glass Lighthouse').first),
     ),
   );
 
-  // Explorar with two sources (one failing) and the novel whose source is gone.
-  testWidgets('05-busca-fontes', (t) async {
+  // Explore with two sources (one failing) and the novel whose source is gone.
+  testWidgets('05-search-sources', (t) async {
     sourceRegistry.set(
       [
         const FreewebnovelSource(),
-        _FakeSource('teste/vale', 'Vale das Novels', [
-          'O Farol de Vidro',
-          'O Farol e a Maré',
+        _FakeSource('test/valley', 'Novel Valley', [
+          'The Glass Lighthouse',
+          'The Lighthouse and the Tide',
         ]),
-        _FakeSource('teste/harbor', 'Harbor Reads', null),
+        _FakeSource('test/harbor', 'Harbor Reads', null),
       ],
-      {'teste/vale', 'teste/harbor'},
+      {'test/valley', 'test/harbor'},
     );
     await shot(
       t,
-      '05-busca-fontes',
+      '05-search-sources',
       const Scaffold(body: ExplorePage()),
       act: (t) async {
-        await t.enterText(find.byType(TextField), 'farol');
+        await t.enterText(find.byType(TextField), 'lighthouse');
         await t.testTextInput.receiveAction(TextInputAction.search);
       },
     );
     sourceRegistry.set([const FreewebnovelSource()], {builtinSourceId});
   });
-  testWidgets('06-obra-sem-fonte', (t) async {
+  testWidgets('06-novel-no-source', (t) async {
     late int id;
     await t.runAsync(() async {
       id = await app.db.addNovel(
         NovelInfo(
-          'a-ponte-de-cordas',
-          'A Ponte de Cordas',
+          'the-rope-bridge',
+          'The Rope Bridge',
           '',
-          'https://vale.example/ponte/3',
-          author: 'Autora de Teste',
+          'https://valley.example/bridge/3',
+          author: 'Test Author',
           status: 'OnGoing',
-          synopsis: 'Uma ponte que ninguém lembra de ter construído.',
+          synopsis: 'A bridge nobody remembers building.',
         ),
         [
           for (var n = 1; n <= 3; n++)
-            ChapterRef('Capítulo $n', 'https://vale.example/ponte/$n'),
+            ChapterRef('Chapter $n', 'https://valley.example/bridge/$n'),
         ],
         DateTime.now(),
-        source: 'teste/removida',
+        source: 'test/removed',
       );
     });
-    await shot(t, '06-obra-sem-fonte', NovelPage(novelId: id));
+    await shot(t, '06-novel-no-source', NovelPage(novelId: id));
   });
-  testWidgets('06-obra-previa', (t) async {
+  testWidgets('06-novel-preview', (t) async {
     late int id;
     await t.runAsync(() async {
       id = await app.db.addNovel(
         NovelInfo(
-          'o-farol-e-a-mare',
-          'O Farol e a Maré',
+          'the-lighthouse-and-the-tide',
+          'The Lighthouse and the Tide',
           '',
-          _url('o-farol-e-a-mare', 400),
-          author: 'Autora de Teste',
+          _url('the-lighthouse-and-the-tide', 400),
+          author: 'Test Author',
           status: 'OnGoing',
-          synopsis: 'Aberta pela busca: ainda não está na biblioteca.',
+          synopsis: 'Opened from search: not in the library yet.',
         ),
         [
           for (var n = 1; n <= 400; n++)
             ChapterRef(
-              'Capítulo $n: O degrau que falta',
-              _url('o-farol-e-a-mare', n),
+              'Chapter $n: The missing step',
+              _url('the-lighthouse-and-the-tide', n),
             ),
         ],
         DateTime.now(),
         inLibrary: false,
       );
     });
-    await shot(t, '06-obra-previa', NovelPage(novelId: id));
+    await shot(t, '06-novel-preview', NovelPage(novelId: id));
     await t.runAsync(() => app.db.deleteNovel(id));
   });
-  testWidgets('08-leitor-sem-fonte', (t) async {
+  testWidgets('08-reader-no-source', (t) async {
     late int id;
     await t.runAsync(() async {
       id = await app.db.addNovel(
         NovelInfo(
-          'sem-fonte-2',
-          'A Ponte de Cordas',
+          'no-source-2',
+          'The Rope Bridge',
           '',
-          'https://vale.example/p2/1',
+          'https://valley.example/p2/1',
         ),
-        [ChapterRef('Capítulo 1', 'https://vale.example/p2/1')],
+        [ChapterRef('Chapter 1', 'https://valley.example/p2/1')],
         DateTime.now(),
-        source: 'teste/removida',
+        source: 'test/removed',
       );
     });
-    await shot(t, '08-leitor-sem-fonte', ReaderPage(novelId: id, ord: 1));
+    await shot(t, '08-reader-no-source', ReaderPage(novelId: id, ord: 1));
     await t.runAsync(() => app.db.deleteNovel(id));
   });
 
   // Light theme (screens 40 and 41).
   testWidgets(
-    '40-inicio-claro',
+    '40-home-light',
     (t) => shot(
       t,
-      '40-inicio-claro',
+      '40-home-light',
       const Shell(),
       theme: 'light',
       before: () => shellTab.value = 0,
     ),
   );
   testWidgets(
-    '41-obra-claro',
+    '41-novel-light',
     (t) =>
-        shot(t, '41-obra-claro', NovelPage(novelId: novelId), theme: 'light'),
+        shot(t, '41-novel-light', NovelPage(novelId: novelId), theme: 'light'),
   );
 }
 

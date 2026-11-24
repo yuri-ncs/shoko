@@ -4,10 +4,19 @@ import 'package:material_ui/material_ui.dart';
 
 import 'main.dart' show db;
 import 'backup_page.dart';
+import 'l10n.dart';
 import 'theme.dart';
 import 'translator.dart';
 
 const onboardedKey = 'onboarded';
+
+/// Reader theme labels are the stored setting: only what is shown is translated.
+String _themeLabel(String label) => switch (label) {
+  'Claro' => t('Light'),
+  'Sépia' => t('Sepia'),
+  'Escuro' => t('Dark'),
+  _ => label,
+};
 
 /// Screen 01, reduced to what the app does today: the intro and the novel
 /// reading preferences. The design's steps for types, genres and manga
@@ -150,12 +159,12 @@ class _OnboardingPageState extends State<OnboardingPage> {
       ),
       const SizedBox(height: 16),
       Text.rich(
-        const TextSpan(
-          text: 'Toda leitura,\n',
+        TextSpan(
+          text: t('All your reading,\n'),
           children: [
             TextSpan(
-              text: 'num só lugar.',
-              style: TextStyle(fontStyle: FontStyle.italic),
+              text: t('in one place.'),
+              style: const TextStyle(fontStyle: FontStyle.italic),
             ),
           ],
         ),
@@ -164,7 +173,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
       ),
       const SizedBox(height: 16),
       Text(
-        'Suas novels com aviso de capítulo novo, tradução e leitura sem internet.',
+        t(
+          'Your novels with new chapter alerts, translation and offline reading.',
+        ),
         style: TextStyle(fontSize: 15.5, height: 1.5, color: palette.muted),
       ),
     ],
@@ -180,7 +191,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
             children: [
               IconButton(
                 icon: const Icon(Symbols.arrow_back_rounded),
-                tooltip: 'Voltar',
+                tooltip: t('Back'),
                 onPressed: () => setState(() => _step = 0),
               ),
               const SizedBox(width: 10),
@@ -200,7 +211,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
               TextButton(
                 style: TextButton.styleFrom(foregroundColor: palette.muted),
                 onPressed: () => _finish(skipped: true),
-                child: const Text('Pular'),
+                child: Text(t('Skip')),
               ),
             ],
           ),
@@ -210,12 +221,14 @@ class _OnboardingPageState extends State<OnboardingPage> {
             padding: const EdgeInsets.fromLTRB(24, 20, 24, 130),
             children: [
               Text(
-                'Como você\nprefere ler?',
+                t('How do you\nlike to read?'),
                 style: GoogleFonts.instrumentSerif(fontSize: 38, height: 1),
               ),
               const SizedBox(height: 10),
               Text(
-                'Padrões iniciais — tudo muda depois no leitor e em Perfil.',
+                t(
+                  'Starting defaults — everything can change later in the reader and in Profile.',
+                ),
                 style: TextStyle(
                   fontSize: 14.5,
                   height: 1.5,
@@ -223,24 +236,26 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 ),
               ),
               const SizedBox(height: 22),
-              const Kicker('TEMA DE LEITURA'),
+              Kicker(t('READING THEME')),
               const SizedBox(height: 10),
               Row(
                 children: [
-                  for (final (i, t) in readerPalettes.indexed) ...[
+                  for (final (i, p) in readerPalettes.indexed) ...[
                     if (i > 0) const SizedBox(width: 10),
                     Expanded(
                       child: Semantics(
                         button: true,
                         selected: i == _theme,
-                        label: 'Tema ${t.label}',
+                        label: t('{name} theme', {
+                          'name': _themeLabel(p.label),
+                        }),
                         child: Press(
                           child: GestureDetector(
                             onTap: () => setState(() => _theme = i),
                             child: Container(
                               height: 66,
                               decoration: BoxDecoration(
-                                color: t.bg,
+                                color: p.bg,
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
                                   color: i == _theme
@@ -258,16 +273,16 @@ class _OnboardingPageState extends State<OnboardingPage> {
                                       style: GoogleFonts.instrumentSerif(
                                         fontSize: 24,
                                         height: 1,
-                                        color: t.fg,
+                                        color: p.fg,
                                       ),
                                     ),
                                     const SizedBox(height: 1),
                                     Text(
-                                      t.label,
+                                      _themeLabel(p.label),
                                       style: TextStyle(
                                         fontSize: 11.5,
                                         fontWeight: FontWeight.w600,
-                                        color: t.fg,
+                                        color: p.fg,
                                       ),
                                     ),
                                   ],
@@ -282,7 +297,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 ],
               ),
               const SizedBox(height: 26),
-              const Kicker('NOVELS'),
+              Kicker(t('NOVELS')),
               const SizedBox(height: 10),
               Container(
                 padding: const EdgeInsets.fromLTRB(12, 12, 16, 12),
@@ -306,16 +321,16 @@ class _OnboardingPageState extends State<OnboardingPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Traduzir automaticamente',
-                            style: TextStyle(
+                          Text(
+                            t('Translate automatically'),
+                            style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Para português (Brasil)',
+                            t('To Portuguese (Brazil)'),
                             style: TextStyle(
                               fontSize: 13,
                               color: palette.muted,
@@ -335,8 +350,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
                   child: Text(
-                    'Usa o tradutor do aparelho, que baixa o idioma (cerca de 30 MB) na primeira tradução. '
-                    'Dá para trocar por uma IA em Perfil.',
+                    t(
+                      'Uses the device translator, which downloads the language (about 30 MB) on the first translation. You can switch to an AI in Profile.',
+                    ),
                     style: TextStyle(
                       fontSize: 12.5,
                       height: 1.45,
@@ -404,7 +420,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text(_step == 0 ? 'Começar' : 'Entrar no Shoko'),
+                        Text(_step == 0 ? t('Get started') : t('Enter Shoko')),
                         const SizedBox(width: 8),
                         const Icon(Symbols.arrow_forward_rounded, size: 20),
                       ],
@@ -426,7 +442,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                           builder: (_) => const BackupPage(),
                         ),
                       ),
-                      child: const Text('Restaurar um backup'),
+                      child: Text(t('Restore a backup')),
                     ),
                 ],
               ),

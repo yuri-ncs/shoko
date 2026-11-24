@@ -9,6 +9,7 @@ import 'backup_page.dart';
 import 'banner.dart';
 import 'browser_client.dart';
 import 'db.dart';
+import 'l10n.dart';
 import 'lock.dart';
 import 'freewebnovel.dart' show httpClient;
 import 'shell.dart';
@@ -26,8 +27,8 @@ late final Db db;
 final navigatorKey = GlobalKey<NavigatorState>();
 
 /// Opens the novel's screen; if it no longer exists (old notification), does
-/// nothing. Opens the novel tapped in the notification; with [read] ("Ler
-/// agora"), goes straight to the chapter where you stopped, or to the next
+/// nothing. Opens the novel tapped in the notification; with [read] ("Read
+/// now"), goes straight to the chapter where you stopped, or to the next
 /// one if it has already been read.
 Future<void> openNovel(int novelId, [bool read = false]) async {
   final novel = await db.novel(novelId);
@@ -49,6 +50,7 @@ Future<void> openNovel(int novelId, [bool read = false]) async {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   db = await Db.open();
+  applyLanguage(await db.getSetting(appLanguageKey));
   await db.purgePreviews();
   await loadSources(db);
   httpClient = BrowserClient(await customUserAgent(db));
@@ -135,7 +137,7 @@ class _ShokoAppState extends State<ShokoApp> with WidgetsBindingObserver {
     }
   }
 
-  /// "Sistema" theme: follows the device when it switches between light and
+  /// "System" theme: follows the device when it switches between light and
   /// dark.
   @override
   void didChangePlatformBrightness() {
@@ -153,8 +155,8 @@ class _ShokoAppState extends State<ShokoApp> with WidgetsBindingObserver {
     valueListenable: appearance,
     builder: (_, _, _) => MaterialApp(
       title: 'Shoko',
-      locale: const Locale('pt', 'BR'),
-      supportedLocales: const [Locale('pt', 'BR')],
+      locale: appLang == 'pt' ? const Locale('pt', 'BR') : const Locale('en'),
+      supportedLocales: const [Locale('en'), Locale('pt', 'BR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       navigatorKey: navigatorKey,
       navigatorObservers: [_RefreshOnBack()],

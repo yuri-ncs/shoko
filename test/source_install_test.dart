@@ -27,10 +27,10 @@ MockClient _server({
   if (r.url.path == '/shoko.json') {
     return http.Response(
       jsonEncode({
-        'name': 'Fontes de teste',
+        'name': 'Test sources',
         'sources': [
           {
-            'id': 'teste/site-x',
+            'id': 'test/site-x',
             'name': 'Site X',
             'lang': 'pt-BR',
             'version': version,
@@ -60,7 +60,7 @@ void main() {
   tearDown(() => db.close());
 
   Future<SourceRow> installed() async =>
-      (await db.sources()).singleWhere((s) => s.id == 'teste/site-x');
+      (await db.sources()).singleWhere((s) => s.id == 'test/site-x');
 
   test('installs: downloads the script, checks sha256, stores in db', () async {
     final client = _server();
@@ -74,7 +74,7 @@ void main() {
   });
 
   test('rejects a script that does not match the announced sha256', () async {
-    final client = _server(script: 'fetch("https://mau.example")');
+    final client = _server(script: 'fetch("https://evil.example")');
     final repo = await fetchRepo(url, client: client);
     await expectLater(
       installRepo(db, repo, url, client: client),
@@ -92,9 +92,9 @@ void main() {
       client: first,
     );
 
-    final other = Uri.parse('https://outro.example/shoko.json');
+    final other = Uri.parse('https://other.example/shoko.json');
     final log = <String>[];
-    final second = _server(host: 'outro.example', version: 9, log: log);
+    final second = _server(host: 'other.example', version: 9, log: log);
     final repo = await fetchRepo(other, client: second);
     log.clear();
     await expectLater(
@@ -114,7 +114,7 @@ void main() {
   test('new version shows up but only lands when the owner confirms', () async {
     final v1 = _server();
     await installRepo(db, await fetchRepo(url, client: v1), url, client: v1);
-    await db.setSourceEnabled('teste/site-x', false);
+    await db.setSourceEnabled('test/site-x', false);
     expect(await sourceUpdates(db, client: v1), isEmpty);
 
     const newer = 'registerSource({v: 2})';
@@ -123,17 +123,17 @@ void main() {
     expect(updates.single.version, 2);
     // Looking does not install anything.
     expect((await installed()).version, 1);
-    expect(await db.sourceScript('teste/site-x'), _script);
+    expect(await db.sourceScript('test/site-x'), _script);
 
     // Confirm = install just that source; it stays disabled as it was.
     await installRepo(db, Repo('', updates), url, client: v2);
     final row = await installed();
     expect([row.version, row.enabled], [2, false]);
-    expect(await db.sourceScript('teste/site-x'), newer);
+    expect(await db.sourceScript('test/site-x'), newer);
   });
 
   test('repository down or malformed becomes a clear error', () async {
-    final down = MockClient((_) async => http.Response('nada', 500));
+    final down = MockClient((_) async => http.Response('nothing', 500));
     await expectLater(
       fetchRepo(url, client: down),
       throwsA(isA<RepoException>()),
@@ -164,17 +164,17 @@ void main() {
         client: client,
       );
       await loadSources(db);
-      expect(sourceRegistry.byId('teste/site-x'), isNotNull);
+      expect(sourceRegistry.byId('test/site-x'), isNotNull);
 
       await markStuck(db, await installed());
       await loadSources(db);
-      expect(sourceRegistry.byId('teste/site-x'), isNull);
+      expect(sourceRegistry.byId('test/site-x'), isNull);
       expect((await installed()).enabled, isFalse);
-      expect((await db.logs()).first.message, contains('travou'));
+      expect((await db.logs()).first.message, contains('hung'));
 
       await markStuck(db, await installed(), stuck: false);
       await loadSources(db);
-      expect(sourceRegistry.byId('teste/site-x'), isNotNull);
+      expect(sourceRegistry.byId('test/site-x'), isNotNull);
     },
   );
 
@@ -182,10 +182,10 @@ void main() {
     'installing from files: same checks, no network and no updates',
     () async {
       final json = jsonEncode({
-        'name': 'Do arquivo',
+        'name': 'From file',
         'sources': [
           {
-            'id': 'teste/site-x',
+            'id': 'test/site-x',
             'name': 'Site X',
             'lang': 'pt-BR',
             'version': 4,
@@ -215,7 +215,7 @@ void main() {
           repo,
           fileRepo,
           client: none,
-          files: {'site-x.js': 'outro'},
+          files: {'site-x.js': 'other'},
         ),
         throwsA(isA<RepoException>()),
       );
@@ -258,13 +258,13 @@ void main() {
       await loadSources(db);
       expect(sourceRegistry.enabled.map((s) => s.id), [
         'freewebnovel',
-        'teste/site-x',
+        'test/site-x',
       ]);
 
       await db.setSetting(contentLangsKey, jsonEncode(['en']));
       await loadSources(db);
       expect(sourceRegistry.enabled.map((s) => s.id), ['freewebnovel']);
-      expect(sourceRegistry.byId('teste/site-x'), isNotNull);
+      expect(sourceRegistry.byId('test/site-x'), isNotNull);
     },
   );
 }

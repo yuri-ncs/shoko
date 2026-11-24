@@ -8,6 +8,7 @@ import 'package:local_auth/local_auth.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'l10n.dart';
 import 'main.dart' show db, navigatorKey;
 import 'shelves.dart' show hiddenUnlocked;
 import 'theme.dart';
@@ -17,13 +18,11 @@ const lockAfterKey =
     'lock_after'; // seconds in the background before asking for the PIN again
 const hideInRecentsKey = 'hide_in_recents';
 
-/// Options of "Bloquear após": label and seconds.
-const lockAfterOptions = [('Na hora', 0), ('1 min', 60), ('5 min', 300)];
+/// Options of "Lock after": label and seconds.
+const lockAfterOptions = [('Right away', 0), ('1 min', 60), ('5 min', 300)];
 
 const _secrets = FlutterSecureStorage();
-const _window = MethodChannel(
-  'shoko/window',
-); // implemented in MainActivity.kt
+const _window = MethodChannel('shoko/window'); // implemented in MainActivity.kt
 
 Future<String?> readPin() => _secrets.read(key: 'pin');
 Future<void> writePin(String pin) => _secrets.write(key: 'pin', value: pin);
@@ -32,7 +31,7 @@ Future<void> clearPin() => _secrets.delete(key: 'pin');
 Future<bool> lockEnabled() async =>
     await db.getSetting(lockEnabledKey) == '1' && await readPin() != null;
 
-/// Turns "Esconder na troca de apps" on or off.
+/// Turns "Hide in the app switcher" on or off.
 Future<void> applyWindowSecure() async {
   try {
     await _window.invokeMethod<void>(
@@ -58,7 +57,7 @@ Future<bool> biometricsAvailable() async {
 Future<bool> biometricUnlock() async {
   try {
     return await LocalAuthentication().authenticate(
-      localizedReason: 'Desbloquear o Shoko',
+      localizedReason: t('Unlock Shoko'),
       biometricOnly: true,
     );
   } on Exception {
@@ -73,7 +72,7 @@ DateTime? _leftAt;
 void noteAppPaused() => _leftAt = DateTime.now();
 
 /// Shows the lock screen if the lock is on. [resumed]: only locks if the app
-/// was away longer than the "Bloquear após" time.
+/// was away longer than the "Lock after" time.
 Future<void> lockIfNeeded({bool resumed = false}) async {
   if (_showing || !await lockEnabled()) return;
   if (resumed) {
@@ -197,12 +196,12 @@ class _LockPageState extends State<LockPage> {
   bool _unlocked = false;
 
   String get _title {
-    if (_unlocked) return 'Desbloqueado';
+    if (_unlocked) return t('Unlocked');
     if (widget.create) {
-      if (_error) return 'Os PINs não batem';
-      return _first.isEmpty ? 'Crie um PIN' : 'Repita o PIN';
+      if (_error) return t('The PINs do not match');
+      return _first.isEmpty ? t('Create a PIN') : t('Repeat the PIN');
     }
-    return _error ? 'PIN incorreto' : 'Digite seu PIN';
+    return _error ? t('Wrong PIN') : t('Enter your PIN');
   }
 
   Widget _key({
@@ -280,7 +279,7 @@ class _LockPageState extends State<LockPage> {
               ),
               const SizedBox(height: 20),
               Semantics(
-                label: '${_typed.length} de 4 dígitos',
+                label: t('{n} of 4 digits', {'n': _typed.length}),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -334,7 +333,7 @@ class _LockPageState extends State<LockPage> {
                   _bio
                       ? _key(
                           icon: Symbols.fingerprint_rounded,
-                          label: 'Usar digital ou rosto',
+                          label: t('Use fingerprint or face'),
                           onTap: _tryBiometrics,
                         )
                       : _key(),
@@ -343,7 +342,7 @@ class _LockPageState extends State<LockPage> {
                   const SizedBox(width: 26),
                   _key(
                     icon: Symbols.backspace_rounded,
-                    label: 'Apagar',
+                    label: t('Delete'),
                     onTap: () => setState(() {
                       if (_typed.isNotEmpty) {
                         _typed = _typed.substring(0, _typed.length - 1);
@@ -356,12 +355,14 @@ class _LockPageState extends State<LockPage> {
               if (widget.create || widget.dismissible)
                 TextButton(
                   onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancelar'),
+                  child: Text(t('Cancel')),
                 ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(40, 8, 40, 44),
                 child: Text(
-                  'Pede o PIN ao abrir o app e ao mostrar categorias ocultas. Perfil → Privacidade.',
+                  t(
+                    'Asks for the PIN when opening the app and when showing hidden categories. Profile → Privacy.',
+                  ),
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 12.5,

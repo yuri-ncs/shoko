@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'checker.dart';
 import 'gaps.dart' show detectGapsKey;
+import 'l10n.dart';
 import 'main.dart' show db;
 import 'settings_widgets.dart';
 import 'shell.dart' show libraryChanged;
@@ -39,11 +40,11 @@ const libLayoutKey =
 const readerMargins = [18.0, 28.0, 38.0];
 
 const librarySorts = [
-  'Última leitura',
-  'Não lidos primeiro',
-  'Título (A–Z)',
-  'Adicionados recentemente',
-  'Progresso',
+  'Last read',
+  'Unread first',
+  'Title (A–Z)',
+  'Recently added',
+  'Progress',
 ];
 
 Widget _page(String title, List<Widget> children) => Scaffold(
@@ -107,7 +108,7 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
     final justify = isOn(readerJustifyKey);
     final translator = pref(translatorKey, 'off');
     final pv = readerPalettes[shown];
-    return _page('Leitor de novel', [
+    return _page(t('Novel reader'), [
       AnimatedContainer(
         duration: const Duration(milliseconds: 300),
         margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
@@ -121,7 +122,9 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
         ),
         child: ExcludeSemantics(
           child: Text(
-            'A água tinha baixado durante a noite, e pela primeira vez em semanas Ilse conseguiu ver o piso de mármore da Ala Norte.',
+            t(
+              'The water had gone down during the night, and for the first time in weeks Ilse could see the marble floor of the North Wing.',
+            ),
             textAlign: justify ? TextAlign.justify : TextAlign.start,
             style: readerTextStyle(serif: serif).copyWith(
               fontSize: size,
@@ -131,7 +134,7 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
           ),
         ),
       ),
-      const GroupTitle('TEMA'),
+      GroupTitle(t('THEME')),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(
@@ -142,7 +145,7 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
                 child: Semantics(
                   button: true,
                   selected: i == theme,
-                  label: 'Tema ${p.label}',
+                  label: t('{name} theme', {'name': p.name}),
                   child: Press(
                     child: GestureDetector(
                       onTap: () => setPref(readerThemeKey, p.label),
@@ -172,7 +175,7 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
                                   ),
                                 ),
                                 Text(
-                                  p.label,
+                                  p.name,
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w600,
@@ -196,20 +199,20 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
         children: [
           SettingRow(
             Symbols.contrast_rounded,
-            'Seguir o tema do app',
-            subtitle: 'Ignora o tema acima',
+            t('Follow the app theme'),
+            subtitle: t('Ignores the theme above'),
             toggle: follow,
             onToggle: (v) => setPref(readerFollowAppKey, v ? '1' : '0'),
           ),
         ],
       ),
-      const GroupTitle('TEXTO'),
+      GroupTitle(t('TEXT')),
       GroupCard(
         children: [
           SegRow(
             Symbols.text_fields_rounded,
-            'Fonte',
-            const ['Serifada', 'Sem serifa'],
+            t('Font'),
+            [t('Serif'), t('Sans serif')],
             serif ? 0 : 1,
             (i) => setPref(readerSerifKey, i == 0 ? '1' : '0'),
           ),
@@ -223,8 +226,8 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
               children: [
                 Icon(Symbols.format_size_rounded, color: shokoSoft),
                 const SizedBox(width: 14),
-                const Expanded(
-                  child: Text('Tamanho', style: TextStyle(fontSize: 15)),
+                Expanded(
+                  child: Text(t('Size'), style: TextStyle(fontSize: 15)),
                 ),
                 Container(
                   decoration: BoxDecoration(
@@ -233,7 +236,12 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
                   ),
                   child: Row(
                     children: [
-                      _step('Diminuir a letra', 13, size > 14, size - 2),
+                      _step(
+                        t('Make the text smaller'),
+                        13,
+                        size > 14,
+                        size - 2,
+                      ),
                       SizedBox(
                         width: 28,
                         child: Text(
@@ -245,7 +253,7 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
                           ),
                         ),
                       ),
-                      _step('Aumentar a letra', 19, size < 26, size + 2),
+                      _step(t('Make the text larger'), 19, size < 26, size + 2),
                     ],
                   ),
                 ),
@@ -254,62 +262,66 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
           ),
           SegRow(
             Symbols.format_line_spacing_rounded,
-            'Espaçamento',
-            const ['Compacto', 'Normal', 'Amplo'],
+            t('Spacing'),
+            [t('Tight'), t('Normal'), t('Loose')],
             line,
             (i) => setPref(readerLineKey, '${readerLineHeights[i]}'),
           ),
           SegRow(
             Symbols.width_normal_rounded,
-            'Margens',
-            const ['Estreita', 'Média', 'Larga'],
+            t('Margins'),
+            [t('Narrow'), t('Medium'), t('Wide')],
             margin,
             (i) => setPref(readerMarginKey, '$i'),
           ),
           SettingRow(
             Symbols.format_align_justify_rounded,
-            'Justificar texto',
+            t('Justify text'),
             toggle: justify,
             onToggle: (v) => setPref(readerJustifyKey, v ? '1' : '0'),
           ),
         ],
       ),
-      const GroupTitle('LEITURA'),
+      GroupTitle(t('READING')),
       GroupCard(
         children: [
           SegRow(
             Symbols.swipe_vertical_rounded,
-            'Modo',
-            const ['Rolagem', 'Páginas'],
+            t('Mode'),
+            [t('Scroll'), t('Pages')],
             isOn(readerModeKey) ? 1 : 0,
             (i) => setPref(readerModeKey, '$i'),
           ),
           SettingRow(
             Symbols.light_mode_rounded,
-            'Manter tela ligada',
+            t('Keep screen on'),
             toggle: isOn(keepScreenOnKey, fallback: true),
             onToggle: (v) => setPref(keepScreenOnKey, v ? '1' : '0'),
           ),
           SettingRow(
             Symbols.percent_rounded,
-            'Mostrar progresso',
+            t('Show progress'),
             toggle: isOn(readerProgressKey, fallback: true),
             onToggle: (v) => setPref(readerProgressKey, v ? '1' : '0'),
           ),
         ],
       ),
-      const SettingNote(
-        'Em Páginas, tocar no lado direito do texto avança uma tela; no esquerdo, volta.',
+      SettingNote(
+        t(
+          'In Pages, tapping the right side of the text moves one screen forward; the left side, back.',
+        ),
       ),
-      const GroupTitle('TRADUÇÃO'),
+      GroupTitle(t('TRANSLATION')),
       GroupCard(
         children: [
           SettingRow(
             Symbols.g_translate_rounded,
-            'Tradutor',
-            value:
-                const {'device': 'No aparelho', 'ai': 'Por IA'}[translator] ??
-                'Desligado',
+            t('Translator'),
+            value: switch (translator) {
+              'device' => t('On device'),
+              'ai' => t('By AI'),
+              _ => t('Off'),
+            },
             onTap: () async {
               await showTranslationSettings(context);
               await loadPrefs();
@@ -317,14 +329,16 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
           ),
           SettingRow(
             Symbols.touch_app_rounded,
-            'Segurar para ver o original',
+            t('Hold to see the original'),
             toggle: isOn(readerHoldOriginalKey, fallback: true),
             onToggle: (v) => setPref(readerHoldOriginalKey, v ? '1' : '0'),
           ),
         ],
       ),
-      const SettingNote(
-        'Traduz do inglês para o português. O original fica guardado; no leitor dá para alternar.',
+      SettingNote(
+        t(
+          'Translates from English to Portuguese. The original is kept; you can switch in the reader.',
+        ),
       ),
     ]);
   }
@@ -405,7 +419,7 @@ class _LibrarySettingsState extends State<LibrarySettingsPage> with Prefs {
     await scheduleDaily(db, changed: true);
   }
 
-  /// Display settings: saves and notifies the Biblioteca.
+  /// Display settings: saves and notifies the Library.
   Future<void> _show(String key, String value) async {
     await setPref(key, value);
     libraryChanged.value++;
@@ -422,60 +436,60 @@ class _LibrarySettingsState extends State<LibrarySettingsPage> with Prefs {
       0,
       librarySorts.length - 1,
     );
-    final addTo = pref(addShelfKey, 'Lendo');
+    final addTo = pref(addShelfKey, readingShelf);
     final shown = cols + (layout == 1 ? 1 : 0);
-    return _page('Biblioteca', [
-      const GroupTitle('ATUALIZAÇÃO'),
+    return _page(t('Library'), [
+      GroupTitle(t('UPDATING')),
       GroupCard(
         children: [
           SegRow(
             Symbols.update_rounded,
-            'Automática',
-            const ['Não', '1 h', '3 h', '12 h', '24 h'],
+            t('Automatically'),
+            [t('No'), '1 h', '3 h', '12 h', '24 h'],
             every,
             (i) => _check(checkEveryKey, _every[i]),
           ),
           SettingRow(
             Symbols.wifi_rounded,
-            'Só no Wi-Fi',
+            t('Only on Wi-Fi'),
             toggle: isOn(checkWifiKey),
             onToggle: (v) => _check(checkWifiKey, v ? '1' : '0'),
           ),
           SettingRow(
             Symbols.bookmark_rounded,
-            'Só a categoria Lendo',
+            t('Only the Reading category'),
             toggle: isOn(checkReadingOnlyKey),
             onToggle: (v) => setPref(checkReadingOnlyKey, v ? '1' : '0'),
           ),
           SettingRow(
             Symbols.done_all_rounded,
-            'Pular obras concluídas',
+            t('Skip finished novels'),
             toggle: isOn(checkSkipDoneKey, fallback: true),
             onToggle: (v) => setPref(checkSkipDoneKey, v ? '1' : '0'),
           ),
           SettingRow(
             Symbols.report_rounded,
-            'Detectar capítulos faltando',
-            subtitle: 'Avisa quando a numeração pula',
+            t('Detect missing chapters'),
+            subtitle: t('Warns when the numbering skips'),
             toggle: isOn(detectGapsKey),
             onToggle: (v) => setPref(detectGapsKey, v ? '1' : '0'),
           ),
         ],
       ),
-      const GroupTitle('EXIBIÇÃO'),
+      GroupTitle(t('DISPLAY')),
       GroupCard(
         children: [
           SegRow(
             Symbols.grid_view_rounded,
-            'Layout',
-            const ['Grade', 'Compacta', 'Lista'],
+            t('Layout'),
+            [t('Grid'), t('Compact'), t('List')],
             layout,
             (i) => _show(libLayoutKey, '$i'),
           ),
           if (layout < 2) ...[
             SegRow(
               Symbols.view_column_rounded,
-              'Colunas',
+              t('Columns'),
               const ['2', '3', '4'],
               cols - 2,
               (i) => _show(libColsKey, '${i + 2}'),
@@ -532,48 +546,42 @@ class _LibrarySettingsState extends State<LibrarySettingsPage> with Prefs {
             ),
           SettingRow(
             Symbols.counter_1_rounded,
-            'Contador de não lidos',
+            t('Unread counter'),
             toggle: isOn(libBadgeKey, fallback: true),
             onToggle: (v) => _show(libBadgeKey, v ? '1' : '0'),
           ),
           SettingRow(
             Symbols.sell_rounded,
-            'Mostrar tipo na capa',
+            t('Show type on the cover'),
             subtitle: 'NOVEL…',
             toggle: isOn(libTypeKey, fallback: true),
             onToggle: (v) => _show(libTypeKey, v ? '1' : '0'),
           ),
           SettingRow(
             Symbols.sort_rounded,
-            'Ordenar por',
-            value: librarySorts[sort],
+            t('Sort by'),
+            value: t(librarySorts[sort]),
             onTap: () async {
-              final i = await pickOption(
-                context,
-                'Ordenar por',
-                librarySorts,
-                sort,
-              );
+              final i = await pickOption(context, t('Sort by'), [
+                for (final s in librarySorts) t(s),
+              ], sort);
               if (i != null) await _show(libSortKey, '$i');
             },
           ),
         ],
       ),
-      const GroupTitle('CATEGORIAS'),
+      GroupTitle(t('CATEGORIES')),
       GroupCard(
         children: [
           SettingRow(
             Symbols.add_box_rounded,
-            'Ao adicionar uma obra',
-            value: addTo == 'ask' ? 'Perguntar sempre' : addTo,
+            t('When adding a novel'),
+            value: addTo == 'ask' ? t('Always ask') : storedLabel(addTo),
             onTap: () async {
-              final options = ['Perguntar sempre', ..._shelves];
-              final i = await pickOption(
-                context,
-                'Ao adicionar uma obra',
-                options,
-                addTo == 'ask' ? 0 : options.indexOf(addTo),
-              );
+              final options = [t('Always ask'), ..._shelves];
+              final i = await pickOption(context, t('When adding a novel'), [
+                for (final o in options) storedLabel(o),
+              ], addTo == 'ask' ? 0 : options.indexOf(addTo));
               if (i != null) {
                 await setPref(addShelfKey, i == 0 ? 'ask' : options[i]);
               }
@@ -581,7 +589,7 @@ class _LibrarySettingsState extends State<LibrarySettingsPage> with Prefs {
           ),
           SettingRow(
             Symbols.label_rounded,
-            'Gerenciar categorias',
+            t('Manage categories'),
             onTap: () async {
               await Navigator.push(
                 context,
@@ -643,19 +651,19 @@ class _CategoriesState extends State<CategoriesPage> {
   }
 
   Future<void> _add() async {
-    final name = await askName(context, 'Nova categoria');
+    final name = await askName(context, t('New category'));
     if (name == null) return;
     if (!await addShelf(db, name) && mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Nome vazio ou já usado')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(t('Name empty or already in use'))),
+      );
     }
     libraryChanged.value++;
     await _load();
   }
 
   Future<void> _rename(String old) async {
-    final name = (await askName(context, 'Renomear', initial: old))?.trim();
+    final name = (await askName(context, t('Rename'), initial: old))?.trim();
     if (name == null || name.isEmpty || name == old) return;
     if ([
       ...defaultShelves,
@@ -671,7 +679,7 @@ class _CategoriesState extends State<CategoriesPage> {
     await _save([for (final s in _custom) s == old ? name : s]);
   }
 
-  /// Deleting the category doesn't delete the novels: they go back to "Lendo".
+  /// Deleting the category doesn't delete the novels: they go back to "Reading".
   Future<void> _delete(String name) async {
     await db.moveShelf(name, defaultShelves.first);
     await setShelfHidden(db, name, false);
@@ -696,7 +704,7 @@ class _CategoriesState extends State<CategoriesPage> {
             ReorderableDragStartListener(
               index: index,
               child: Semantics(
-                label: 'Arrastar $name',
+                label: t('Drag {name}', {'name': storedLabel(name)}),
                 child: Icon(
                   Symbols.drag_indicator_rounded,
                   size: 20,
@@ -713,7 +721,7 @@ class _CategoriesState extends State<CategoriesPage> {
                   children: [
                     Flexible(
                       child: Text(
-                        name,
+                        storedLabel(name),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 15),
@@ -725,32 +733,32 @@ class _CategoriesState extends State<CategoriesPage> {
                         Symbols.lock_rounded,
                         size: 15,
                         color: accent,
-                        semanticLabel: 'oculta',
+                        semanticLabel: t('hidden'),
                       ),
                     ],
                   ],
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '$count ${count == 1 ? 'obra' : 'obras'}',
+                  count == 1 ? t('1 novel') : t('{n} novels', {'n': count}),
                   style: TextStyle(fontSize: 12.5, color: palette.muted),
                 ),
               ],
             ),
           ),
           if (index == null)
-            Text('fixa', style: TextStyle(fontSize: 11.5, color: shokoDim))
+            Text(t('fixed'), style: TextStyle(fontSize: 11.5, color: shokoDim))
           else ...[
             IconButton(
               icon: Icon(Symbols.edit_rounded, size: 20, color: palette.muted),
-              tooltip: 'Renomear $name',
+              tooltip: t('Rename {name}', {'name': storedLabel(name)}),
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints.tightFor(width: 40, height: 40),
               onPressed: () => _rename(name),
             ),
             IconButton(
               icon: Icon(Symbols.delete_rounded, size: 20, color: shokoDanger),
-              tooltip: 'Apagar $name',
+              tooltip: t('Delete {name}', {'name': storedLabel(name)}),
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints.tightFor(width: 40, height: 40),
               onPressed: () => _delete(name),
@@ -762,8 +770,8 @@ class _CategoriesState extends State<CategoriesPage> {
   }
 
   @override
-  Widget build(BuildContext context) => _page('Categorias', [
-    const GroupTitle('SUAS CATEGORIAS', trailing: 'arraste para reordenar'),
+  Widget build(BuildContext context) => _page(t('Categories'), [
+    GroupTitle(t('YOUR CATEGORIES'), trailing: t('drag to reorder')),
     GroupCard(
       children: [
         for (final s in defaultShelves) _row(s),
@@ -788,7 +796,7 @@ class _CategoriesState extends State<CategoriesPage> {
                 Icon(Symbols.add_circle_rounded, color: accentText),
                 const SizedBox(width: 12),
                 Text(
-                  'Nova categoria',
+                  t('New category'),
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
@@ -801,8 +809,10 @@ class _CategoriesState extends State<CategoriesPage> {
         ),
       ],
     ),
-    const SettingNote(
-      'Lendo, Planejo e Concluídos são fixas. Apagar uma categoria não apaga as obras — elas voltam para “Lendo”. Categorias com cadeado só aparecem depois do PIN.',
+    SettingNote(
+      t(
+        "Reading, Planned and Finished are fixed. Deleting a category doesn't delete its novels — they go back to “Reading”. Categories with a padlock only show up after the PIN.",
+      ),
     ),
   ]);
 }
@@ -845,40 +855,40 @@ class _DownloadSettingsState extends State<DownloadSettingsPage> with Prefs {
     final chosen = raw == null
         ? _shelves.toSet()
         : (jsonDecode(raw) as List).cast<String>().toSet();
-    return _page('Downloads', [
-      const GroupTitle('GERAL'),
+    return _page(t('Downloads'), [
+      GroupTitle(t('GENERAL')),
       GroupCard(
         children: [
           SettingRow(
             Symbols.wifi_rounded,
-            'Só no Wi-Fi',
+            t('Only on Wi-Fi'),
             toggle: isOn(wifiOnlyKey),
             onToggle: (v) => setPref(wifiOnlyKey, v ? '1' : '0'),
           ),
         ],
       ),
-      const GroupTitle('AUTOMÁTICO'),
+      GroupTitle(t('AUTOMATIC')),
       GroupCard(
         children: [
           SegRow(
             Symbols.fast_forward_rounded,
-            'Baixar próximos',
-            const ['Não', '2', '5', '10'],
+            t('Download next'),
+            [t('No'), '2', '5', '10'],
             next,
             (i) => setPref(downloadNextKey, _next[i]),
           ),
           SettingRow(
             Symbols.new_releases_rounded,
-            'Baixar capítulos novos de',
+            t('Download new chapters from'),
             value: chosen.isEmpty
-                ? 'Nenhuma'
+                ? t('None')
                 : chosen.length == _shelves.length
-                ? 'Todas'
-                : _shelves.where(chosen.contains).join(', '),
+                ? t('All categories')
+                : _shelves.where(chosen.contains).map(storedLabel).join(', '),
             onTap: () async {
               final picked = await pickMany(
                 context,
-                'Baixar capítulos novos de',
+                t('Download new chapters from'),
                 _shelves,
                 chosen,
               );
@@ -889,15 +899,17 @@ class _DownloadSettingsState extends State<DownloadSettingsPage> with Prefs {
           ),
           SettingRow(
             Symbols.auto_delete_rounded,
-            'Apagar depois de ler',
-            subtitle: 'Mantém os 3 últimos',
+            t('Delete after reading'),
+            subtitle: t('Keeps the last 3'),
             toggle: isOn(autoDeleteReadKey),
             onToggle: (v) => setPref(autoDeleteReadKey, v ? '1' : '0'),
           ),
         ],
       ),
-      const SettingNote(
-        'Quando sai capítulo novo, o Shoko já baixa os próximos a partir de onde você parou.',
+      SettingNote(
+        t(
+          'When a new chapter comes out, Shoko downloads the next ones from where you stopped.',
+        ),
       ),
     ]);
   }

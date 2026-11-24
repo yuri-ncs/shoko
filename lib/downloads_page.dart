@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'checker.dart';
 import 'db.dart';
+import 'l10n.dart';
 import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
 import 'novel_page.dart';
@@ -22,7 +23,7 @@ String formatBytes(int bytes) {
     value /= 1024;
     unit++;
   }
-  return '${value >= 10 ? value.round() : value.toStringAsFixed(1).replaceAll('.', ',')} ${units[unit]}';
+  return '${value >= 10 ? value.round() : value.toStringAsFixed(1).replaceAll('.', t('.'))} ${units[unit]}';
 }
 
 /// Downloads tab (screen 09): how much is stored, what was downloaded, settings.
@@ -108,7 +109,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
       for (final n in ranked.take(3)) (n.title, _sizes[n.id] ?? 0),
       if (ranked.length > 3)
         (
-          'Outras',
+          t('Other novels'),
           ranked.skip(3).fold<int>(0, (a, n) => a + (_sizes[n.id] ?? 0)),
         ),
     ].where((s) => s.$2 > 0).toList();
@@ -123,11 +124,11 @@ class _DownloadsPageState extends State<DownloadsPage> {
         padding: EdgeInsets.only(bottom: 130),
         children: [
           ScreenTitle(
-            'Downloads',
+            t('Downloads'),
             actions: [
               PopupMenuButton<int>(
                 icon: Icon(Symbols.more_vert_rounded),
-                tooltip: 'Mais opções',
+                tooltip: t('More options'),
                 onSelected: (_) async {
                   final n = await db.clearAllReadContent();
                   libraryChanged.value++;
@@ -136,8 +137,10 @@ class _DownloadsPageState extends State<DownloadsPage> {
                     SnackBar(
                       content: Text(
                         n == 0
-                            ? 'Nenhum capítulo lido para apagar'
-                            : '$n ${n == 1 ? 'capítulo lido apagado' : 'capítulos lidos apagados'}',
+                            ? t('No read chapters to delete')
+                            : n == 1
+                            ? t('1 read chapter deleted')
+                            : t('{n} read chapters deleted', {'n': n}),
                       ),
                     ),
                   );
@@ -145,7 +148,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
                 itemBuilder: (_) => [
                   PopupMenuItem(
                     value: 0,
-                    child: Text('Apagar capítulos lidos'),
+                    child: Text(t('Delete read chapters')),
                   ),
                 ],
               ),
@@ -175,8 +178,12 @@ class _DownloadsPageState extends State<DownloadsPage> {
                     ),
                     Text(
                       _free != null
-                          ? '${formatBytes(_free!)} livres no aparelho'
-                          : '$chapters ${chapters == 1 ? 'capítulo guardado' : 'capítulos guardados'}',
+                          ? t('{size} free on the device', {
+                              'size': formatBytes(_free!),
+                            })
+                          : chapters == 1
+                          ? t('1 chapter stored')
+                          : t('{n} chapters stored', {'n': chapters}),
                       style: TextStyle(fontSize: 12.5, color: muted),
                     ),
                   ],
@@ -246,10 +253,10 @@ class _DownloadsPageState extends State<DownloadsPage> {
               padding: EdgeInsets.fromLTRB(22, 18, 10, 0),
               child: Row(
                 children: [
-                  Expanded(child: Text('Na fila', style: sectionTitle())),
+                  Expanded(child: Text(t('In queue'), style: sectionTitle())),
                   TextButton(
                     onPressed: () => downloadPaused.value = !paused,
-                    child: Text(paused ? 'Retomar' : 'Pausar tudo'),
+                    child: Text(paused ? t('Resume') : t('Pause all')),
                   ),
                 ],
               ),
@@ -284,7 +291,15 @@ class _DownloadsPageState extends State<DownloadsPage> {
                         ),
                         SizedBox(height: 5),
                         Text(
-                          'Novel · ${paused ? 'Pausado' : 'Baixando'} ${dl.done} de ${dl.total}',
+                          paused
+                              ? t('Novel · Paused {done} of {total}', {
+                                  'done': dl.done,
+                                  'total': dl.total,
+                                })
+                              : t('Novel · Downloading {done} of {total}', {
+                                  'done': dl.done,
+                                  'total': dl.total,
+                                }),
                           style: TextStyle(fontSize: 12.5, color: muted),
                         ),
                         SizedBox(height: 5),
@@ -307,7 +322,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
                           : Symbols.pause_rounded,
                       fill: 1,
                     ),
-                    tooltip: paused ? 'Retomar' : 'Pausar',
+                    tooltip: paused ? t('Resume') : t('Pause'),
                     onPressed: () => downloadPaused.value = !paused,
                   ),
                 ],
@@ -318,7 +333,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
             padding: EdgeInsets.fromLTRB(22, 18, 10, 0),
             child: Row(
               children: [
-                Expanded(child: Text('Baixados', style: sectionTitle())),
+                Expanded(child: Text(t('Downloaded'), style: sectionTitle())),
                 TextButton(
                   style: TextButton.styleFrom(foregroundColor: muted),
                   onPressed: () async {
@@ -330,7 +345,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
                     );
                     await _load();
                   },
-                  child: Text('Gerenciar'),
+                  child: Text(t('Manage')),
                 ),
               ],
             ),
@@ -339,7 +354,9 @@ class _DownloadsPageState extends State<DownloadsPage> {
             Padding(
               padding: EdgeInsets.symmetric(horizontal: 22, vertical: 4),
               child: Text(
-                'Nada baixado ainda. Use o botão de download na página de uma obra.',
+                t(
+                  'Nothing downloaded yet. Use the download button on a novel page.',
+                ),
                 style: TextStyle(fontSize: 13.5, height: 1.5, color: muted),
               ),
             ),
@@ -386,7 +403,11 @@ class _DownloadsPageState extends State<DownloadsPage> {
                           ),
                           SizedBox(height: 3),
                           Text(
-                            'Novel · ${n.downloaded} ${n.downloaded == 1 ? 'capítulo' : 'capítulos'}',
+                            n.downloaded == 1
+                                ? t('Novel · 1 chapter')
+                                : t('Novel · {n} chapters', {
+                                    'n': n.downloaded,
+                                  }),
                             style: TextStyle(fontSize: 12.5, color: muted),
                           ),
                         ],
@@ -416,7 +437,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
             children: [
               SettingRow(
                 Symbols.wifi_rounded,
-                'Baixar só no Wi-Fi',
+                t('Download only on Wi-Fi'),
                 toggle: _wifiOnly,
                 onToggle: (v) async {
                   await db.setSetting(wifiOnlyKey, v ? '1' : '0');
@@ -425,8 +446,8 @@ class _DownloadsPageState extends State<DownloadsPage> {
               ),
               SettingRow(
                 Symbols.auto_delete_rounded,
-                'Apagar capítulos lidos',
-                subtitle: 'Libera espaço automaticamente',
+                t('Delete read chapters'),
+                subtitle: t('Frees up space automatically'),
                 toggle: _autoDelete,
                 onToggle: (v) async {
                   await db.setSetting(autoDeleteReadKey, v ? '1' : '0');

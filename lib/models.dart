@@ -17,7 +17,7 @@ class NovelInfo {
   /// Data from the novel's page; empty when the site doesn't provide them.
   final String author, status, synopsis;
 
-  /// The novel's address on the site, for "Copiar link"; empty if the source
+  /// The novel's address on the site, for "Copy link"; empty if the source
   /// doesn't provide it.
   final String url;
   const NovelInfo(

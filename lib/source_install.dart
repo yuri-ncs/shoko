@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
 import 'db.dart';
+import 'l10n.dart';
 import 'source_repo.dart';
 
 const _maxBytes = 1024 * 1024; // repository and script are small text
@@ -12,7 +13,7 @@ const _maxBytes = 1024 * 1024; // repository and script are small text
 /// Downloads a text over HTTPS, with a timeout and a maximum size.
 Future<String> _get(Uri url, http.Client? client, String what) async {
   if (url.scheme != 'https') {
-    throw RepoException('$what precisa vir por HTTPS');
+    throw RepoException(t('{what} must come over HTTPS', {'what': what}));
   }
   final own = client == null ? http.Client() : null;
   try {
@@ -20,16 +21,18 @@ Future<String> _get(Uri url, http.Client? client, String what) async {
         .get(url)
         .timeout(const Duration(seconds: 20));
     if (r.statusCode != 200) {
-      throw RepoException('$what respondeu HTTP ${r.statusCode}');
+      throw RepoException(
+        t('{what} answered HTTP {code}', {'what': what, 'code': r.statusCode}),
+      );
     }
     if (r.bodyBytes.length > _maxBytes) {
-      throw RepoException('$what é grande demais');
+      throw RepoException(t('{what} is too large', {'what': what}));
     }
     return utf8.decode(r.bodyBytes, allowMalformed: true);
   } on RepoException {
     rethrow;
   } on Exception {
-    throw RepoException('não deu para baixar $what');
+    throw RepoException(t('could not download {what}', {'what': what}));
   } finally {
     own?.close();
   }
@@ -45,7 +48,7 @@ Repo parseRepoFile(String json) =>
 
 /// Downloads and checks a repository's `.json`. Installs nothing.
 Future<Repo> fetchRepo(Uri url, {http.Client? client}) async =>
-    parseRepo(await _get(url, client, 'o repositório'), url);
+    parseRepo(await _get(url, client, t('the repository')), url);
 
 /// Installs (or updates) the sources of [repo], downloaded from [url]:
 /// downloads each script, checks the sha256 and only then saves. Either all
@@ -66,7 +69,10 @@ Future<int> installRepo(
     final from = current[s.id]?.repoUrl;
     if (current.containsKey(s.id) && from != url.toString()) {
       throw RepoException(
-        'a fonte ${s.id} já está instalada, vinda de ${from ?? 'o próprio app'}',
+        t('source {id} is already installed, from {from}', {
+          'id': s.id,
+          'from': from ?? t('the app itself'),
+        }),
       );
     }
   }
@@ -74,14 +80,23 @@ Future<int> installRepo(
   for (final s in repo.sources) {
     final file = s.scriptUrl.pathSegments.last;
     final script = files == null
-        ? await _get(s.scriptUrl, client, 'o script de ${s.name}')
+        ? await _get(
+            s.scriptUrl,
+            client,
+            t('the script of {name}', {'name': s.name}),
+          )
         : files[file] ??
               (throw RepoException(
-                'falta o arquivo $file (o script de ${s.name})',
+                t('missing file {file} (the script of {name})', {
+                  'file': file,
+                  'name': s.name,
+                }),
               ));
     if (!scriptMatches(script, s.sha256)) {
       throw RepoException(
-        'o script de ${s.name} não confere com o sha256 do repositório',
+        t('the script of {name} does not match the sha256 in the repository', {
+          'name': s.name,
+        }),
       );
     }
     scripts.add(script);
@@ -147,7 +162,10 @@ Repo parseSourceFile(String script, String fileName) {
   ).firstMatch(script);
   if (block == null) {
     throw RepoException(
-      '$fileName não tem o cabeçalho ==ShokoSource== (id, nome, idioma, versão e sites)',
+      t(
+        '{file} has no ==ShokoSource== header (id, name, language, version and sites)',
+        {'file': fileName},
+      ),
     );
   }
   final fields = <String, List<String>>{};
@@ -159,11 +177,16 @@ Repo parseSourceFile(String script, String fileName) {
   }
   String one(String name) =>
       fields[name]?.first ??
-      (throw RepoException('$fileName: falta @$name no cabeçalho'));
+      (throw RepoException(
+        t('{file}: @{name} is missing from the header', {
+          'file': fileName,
+          'name': name,
+        }),
+      ));
   final version =
       int.tryParse(one('version')) ??
       (throw RepoException(
-        '$fileName: @version precisa ser um número inteiro',
+        t('{file}: @version must be a whole number', {'file': fileName}),
       ));
   return parseRepoFile(
     jsonEncode({

@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import 'db.dart';
 import 'freewebnovel.dart' as fwn;
+import 'l10n.dart';
 import 'models.dart';
 import 'script_source.dart';
 import 'session.dart' show customUserAgent;
@@ -96,7 +97,11 @@ Future<void> loadSources(Db db) async {
       final source = await _build(db, row);
       if (source != null) all.add(source);
     } on Object catch (e) {
-      await db.addLog('ERRO', row.name, 'a fonte não pôde ser carregada: $e');
+      await db.addLog(
+        logError,
+        row.name,
+        t('the source could not be loaded: {e}', {'e': e}),
+      );
     }
   }
   final langs = await contentLangs(db);
@@ -122,7 +127,7 @@ Future<Source?> _build(Db db, SourceRow row) async {
 const _stuckKey = 'sources_stuck';
 
 /// Sources that hung the internal browser. They stay disabled and aren't
-/// loaded until the owner enables them again on the Fontes screen.
+/// loaded until the owner enables them again on the Sources screen.
 Future<Set<String>> stuckSources(Db db) async {
   try {
     return (jsonDecode(await db.getSetting(_stuckKey) ?? '[]') as List)
@@ -140,10 +145,12 @@ Future<void> markStuck(Db db, SourceRow row, {bool stuck = true}) async {
   if (!stuck) return;
   await db.setSourceEnabled(row.id, false);
   await db.addLog(
-    'ERRO',
+    logError,
     row.name,
-    'o script travou o navegador interno; a fonte foi desligada. '
-        'Feche e abra o app para as outras voltarem a responder.',
+    t(
+      'the script hung the internal browser; the source was turned off. '
+      'Close and reopen the app so the others answer again.',
+    ),
   );
 }
 
@@ -192,8 +199,8 @@ Future<List<SourceResults>> searchAll(
     }(),
 ]);
 
-/// "Idiomas das obras" (screen 48): the languages whose sources are included
-/// in search and in Explorar. No setting = all.
+/// "Novel languages" (screen 48): the languages whose sources are included
+/// in search and in Explore. No setting = all.
 const contentLangsKey = 'content_langs';
 
 /// "pt-BR" and "pt" are the same language for this filter.

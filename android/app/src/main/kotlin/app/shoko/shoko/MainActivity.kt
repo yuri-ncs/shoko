@@ -35,7 +35,7 @@ class MainActivity : FlutterFragmentActivity() {
                     // opens the system share sheet with the file.
                     try {
                         if (Build.VERSION.SDK_INT < 29) {
-                            result.error("save", "precisa do Android 10 ou mais novo", null)
+                            result.error("save", "needs Android 10 or newer", null)
                             return@setMethodCallHandler
                         }
                         val name = call.argument<String>("name")!!
@@ -103,7 +103,7 @@ class MainActivity : FlutterFragmentActivity() {
                     val names = listOf("Editorial", "Coral", "Marcador", "Kanji")
                     val chosen = call.arguments as? String
                     if (chosen !in names) {
-                        result.error("icon", "ícone desconhecido", null)
+                        result.error("icon", "unknown icon", null)
                     } else {
                         for (n in names.sortedByDescending { it == chosen }) {
                             packageManager.setComponentEnabledSetting(

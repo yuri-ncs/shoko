@@ -33,7 +33,7 @@ void main() {
     const cfg = AiConfig(
       url: 'http://mac.local:11434/v1/',
       model: 'gemma',
-      key: 'segredo',
+      key: 'secret',
     );
 
     http.Response reply(String text) => http.Response.bytes(
@@ -59,7 +59,7 @@ void main() {
         });
         final out = await aiTranslate(
           cfg,
-          'um\n\ndois',
+          'one\n\ntwo',
           client: client,
           maxChars: 3,
         );
@@ -68,13 +68,13 @@ void main() {
           seen.first.url.toString(),
           'http://mac.local:11434/v1/chat/completions',
         );
-        expect(seen.first.headers['Authorization'], 'Bearer segredo');
+        expect(seen.first.headers['Authorization'], 'Bearer secret');
         final body = jsonDecode(seen.first.body) as Map<String, dynamic>;
         expect(body['model'], 'gemma');
         expect(body['stream'], false);
         expect((body['messages'] as List).last, {
           'role': 'user',
-          'content': 'um',
+          'content': 'one',
         });
         expect((body['messages'] as List).first['role'], 'system');
       },
@@ -140,7 +140,7 @@ void main() {
             cfg,
             'a',
             retryWaits: const [],
-            client: MockClient((_) async => throw ArgumentError('sem host')),
+            client: MockClient((_) async => throw ArgumentError('no host')),
           ),
           throwsA(isA<TranslateException>()),
         );
@@ -183,7 +183,7 @@ void main() {
                   as String;
           // The first chunk takes longer: the final order must not depend on who returns first.
           await Future<void>.delayed(
-            Duration(milliseconds: text == 'um' ? 30 : 5),
+            Duration(milliseconds: text == 'one' ? 30 : 5),
           );
           open--;
           return reply('T-$text');
@@ -197,11 +197,11 @@ void main() {
         expect(
           await aiTranslate(
             cloud,
-            'um\n\ndois\n\ntres',
+            'one\n\ntwo\n\nthree',
             client: MockClient(slow),
             maxChars: 3,
           ),
-          'T-um\n\nT-dois\n\nT-tres',
+          'T-one\n\nT-two\n\nT-three',
         );
         expect(peak, 3);
         peak = 0;
@@ -212,7 +212,7 @@ void main() {
         );
         await aiTranslate(
           home,
-          'um\n\ndois\n\ntres',
+          'one\n\ntwo\n\nthree',
           client: MockClient(slow),
           maxChars: 3,
         );
@@ -245,10 +245,7 @@ void main() {
           }),
         );
         expect(out, text); // nothing lost or out of order
-        expect(
-          sent.first.length,
-          lessThan(1600),
-        ); // the first request is small
+        expect(sent.first.length, lessThan(1600)); // the first request is small
         expect(seen.first, sent.first);
         expect(seen.last, text);
       },
@@ -263,14 +260,14 @@ void main() {
           client: MockClient((r) async {
             seen = r;
             return http.Response(
-              '{"data":[{"id":"models/zeta"},{"id":"alfa"}]}',
+              '{"data":[{"id":"models/zeta"},{"id":"alpha"}]}',
               200,
             );
           }),
         );
-        expect(models, ['alfa', 'zeta']);
+        expect(models, ['alpha', 'zeta']);
         expect(seen.url.toString(), 'http://mac.local:11434/v1/models');
-        expect(seen.headers['Authorization'], 'Bearer segredo');
+        expect(seen.headers['Authorization'], 'Bearer secret');
       },
     );
 

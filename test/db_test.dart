@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shoko/db.dart';
+import 'package:shoko/l10n.dart';
 import 'package:shoko/models.dart';
 import 'package:shoko/translator.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -51,20 +52,20 @@ void main() {
     n = (await db.novels()).single;
     expect(n.unread, 0);
     expect(n.isRead(5), isTrue);
-    expect(n.stoppedAt, 'Lido');
+    expect(n.stoppedAt, 'Read');
   });
 
   test('switching translators clears the stored translations', () async {
     final c = (await db.chapters(id)).first;
     await db.saveContent(c.id, 'text');
-    await db.saveTranslation(c.id, 'tradução do aparelho');
+    await db.saveTranslation(c.id, 'device translation');
     await db.setSetting(translatorKey, 'device');
     expect(
       await syncTranslationCache(db),
       0,
     ); // first time on device: keeps them
     await db.setSetting(translatorKey, 'ai');
-    await db.setSetting(aiModelKey, 'modelo-a');
+    await db.setSetting(aiModelKey, 'model-a');
     expect(await syncTranslationCache(db), 1); // now AI: translate again
     expect((await db.chapter(id, c.ord))!.translated, isNull);
     expect((await db.chapter(id, c.ord))!.content, 'text');
@@ -81,13 +82,13 @@ void main() {
         'X',
         '',
         ch(5),
-        author: 'Autora',
+        author: 'Author',
         status: 'OnGoing',
-        synopsis: 'Resumo.',
+        synopsis: 'Summary.',
       ),
     );
     n = (await db.novels()).single;
-    expect([n.author, n.status, n.synopsis], ['Autora', 'OnGoing', 'Resumo.']);
+    expect([n.author, n.status, n.synopsis], ['Author', 'OnGoing', 'Summary.']);
     await db.appendChapters(id, refs(6, 7), ch(7), t1);
     final chapters = await db.chapters(id);
     // Those added with the novel have no date; those from a check do.
@@ -100,7 +101,7 @@ void main() {
 
   test('sources: install, reorder, disable and remove', () async {
     const row = SourceRow(
-      id: 'fulano/site-x',
+      id: 'someone/site-x',
       name: 'Site X',
       lang: 'pt-BR',
       origins: ['https://site-x.example'],
@@ -110,46 +111,46 @@ void main() {
     );
     await db.saveSource(row, 'registerSource({})');
     var all = await db.sources();
-    expect(all.map((s) => s.id), ['freewebnovel', 'fulano/site-x']);
+    expect(all.map((s) => s.id), ['freewebnovel', 'someone/site-x']);
     expect(all.last.builtin, isFalse);
     expect(all.last.origins, ['https://site-x.example']);
-    expect(await db.sourceScript('fulano/site-x'), 'registerSource({})');
+    expect(await db.sourceScript('someone/site-x'), 'registerSource({})');
     expect(await db.sourceScript('freewebnovel'), isNull);
 
-    await db.reorderSources(['fulano/site-x', 'freewebnovel']);
+    await db.reorderSources(['someone/site-x', 'freewebnovel']);
     await db.setSourceEnabled('freewebnovel', false);
     all = await db.sources();
-    expect(all.map((s) => s.id), ['fulano/site-x', 'freewebnovel']);
+    expect(all.map((s) => s.id), ['someone/site-x', 'freewebnovel']);
     expect(all.last.enabled, isFalse);
 
     // Updating the source swaps script and version, but not position or switch.
-    await db.setSourceEnabled('fulano/site-x', false);
+    await db.setSourceEnabled('someone/site-x', false);
     await db.saveSource(
       const SourceRow(
-        id: 'fulano/site-x',
+        id: 'someone/site-x',
         name: 'Site X',
         lang: 'pt-BR',
         origins: ['https://site-x.example'],
         version: 2,
       ),
-      'novo',
+      'new',
     );
     all = await db.sources();
     expect(
       [all.first.id, all.first.version, all.first.enabled],
-      ['fulano/site-x', 2, false],
+      ['someone/site-x', 2, false],
     );
-    expect(await db.sourceScript('fulano/site-x'), 'novo');
+    expect(await db.sourceScript('someone/site-x'), 'new');
 
     expect(await db.deleteSource('freewebnovel'), isFalse); // built-in stays
-    expect(await db.deleteSource('fulano/site-x'), isTrue);
+    expect(await db.deleteSource('someone/site-x'), isTrue);
     expect((await db.sources()).single.id, 'freewebnovel');
   });
 
   test('backup carries each novel source and the installed sources', () async {
     await db.saveSource(
       SourceRow(
-        id: 'fulano/site-x',
+        id: 'someone/site-x',
         name: 'Site X',
         lang: 'en',
         origins: const ['https://site-x.example'],
@@ -163,13 +164,13 @@ void main() {
     await db.addNovel(
       const NovelInfo(
         'x',
-        'Homônima do Site X',
+        'Namesake on Site X',
         '',
         'https://site-x.example/c1',
       ),
       const [ChapterRef('C1', 'https://site-x.example/c1')],
       t0,
-      source: 'fulano/site-x',
+      source: 'someone/site-x',
     );
     final data = await db.exportData();
     expect(data['version'], 3);
@@ -184,13 +185,13 @@ void main() {
     // Same slug "x", one in each source: both get in.
     expect(novels.map((n) => n.source).toSet(), {
       'freewebnovel',
-      'fulano/site-x',
+      'someone/site-x',
     });
     expect((await other.sources()).map((s) => s.id), [
       'freewebnovel',
-      'fulano/site-x',
+      'someone/site-x',
     ]);
-    expect(await other.sourceScript('fulano/site-x'), 'registerSource({})');
+    expect(await other.sourceScript('someone/site-x'), 'registerSource({})');
     expect(await other.importData(data, t1), 0); // repeating does not duplicate
 
     // Old backup (version 2), no source: everything comes in as freewebnovel.
@@ -199,8 +200,8 @@ void main() {
       'version': 2,
       'novels': [
         {
-          'slug': 'antiga',
-          'title': 'Antiga',
+          'slug': 'old',
+          'title': 'Old',
           'cover_url': '',
           'latest_url': ch(1),
           'pointer_ord': 1,
@@ -213,7 +214,7 @@ void main() {
     };
     expect(await other.importData(old, t1), 1);
     expect(
-      (await other.novels()).firstWhere((n) => n.slug == 'antiga').source,
+      (await other.novels()).firstWhere((n) => n.slug == 'old').source,
       'freewebnovel',
     );
   });
@@ -223,14 +224,14 @@ void main() {
     expect(await db.shelfCounts(), {'Isekai': 1});
     await db.moveShelf(
       'Isekai',
-      'Lendo',
+      readingShelf,
     ); // deleting the category sends it back to Lendo
-    expect((await db.novels()).single.shelf, 'Lendo');
+    expect((await db.novels()).single.shelf, readingShelf);
 
-    await db.addLog('ERRO', 'Download', 'falhou');
-    await db.addLog('AVISO', 'Tradução', 'modelo velho');
-    expect((await db.logs()).map((l) => l.level), ['AVISO', 'ERRO']);
-    expect((await db.logs(level: 'ERRO')).single.message, 'falhou');
+    await db.addLog(logError, 'Download', 'failed');
+    await db.addLog(logWarning, 'Translation', 'old model');
+    expect((await db.logs()).map((l) => l.level), [logWarning, logError]);
+    expect((await db.logs(level: logError)).single.message, 'failed');
     expect(await db.errorsSince(DateTime.fromMillisecondsSinceEpoch(0)), 1);
     await db.clearLogs();
     expect(await db.logs(), isEmpty);
@@ -301,9 +302,9 @@ void main() {
 
   test('stored content survives and the listing does not load it', () async {
     final c = (await db.chapter(id, 2))!;
-    await db.saveContent(c.id, 'texto');
+    await db.saveContent(c.id, 'text');
     await db.appendChapters(id, refs(6, 6), ch(6), t1);
-    expect((await db.chapter(id, 2))!.content, 'texto');
+    expect((await db.chapter(id, 2))!.content, 'text');
     final list = await db.chapters(id);
     expect(list.map((e) => e.ord), [6, 5, 4, 3, 2, 1]);
     expect(list.every((e) => e.content == null), isTrue);
@@ -371,7 +372,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
           );
           await d.insert('novels', {
             'slug': 'v',
-            'title': 'Velha',
+            'title': 'Old',
             'cover_url': '',
             'latest_url': ch(1),
             'pointer_ord': 3,
@@ -382,11 +383,11 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     await v1.close();
     final migrated = await Db.open(path: path, factory: databaseFactoryFfi);
     final n = (await migrated.novels()).single;
-    expect(n.title, 'Velha');
+    expect(n.title, 'Old');
     expect(n.pointerOrd, 3);
     expect(n.cover, isNull);
     expect(n.notify, isTrue);
-    expect(n.shelf, 'Lendo');
+    expect(n.shelf, readingShelf);
     await migrated.appendChapters(n.id, refs(1, 1), ch(1), t1);
     final first = (await migrated.chapter(n.id, 1))!.id;
     await migrated.saveContent(first, 'en');
@@ -400,7 +401,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
   test(
     'chaptersToDownload: only without text, after the pointer, in order and limited',
     () async {
-      await db.saveContent((await db.chapter(id, 3))!.id, 'texto');
+      await db.saveContent((await db.chapter(id, 3))!.id, 'text');
       await db.openChapter(id, 1);
       final list = await db.chaptersToDownload(id, 1, 2);
       expect(list.map((c) => c.ord), [2, 4]);
@@ -448,7 +449,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
       'a file that is not a Shoko backup is rejected without changing anything',
       () async {
         for (final bad in <Object?>[
-          {'app': 'outro', 'novels': []},
+          {'app': 'other', 'novels': []},
           {'app': 'shoko', 'novels': 'x'},
           {
             'app': 'shoko',
@@ -471,9 +472,9 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
       final c = (await db.chapter(id, 2))!;
       expect(c.translated, isNull);
       await db.saveContent(c.id, 'original');
-      await db.saveTranslation(c.id, 'traduzido');
+      await db.saveTranslation(c.id, 'translated');
       final again = (await db.chapter(id, 2))!;
-      expect((again.content, again.translated), ('original', 'traduzido'));
+      expect((again.content, again.translated), ('original', 'translated'));
       expect(
         (await db.chapters(id)).every((e) => e.translated == null),
         isTrue,
@@ -515,8 +516,8 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
 
   test('backup with downloaded chapters and without progress', () async {
     await db.openChapter(id, 3);
-    await db.saveContent((await db.chapter(id, 2))!.id, 'texto');
-    await db.saveTranslation((await db.chapter(id, 2))!.id, 'tradução');
+    await db.saveContent((await db.chapter(id, 2))!.id, 'text');
+    await db.saveTranslation((await db.chapter(id, 2))!.id, 'translation');
     await db.setSetting('font_size', '20');
     final data = await db.exportData(
       progress: false,
@@ -530,7 +531,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     expect(n.pointerOrd, 0);
     expect(await db.getSetting('font_size'), isNull);
     final c = (await db.chapter(n.id, 2))!;
-    expect((c.content, c.translated), ('texto', 'tradução'));
+    expect((c.content, c.translated), ('text', 'translation'));
     expect((await db.chapter(n.id, 1))!.content, isNull);
   });
 
@@ -549,14 +550,14 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     'notification center: records, counts unread and marks as read',
     () async {
       final old = t0.subtract(const Duration(days: 120));
-      await db.addEvent(id, 'chapters', 'X Novel', '2 capítulos novos', old);
-      await db.addEvent(id, 'chapters', 'X Novel', '1 capítulo novo', t0);
-      await db.addEvent(id, 'download', 'X Novel', '3 capítulos baixados', t1);
+      await db.addEvent(id, 'chapters', 'X Novel', '2 new chapters', old);
+      await db.addEvent(id, 'chapters', 'X Novel', '1 new chapter', t0);
+      await db.addEvent(id, 'download', 'X Novel', '3 chapters downloaded', t1);
       // Recording a new event discards those older than 90 days.
       final all = await db.events();
       expect(all.map((e) => e.body), [
-        '3 capítulos baixados',
-        '1 capítulo novo',
+        '3 chapters downloaded',
+        '1 new chapter',
       ]);
       expect(await db.unreadEvents(), 2);
       await db.markEventRead(all.first.id);
@@ -570,7 +571,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
   test('novel knows whether the current chapter is downloaded', () async {
     await db.openChapter(id, 2);
     expect((await db.novel(id))!.currentDownloaded, isFalse);
-    await db.saveContent((await db.chapter(id, 2))!.id, 'texto');
+    await db.saveContent((await db.chapter(id, 2))!.id, 'text');
     expect((await db.novel(id))!.currentDownloaded, isTrue);
   });
 
@@ -580,9 +581,9 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
       refs(1, 2),
       t0,
     );
-    expect((await db.novel(id))!.shelf, 'Lendo');
-    await db.setShelf([id, other], 'Concluídos');
-    expect((await db.novels()).map((n) => n.shelf).toSet(), {'Concluídos'});
+    expect((await db.novel(id))!.shelf, readingShelf);
+    await db.setShelf([id, other], finishedShelf);
+    expect((await db.novels()).map((n) => n.shelf).toSet(), {finishedShelf});
     await db.markNovelsRead([id]);
     expect((await db.novel(id))!.unread, 0);
     expect((await db.novel(other))!.unread, 2);
@@ -611,7 +612,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
 
   test('removing a novel takes its history and notifications along', () async {
     await db.addHistory(id, 1, 'C1', t0);
-    await db.addEvent(id, 'chapters', 'X Novel', '1 capítulo novo', t0);
+    await db.addEvent(id, 'chapters', 'X Novel', '1 new chapter', t0);
     await db.deleteNovel(id);
     expect(await db.history(), isEmpty);
     expect(await db.events(), isEmpty);
@@ -623,34 +624,34 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
       final id = await db.addNovel(
         const NovelInfo(
           'k',
-          'Obra',
+          'Novel',
           '',
           'https://x.example/c1',
-          url: 'https://x.example/obra',
+          url: 'https://x.example/novel',
         ),
         const [ChapterRef('C1', 'https://x.example/c1')],
         DateTime(2026),
-        source: 'teste/x',
+        source: 'test/x',
       );
-      expect((await db.novel(id))!.url, 'https://x.example/obra');
+      expect((await db.novel(id))!.url, 'https://x.example/novel');
       await db.saveMeta(
         id,
         const NovelInfo(
           'k',
-          'Obra',
+          'Novel',
           '',
           'https://x.example/c1',
-          url: 'https://x.example/nova',
+          url: 'https://x.example/new',
         ),
       );
-      expect((await db.novel(id))!.url, 'https://x.example/nova');
+      expect((await db.novel(id))!.url, 'https://x.example/new');
 
       final backup = await db.exportData();
       await db.deleteNovel(id);
       await db.importData(backup, DateTime(2026));
       expect(
-        (await db.novels()).singleWhere((n) => n.source == 'teste/x').url,
-        'https://x.example/nova',
+        (await db.novels()).singleWhere((n) => n.source == 'test/x').url,
+        'https://x.example/new',
       );
     },
   );
@@ -678,12 +679,12 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
         'version': 3,
         'novels': <Object>[],
         'sources': [
-          source('boa/fonte'),
-          source('ruim/nao-e-lista', origins: 'x'),
-          source('ruim/lista-errada', origins: '[1]'),
-          source('ruim/sem-https', origins: '["http://ok.example"]'),
-          source('ruim/sem-origem', origins: '[]'),
-          source('ruim/sha', hash: 'a' * 64),
+          source('good/source'),
+          source('bad/not-a-list', origins: 'x'),
+          source('bad/wrong-list', origins: '[1]'),
+          source('bad/no-https', origins: '["http://ok.example"]'),
+          source('bad/no-origin', origins: '[]'),
+          source('bad/sha', hash: 'a' * 64),
           source(''),
         ],
       }, DateTime(2026));
@@ -691,20 +692,20 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
       // Reading the sources still works, and only the good one got in.
       expect((await db.sources()).map((s) => s.id), [
         'freewebnovel',
-        'boa/fonte',
+        'good/source',
       ]);
     },
   );
 
   test('preview: opening a search result keeps it off the library', () async {
     final previewId = await db.addNovel(
-      const NovelInfo('previa', 'Prévia', '', 'https://x.example/p/2'),
+      const NovelInfo('preview', 'Preview', '', 'https://x.example/p/2'),
       const [
         ChapterRef('C1', 'https://x.example/p/1'),
         ChapterRef('C2', 'https://x.example/p/2'),
       ],
       t0,
-      source: 'teste/x',
+      source: 'test/x',
       inLibrary: false,
     );
     // It can be opened and read, but shows up in no library listing.
@@ -712,7 +713,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     expect((await db.chapters(previewId)).length, 2);
     expect((await db.novels()).map((n) => n.id), [id]);
     expect((await db.shelfCounts()).values.fold<int>(0, (a, b) => a + b), 1);
-    expect(await db.novelsOfSource('teste/x'), 0);
+    expect(await db.novelsOfSource('test/x'), 0);
     expect((await db.exportData())['novels'], hasLength(1));
 
     // Reading in the preview stores progress; on add, it is still there.
@@ -723,10 +724,10 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
 
     // An abandoned preview goes away with chapters and history; library stays.
     final other = await db.addNovel(
-      const NovelInfo('outra', 'Outra', '', 'https://x.example/o/1'),
+      const NovelInfo('other', 'Other', '', 'https://x.example/o/1'),
       const [ChapterRef('C1', 'https://x.example/o/1')],
       t0,
-      source: 'teste/x',
+      source: 'test/x',
       inLibrary: false,
     );
     await db.addHistory(other, 1, 'C1', t0);
@@ -741,25 +742,21 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     () async {
       final day = DateTime(2026, 3, 4);
       final novel = await db.addNovel(
-        const NovelInfo('datas', 'Datas', '', 'https://x.example/d/2'),
+        const NovelInfo('dates', 'Dates', '', 'https://x.example/d/2'),
         [
           ChapterRef('C1', 'https://x.example/d/1', date: day),
           const ChapterRef('C2', 'https://x.example/d/2'),
         ],
         t0,
-        source: 'teste/x',
+        source: 'test/x',
       );
       var list = await db.chapters(novel); // newest first
       expect([list[1].publishedAt, list[0].publishedAt], [day, null]);
 
-      await db.saveContent(
-        list[0].id,
-        'texto',
-        published: DateTime(2026, 3, 9),
-      );
+      await db.saveContent(list[0].id, 'text', published: DateTime(2026, 3, 9));
       await db.saveContent(
         list[1].id,
-        'texto',
+        'text',
       ); // no date: does not erase the existing one
       list = await db.chapters(novel);
       expect(
@@ -784,7 +781,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
       );
 
       // Only the chosen ones that have no text yet enter the queue.
-      await db.saveContent((await db.chapter(id, 3))!.id, 'já baixado');
+      await db.saveContent((await db.chapter(id, 3))!.id, 'already downloaded');
       final queue = await db.chaptersToDownload(id, 0, 50, ords: {1, 3, 5});
       expect(queue.map((c) => c.ord), [1, 5]);
 
@@ -798,14 +795,14 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     final title = (await db.novel(id))!.title;
     final other = await db.addNovel(
       NovelInfo(
-        'outro-slug',
+        'other-slug',
         '  ${title.toUpperCase()} ',
         '',
         'https://x.example/1',
       ),
       const [ChapterRef('C1', 'https://x.example/1')],
       t0,
-      source: 'teste/x',
+      source: 'test/x',
       inLibrary: false,
     );
     // The preview finds the one in the library, not the other way around.
@@ -816,73 +813,73 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
   test(
     'switching sources: same novel, new chapters, progress and place kept',
     () async {
-      await db.setShelf([id], 'Planejo');
+      await db.setShelf([id], plannedShelf);
       await db.openChapter(id, 4);
       await db.saveScroll(id, 4, .5);
       await db.addHistory(id, 4, 'C4', t0);
       await db.saveContent(
         (await db.chapter(id, 2))!.id,
-        'texto da fonte antiga',
+        'text from the old source',
       );
 
       List<ChapterRef> other(int n) => [
         for (var i = 1; i <= n; i++)
-          ChapterRef('N$i', 'https://nova.example/o/$i'),
+          ChapterRef('N$i', 'https://new.example/o/$i'),
       ];
       await db.migrateNovel(
         id,
-        'teste/nova',
+        'test/new',
         const NovelInfo(
           'o',
-          'Obra na Nova',
-          'https://nova.example/c.jpg',
-          'https://nova.example/o/9',
-          url: 'https://nova.example/o',
+          'Novel on New',
+          'https://new.example/c.jpg',
+          'https://new.example/o/9',
+          url: 'https://new.example/o',
         ),
         other(9),
       );
       final n = (await db.novel(id))!;
       expect(
         [n.source, n.slug, n.title, n.url],
-        ['teste/nova', 'o', 'Obra na Nova', 'https://nova.example/o'],
+        ['test/new', 'o', 'Novel on New', 'https://new.example/o'],
       );
       expect(
         [n.shelf, n.pointerOrd, n.pointerOffset, n.total],
-        ['Planejo', 4, .5, 9],
+        [plannedShelf, 4, .5, 9],
       );
       expect(n.downloaded, 0); // the text belonged to the old source
-      expect((await db.chapter(id, 4))!.url, 'https://nova.example/o/4');
+      expect((await db.chapter(id, 4))!.url, 'https://new.example/o/4');
       expect((await db.history()).single.novelId, id);
 
       // New source with fewer chapters: reading position falls back to last.
       await db.migrateNovel(
         id,
-        'teste/curta',
-        const NovelInfo('c', 'Curta', '', 'https://curta.example/2'),
+        'test/short',
+        const NovelInfo('c', 'Short', '', 'https://short.example/2'),
         [
-          const ChapterRef('A', 'https://curta.example/1'),
-          const ChapterRef('B', 'https://curta.example/2'),
+          const ChapterRef('A', 'https://short.example/1'),
+          const ChapterRef('B', 'https://short.example/2'),
         ],
       );
       expect((await db.novel(id))!.pointerOrd, 2);
 
       // Target is already another library novel: rejects and touches nothing.
       final taken = await db.addNovel(
-        const NovelInfo('ocupada', 'Ocupada', '', 'https://x.example/1'),
+        const NovelInfo('taken', 'Taken', '', 'https://x.example/1'),
         const [ChapterRef('C1', 'https://x.example/1')],
         t0,
-        source: 'teste/x',
+        source: 'test/x',
       );
       await expectLater(
         db.migrateNovel(
           id,
-          'teste/x',
-          const NovelInfo('ocupada', 'Ocupada', '', 'https://x.example/1'),
+          'test/x',
+          const NovelInfo('taken', 'Taken', '', 'https://x.example/1'),
           const [ChapterRef('C1', 'https://x.example/1')],
         ),
         throwsStateError,
       );
-      expect((await db.novel(id))!.source, 'teste/curta');
+      expect((await db.novel(id))!.source, 'test/short');
       expect(await db.novel(taken), isNotNull);
     },
   );
@@ -892,11 +889,11 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     () async {
       final long = List.filled(
         400,
-        'A maré tinha recuado antes do amanhecer.',
+        'The tide had gone out before dawn.',
       ).join('\n\n');
       final c = (await db.chapter(id, 1))!;
       await db.saveContent(c.id, long);
-      await db.saveTranslation(c.id, 'tradução');
+      await db.saveTranslation(c.id, 'translation');
       final file = File('${db.files.path}/$id/${c.id}.gz');
       expect(file.existsSync(), isTrue);
       expect(
@@ -906,7 +903,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
       final read = (await db.chapter(id, 1))!;
       expect(
         [read.content, read.translated, read.downloaded],
-        [long, 'tradução', true],
+        [long, 'translation', true],
       );
       // The size the app shows is the on-disk one.
       expect(

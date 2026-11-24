@@ -1,19 +1,18 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'l10n.dart';
 import 'main.dart' show db;
 import 'theme.dart';
 
-const appLanguageKey = 'app_lang'; // 'system' | 'pt'
-
-/// Languages on screen 39: id, name, note and whether it exists yet.
-/// The app is only written in Portuguese; the rest depend on translating it.
+/// Languages on screen 39: id, name, note and whether it exists yet. Language
+/// names stay in their own language; the rest goes through [t].
 const _languages = [
-  ('system', 'Seguir o aparelho', 'Agora: Português (Brasil)', true),
+  ('system', 'Follow the device', '', true),
+  ('en', 'English', '', true),
   ('pt', 'Português (Brasil)', '', true),
-  ('en', 'English', 'Em breve', false),
-  ('es', 'Español', 'Em breve', false),
-  ('ja', '日本語', 'Em breve', false),
+  ('es', 'Español', 'Coming soon', false),
+  ('ja', '日本語', 'Coming soon', false),
 ];
 
 /// Screen 39: language of the app's menus and text, separate from the novels'.
@@ -41,7 +40,7 @@ class _LanguagePageState extends State<LanguagePage> {
       child: ListView(
         padding: const EdgeInsets.only(bottom: 40),
         children: [
-          const PageHeader('Idioma do app'),
+          PageHeader(t('App language')),
           const SizedBox(height: 14),
           GroupCard(
             children: [
@@ -54,6 +53,9 @@ class _LanguagePageState extends State<LanguagePage> {
                     onTap: available
                         ? () async {
                             await db.setSetting(appLanguageKey, id);
+                            applyLanguage(id);
+                            appearance.value++; // MaterialApp locale
+                            rebuildAllWidgets();
                             setState(() => _lang = id);
                           }
                         : null,
@@ -82,12 +84,12 @@ class _LanguagePageState extends State<LanguagePage> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    label,
+                                    id == 'system' ? t(label) : label,
                                     style: const TextStyle(fontSize: 15),
                                   ),
                                   if (note.isNotEmpty)
                                     Text(
-                                      note,
+                                      t(note),
                                       style: TextStyle(
                                         fontSize: 12.5,
                                         color: palette.muted,
@@ -113,7 +115,9 @@ class _LanguagePageState extends State<LanguagePage> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Isto muda menus e textos do app. A tradução de novels fica no próprio leitor.',
+                    t(
+                      'This changes the app menus and texts. Novel translation lives in the reader itself.',
+                    ),
                     style: TextStyle(
                       fontSize: 13,
                       height: 1.5,

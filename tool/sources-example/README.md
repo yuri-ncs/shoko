@@ -11,8 +11,8 @@ looks like and is used to test installation from a repository on the device.
 ## How to test on the device
 
 **From a file (the simplest way):** copy `freewebnovel.js` to the phone. In
-the app: **Perfil → Configurações → Fontes → Adicionar fonte → Ou escolher um
-arquivo do aparelho**, and select the `.js`. It describes itself in the
+the app: **Profile → Settings → Sources → Add source → Or pick a file from the
+device**, and select the `.js`. It describes itself in the
 `==ShokoSource==` header, so the `.json` is not needed. A source installed
 this way has no automatic updates (install the new file to change the
 version).
@@ -34,11 +34,11 @@ version).
 
    The tunnel shows an `https://….trycloudflare.com` address.
 
-In the app: **Perfil → Configurações → Fontes → Adicionar fonte**, paste
-`https://<your address>/shoko.json`, check the summary ("1 fonte · EN",
-`freewebnovel.com`) and tap **Adicionar 1 fonte**.
+In the app: **Profile → Settings → Sources → Add source**, paste
+`https://<your address>/shoko.json`, check the summary ("1 source · EN",
+`freewebnovel.com`) and tap **Add 1 source**.
 
-Then, in **Explorar**, the search shows a "freewebnovel (script de exemplo)"
+Then, in **Explore**, the search shows a "freewebnovel (example script)"
 group next to the built-in freewebnovel. A novel added through it is read,
 downloaded and checked in the background by the script.
 
@@ -63,9 +63,9 @@ registerSource({
   absolute, stable, HTTPS and from one of the `origins`.
 - With `afterUrl`, return only the later chapters; if it no longer exists,
   return the whole list.
-- `url` in `novel()` is optional (it enables "Copiar link").
+- `url` in `novel()` is optional (it enables "Copy the novel link").
 - Each call has 60 s. Throwing an error (`throw new Error('…')`) shows up in
-  Avançado → Registros with the source name.
+  Advanced → Error logs with the source name.
 - `id` cannot be `freewebnovel` (reserved for the app), and the same `id`
   coming from another repository is rejected.
 
@@ -77,6 +77,6 @@ The app checks the `sha256` on install. After editing the `.js`:
 sha256sum freewebnovel.js   # paste the result into "sha256" in shoko.json
 ```
 
-and bump `version`: the app shows "versão N disponível" on the Fontes screen
+and bump `version`: the app shows "Version N available" on the Sources screen
 and only updates when the owner taps update. (`flutter test` flags it if this
 example's `sha256` goes stale.)

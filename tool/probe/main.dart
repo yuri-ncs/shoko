@@ -19,7 +19,7 @@ import 'package:shoko/sources.dart';
 
 import 'script.g.dart';
 
-const _id = 'exemplo/freewebnovel';
+const _id = 'example/freewebnovel';
 
 void _log(String s) => debugPrint('PROBE $s');
 
@@ -34,7 +34,7 @@ Future<void> main() async {
       await db.saveSource(
         const SourceRow(
           id: _id,
-          name: 'freewebnovel (script de exemplo)',
+          name: 'freewebnovel (example script)',
           lang: 'en',
           origins: ['https://freewebnovel.com'],
           version: 1,
@@ -44,7 +44,7 @@ Future<void> main() async {
         exampleScript,
       );
     } else {
-      // The real path of the Fontes screen: download the repository over HTTPS,
+      // The real path of the Sources screen: download the repository over HTTPS,
       // check the sha256 and install. Only the probe accepts the computer's
       // test certificate; the app does not.
       final client = IOClient(

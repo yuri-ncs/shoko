@@ -105,7 +105,7 @@
 - [ ] Implement the real runner in WebView.
 - [ ] `flutter test`; build; commit; install.
 
-### Task 6: Fontes (Sources) screen (18) and installation
+### Task 6: Sources screen (18) and installation
 
 **Files:** Create `lib/sources_page.dart`; Modify `lib/settings_page.dart`, `test/screens_test.dart`
 
@@ -113,24 +113,24 @@
 
 - [ ] Read `design/screens/s18.html` and follow measurements, texts and icons.
 - [ ] `installRepo` test with `MockClient`: installs, refuses wrong sha, refuses an id from another repository, doesn't update without confirmation.
-- [ ] Screen: notice at the top; INCLUÍDAS (INCLUDED) (freewebnovel, with on/off switch); ADICIONADAS POR VOCÊ (ADDED BY YOU) (drag, enable/disable, remove with a confirmation that says how many novels are left without a source); "Adicionar fonte" ("Add source") sheet (field, validation on paste, summary "N fontes · idiomas" ("N sources · languages"), button "Adicionar N fontes" ("Add N sources"), responsibility notice); "Procurar atualizações" ("Check for updates").
-- [ ] Configurações → Fontes (Settings → Sources) stops being "EM BREVE" ("COMING SOON").
-- [ ] Render `18-fontes` (empty and with sources) and look at it; build; commit; install.
+- [ ] Screen: notice at the top; INCLUDED (freewebnovel, with on/off switch); ADDED BY YOU (drag, enable/disable, remove with a confirmation that says how many novels are left without a source); "Add source" sheet (field, validation on paste, summary "N sources · languages", button "Add N sources", responsibility notice); "Check for updates".
+- [ ] Settings → Sources stops being "COMING SOON".
+- [ ] Render `18-sources` (empty and with sources) and look at it; build; commit; install.
 
 ### Task 7: Search, novel and backup with several sources
 
 **Files:** Modify `lib/explore_page.dart`, `lib/novel_page.dart`, `lib/library_page.dart`, `lib/updates_page.dart`, `lib/reader_page.dart`, `lib/backup_page.dart`, `test/screens_test.dart`
 
-- [ ] Explorar (Explore): search in all enabled ones, in order; results grouped with the source's name; a source that fails shows an error line; pasting a link still works for freewebnovel.
-- [ ] Novel: "Fonte" ("Source") card with the real name; "sem fonte" ("no source") state (notice, no checking/downloading); "Copiar link" ("Copy link") only with `url`.
-- [ ] Fixed "freewebnovel" texts in Atualizações (Updates), the reader and Configurações start using the source's name.
+- [ ] Explore: search in all enabled ones, in order; results grouped with the source's name; a source that fails shows an error line; pasting a link still works for freewebnovel.
+- [ ] Novel: "Source" card with the real name; "No source" state (notice, no checking/downloading); "Copy the novel link" only with `url`.
+- [ ] Fixed "freewebnovel" texts in Updates, the reader and Settings start using the source's name.
 - [ ] Backup carries the sources (already in the database from Task 2): check the screen's summary.
-- [ ] Render Explorar with two sources and the "sem fonte" novel; look at it; build; commit; install.
+- [ ] Render Explore with two sources and the "No source" novel; look at it; build; commit; install.
 
 ### Task 8: Example script and wrap-up
 
 **Files:** Create `tool/sources-example/freewebnovel.js`, `tool/sources-example/shoko.json`, `tool/sources-example/README.md`
 
-- [ ] freewebnovel script following the contract (id `exemplo/freewebnovel`), with the `sha256` in the `.json`.
+- [ ] freewebnovel script following the contract (id `example/freewebnovel`), with the `sha256` in the `.json`.
 - [ ] README: how to serve over HTTPS and paste the address.
 - [ ] `flutter analyze`, `flutter test`, build, `shoko.apk`, install; final report.

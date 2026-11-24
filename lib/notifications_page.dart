@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'checker.dart';
 import 'db.dart';
+import 'l10n.dart';
 import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
 import 'settings_widgets.dart';
@@ -62,9 +63,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
     if (on && !await requestNotificationPermission()) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'Sem permissão. Ative as notificações do Shoko nos ajustes do aparelho.',
+              t(
+                'No permission. Turn on Shoko notifications in the device settings.',
+              ),
             ),
           ),
         );
@@ -83,7 +86,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
         child: ListView(
           padding: const EdgeInsets.only(bottom: 40),
           children: [
-            const PageHeader('Notificações', size: 34),
+            PageHeader(t('Notifications'), size: 34),
             Container(
               margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
               padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
@@ -103,8 +106,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Permitir notificações',
+                        Text(
+                          t('Allow notifications'),
                           style: TextStyle(
                             fontSize: 15.5,
                             fontWeight: FontWeight.w600,
@@ -112,7 +115,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Você escolhe o quê, quando e de quais obras',
+                          t('You choose what, when and for which novels'),
                           style: TextStyle(
                             fontSize: 12.5,
                             color: palette.muted,
@@ -133,34 +136,35 @@ class _NotificationsPageState extends State<NotificationsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const GroupTitle('O QUE AVISAR'),
+                    GroupTitle(t('WHAT TO NOTIFY')),
                     GroupCard(
                       children: [
                         SettingRow(
                           Symbols.new_releases_rounded,
-                          'Novos capítulos',
-                          subtitle: 'Das obras com o sino ligado',
+                          t('New chapters'),
+                          subtitle: t('From novels with the bell on'),
                           toggle: _news,
                           onToggle: (v) => _set(notifyNewKey, v ? '1' : '0'),
                         ),
                         SettingRow(
                           Symbols.download_done_rounded,
-                          'Downloads concluídos',
-                          subtitle:
-                              'Quando os capítulos novos ficam prontos offline',
+                          t('Finished downloads'),
+                          subtitle: t(
+                            'When the new chapters are ready offline',
+                          ),
                           toggle: _downloads,
                           onToggle: (v) =>
                               _set(notifyDownloadsKey, v ? '1' : '0'),
                         ),
                       ],
                     ),
-                    const GroupTitle('ENTREGA'),
+                    GroupTitle(t('DELIVERY')),
                     GroupCard(
                       children: [
                         Padding(
                           padding: const EdgeInsets.all(8),
                           child: SegBar(
-                            const ['Na hora', 'Resumo 19h', 'Semanal'],
+                            [t('Right away'), t('7 PM digest'), t('Weekly')],
                             _deliveries.indexOf(_delivery).clamp(0, 2),
                             (i) => _set(notifyDeliveryKey, _deliveries[i]),
                             height: 38,
@@ -169,19 +173,19 @@ class _NotificationsPageState extends State<NotificationsPage> {
                         ),
                         SettingRow(
                           Symbols.bedtime_rounded,
-                          'Horário silencioso',
-                          subtitle: '22:00 – 08:00 · sem som nem vibração',
+                          t('Quiet hours'),
+                          subtitle: t('22:00 – 08:00 · no sound or vibration'),
                           toggle: _quiet,
                           onToggle: (v) => _set(notifyQuietKey, v ? '1' : '0'),
                         ),
                       ],
                     ),
-                    const GroupTitle('POR OBRA', trailing: 'toque no sino'),
+                    GroupTitle(t('PER NOVEL'), trailing: t('tap the bell')),
                     if (_novels.isEmpty)
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 22),
                         child: Text(
-                          'As obras da sua biblioteca aparecem aqui.',
+                          t('The novels in your library show up here.'),
                           style: TextStyle(
                             fontSize: 13.5,
                             color: palette.muted,
@@ -226,10 +230,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                         ),
                                         const SizedBox(height: 2),
                                         Text(
-                                          const [
-                                            'Silenciado',
-                                            'Padrão',
-                                            'Prioridade · som e destaque',
+                                          [
+                                            t('Muted'),
+                                            t('Default'),
+                                            t('Priority · sound and highlight'),
                                           ][n.notifyLevel.clamp(0, 2)],
                                           style: TextStyle(
                                             fontSize: 12.5,
@@ -253,9 +257,21 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                         accentText,
                                       ][n.notifyLevel.clamp(0, 2)],
                                     ),
-                                    // Padrão → Prioridade → Silenciado → Padrão.
-                                    tooltip:
-                                        'Sino de ${n.title}: ${const ['silenciado', 'padrão', 'prioridade'][n.notifyLevel.clamp(0, 2)]}. Toque para mudar',
+                                    // Default → Priority → Muted → Default.
+                                    tooltip: [
+                                      t(
+                                        'Bell for {title}: muted. Tap to change',
+                                        {'title': n.title},
+                                      ),
+                                      t(
+                                        'Bell for {title}: default. Tap to change',
+                                        {'title': n.title},
+                                      ),
+                                      t(
+                                        'Bell for {title}: priority. Tap to change',
+                                        {'title': n.title},
+                                      ),
+                                    ][n.notifyLevel.clamp(0, 2)],
                                     onPressed: () async {
                                       await db.setNotifyLevel(
                                         n.id,

@@ -2,25 +2,26 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'l10n.dart';
 import 'main.dart' show db;
 import 'settings_widgets.dart';
 import 'sources.dart';
 import 'theme.dart';
 
 const _langNames = {
-  'pt': 'Português',
-  'en': 'Inglês',
-  'es': 'Espanhol',
-  'ru': 'Russo',
-  'ja': 'Japonês',
-  'zh': 'Chinês',
-  'ko': 'Coreano',
-  'fr': 'Francês',
-  'id': 'Indonésio',
+  'pt': 'Portuguese',
+  'en': 'English',
+  'es': 'Spanish',
+  'ru': 'Russian',
+  'ja': 'Japanese',
+  'zh': 'Chinese',
+  'ko': 'Korean',
+  'fr': 'French',
+  'id': 'Indonesian',
 };
 
 /// Screen 48, the part that applies to novels coming from sources: the novels'
-/// languages. "+18", "gêneros ocultos" and "recomendações" from the design
+/// languages. "18+", "hidden genres" and "recommendations" from the design
 /// depend on data the sources don't provide (rating, genres, catalog).
 class ContentPage extends StatefulWidget {
   const ContentPage({super.key});
@@ -73,8 +74,8 @@ class _ContentState extends State<ContentPage> {
       child: ListView(
         padding: const EdgeInsets.only(bottom: 44),
         children: [
-          const PageHeader('Conteúdo e filtros', size: 32),
-          const GroupTitle('IDIOMAS DAS OBRAS'),
+          PageHeader(t('Content and filters'), size: 32),
+          GroupTitle(t('NOVEL LANGUAGES')),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 22),
             child: Wrap(
@@ -101,7 +102,10 @@ class _ContentState extends State<ContentPage> {
                             ),
                           ),
                           child: Text(
-                            _langNames[lang] ?? lang.toUpperCase(),
+                            switch (_langNames[lang]) {
+                              final name? => t(name),
+                              _ => lang.toUpperCase(),
+                            },
                             style: TextStyle(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w600,
@@ -115,11 +119,15 @@ class _ContentState extends State<ContentPage> {
               ],
             ),
           ),
-          const SettingNote(
-            'Busca e Explorar só mostram obras nesses idiomas. As obras que já estão na biblioteca continuam abrindo e atualizando.',
+          SettingNote(
+            t(
+              'Search and Explore only show novels in these languages. Novels already in the library keep opening and updating.',
+            ),
           ),
-          const SettingNote(
-            'Os idiomas vêm das fontes instaladas. Conteúdo +18, gêneros ocultos e recomendações ficam para quando as fontes informarem classificação e gêneros.',
+          SettingNote(
+            t(
+              'The languages come from the installed sources. 18+ content, hidden genres and recommendations will wait until the sources provide ratings and genres.',
+            ),
           ),
         ],
       ),

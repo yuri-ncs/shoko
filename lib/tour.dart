@@ -6,6 +6,7 @@ import 'appearance_page.dart';
 import 'backup_page.dart';
 import 'history_page.dart';
 import 'inbox_page.dart';
+import 'l10n.dart';
 import 'language_page.dart';
 import 'main.dart' show db, navigatorKey;
 import 'notifications_page.dart';
@@ -53,11 +54,11 @@ Future<void> runTourIfAsked() async {
   }
 
   const tabs = [
-    '02-inicio',
-    '03-biblioteca',
-    '04-explorar',
+    '02-home',
+    '03-library',
+    '04-explore',
     '09-downloads',
-    '10-perfil',
+    '10-profile',
   ];
   for (final (i, name) in tabs.indexed) {
     shellTab.value = i;
@@ -66,9 +67,9 @@ Future<void> runTourIfAsked() async {
   final novels = await db.novels();
   final novel = novels.isEmpty ? null : novels.first;
   if (novel != null) {
-    await page('06-obra', NovelPage(novelId: novel.id));
+    await page('06-novel', NovelPage(novelId: novel.id));
     await page(
-      '08-leitor',
+      '08-reader',
       ReaderPage(
         novelId: novel.id,
         ord: novel.pointerOrd == 0 ? 1 : novel.pointerOrd,
@@ -77,27 +78,27 @@ Future<void> runTourIfAsked() async {
   }
   final pages = <(String, Widget)>[
     ('01-onboarding', const OnboardingPage()),
-    ('11-aparencia', const AppearancePage()),
-    ('12-notificacoes', const NotificationsPage()),
+    ('11-appearance', const AppearancePage()),
+    ('12-notifications', const NotificationsPage()),
     ('15-backup', const BackupPage()),
-    ('17-central', const InboxPage()),
-    ('25-historico', const HistoryPage()),
-    ('33-atualizacoes', const UpdatesPage()),
-    ('34-armazenamento', const StoragePage()),
-    ('35-sobre', const AboutPage()),
-    ('37-privacidade', const PrivacyPage()),
-    ('39-idioma', const LanguagePage()),
-    ('42-configuracoes', const SettingsPage()),
-    ('44-leitor-novel', const NovelReaderSettingsPage()),
-    ('45-biblioteca', const LibrarySettingsPage()),
-    ('46-categorias', const CategoriesPage()),
+    ('17-inbox', const InboxPage()),
+    ('25-history', const HistoryPage()),
+    ('33-updates', const UpdatesPage()),
+    ('34-storage', const StoragePage()),
+    ('35-about', const AboutPage()),
+    ('37-privacy', const PrivacyPage()),
+    ('39-language', const LanguagePage()),
+    ('42-settings', const SettingsPage()),
+    ('44-novel-reader', const NovelReaderSettingsPage()),
+    ('45-library', const LibrarySettingsPage()),
+    ('46-categories', const CategoriesPage()),
     ('47-downloads', const DownloadSettingsPage()),
-    ('49-avancado', const AdvancedPage()),
-    ('50-registros', const LogsPage()),
-    ('51-alterar-pin', const ChangePinPage()),
-    ('52-termos', const LegalPage('Termos de uso', LegalPage.terms)),
-    ('53-novidades', const WhatsNewPage()),
-    ('54-traducao', const TranslationPage()),
+    ('49-advanced', const AdvancedPage()),
+    ('50-logs', const LogsPage()),
+    ('51-change-pin', const ChangePinPage()),
+    ('52-terms', LegalPage(t('Terms of use'), LegalPage.terms)),
+    ('53-whats-new', const WhatsNewPage()),
+    ('54-translation', const TranslationPage()),
   ];
   for (final (name, widget) in pages) {
     await page(name, widget);
@@ -108,12 +109,12 @@ Future<void> runTourIfAsked() async {
       WidgetsBinding.instance.platformDispatcher.platformBrightness;
   applyAppearance(theme: 'light', accentLabel: accentLabel, platform: platform);
   shellTab.value = 0;
-  await shot('40-inicio-claro');
+  await shot('40-home-light');
   shellTab.value = 1;
-  await shot('40-biblioteca-claro');
-  if (novel != null) await page('41-obra-claro', NovelPage(novelId: novel.id));
-  await page('42-configuracoes-claro', const SettingsPage());
+  await shot('40-library-light');
+  if (novel != null) await page('41-novel-light', NovelPage(novelId: novel.id));
+  await page('42-settings-light', const SettingsPage());
   applyAppearance(theme: theme, accentLabel: accentLabel, platform: platform);
   shellTab.value = 0;
-  debugPrint('shoko-tour: FIM');
+  debugPrint('shoko-tour: END');
 }

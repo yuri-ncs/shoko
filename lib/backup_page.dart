@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'downloads_page.dart' show formatBytes;
 import 'db.dart';
+import 'l10n.dart';
 import 'main.dart' show db;
 import 'shell.dart' show libraryChanged;
 import 'settings_widgets.dart';
@@ -82,19 +83,23 @@ Future<void> maybeAutoBackup(Db db) async {
     await db.setSetting(_autoBackupAtKey, '${now.millisecondsSinceEpoch}');
     await db.setSetting(lastBackupKey, '${now.millisecondsSinceEpoch}');
     await db.addLog(
-      'INFO',
-      'Backup',
-      'Backup automático criado em Downloads/Shoko',
+      logInfo,
+      t('Backup'),
+      t('Automatic backup created in Downloads/Shoko'),
     );
     await db.addEvent(
       null,
       'system',
-      'Backup automático',
-      'Guardado em Downloads/Shoko',
+      t('Automatic backup'),
+      t('Saved in Downloads/Shoko'),
       now,
     );
   } else {
-    await db.addLog('ERRO', 'Backup', 'Backup automático não pôde ser gravado');
+    await db.addLog(
+      logError,
+      t('Backup'),
+      t("Automatic backup couldn't be written"),
+    );
   }
 }
 
@@ -188,25 +193,29 @@ class _BackupPageState extends State<BackupPage> {
       await _load();
       // A source is third-party code: the user is told it came in.
       _say(
-        'Backup restaurado: $added obra(s) adicionada(s)'
-        '${sources > 0 ? ' e $sources fonte(s) de script — confira em Configurações → Fontes' : ''}',
+        sources > 0
+            ? t(
+                'Backup restored: {n} novel(s) added and {s} script source(s) — check them in Settings → Sources',
+                {'n': added, 's': sources},
+              )
+            : t('Backup restored: {n} novel(s) added', {'n': added}),
       );
     } on FormatException {
-      _say('Esse arquivo não é um backup do Shoko');
+      _say(t("That file isn't a Shoko backup"));
     } on FileSystemException {
-      _say('Não deu para ler o arquivo');
+      _say(t("Couldn't read the file"));
     }
   }
 
   String get _lastLabel {
     final last = _last;
-    if (last == null) return 'Nenhum backup ainda';
+    if (last == null) return t('No backup yet');
     final days = DateTime.now().difference(last).inDays;
-    return 'Último backup: ${days == 0
-        ? 'hoje'
+    return days == 0
+        ? t('Last backup: today')
         : days == 1
-        ? 'ontem'
-        : 'há $days dias'}';
+        ? t('Last backup: yesterday')
+        : t('Last backup: {n} days ago', {'n': days});
   }
 
   Widget _include(
@@ -261,7 +270,7 @@ class _BackupPageState extends State<BackupPage> {
         child: ListView(
           padding: const EdgeInsets.only(bottom: 40),
           children: [
-            const PageHeader('Backup e dados', size: 34),
+            PageHeader(t('Backup and data'), size: 34),
             Container(
               margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
               padding: const EdgeInsets.all(16),
@@ -289,8 +298,8 @@ class _BackupPageState extends State<BackupPage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Tudo fica neste aparelho',
+                            Text(
+                              t('Everything stays on this device'),
                               style: TextStyle(
                                 fontSize: 15.5,
                                 fontWeight: FontWeight.w600,
@@ -298,7 +307,9 @@ class _BackupPageState extends State<BackupPage> {
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              'Sem conta e sem nuvem por enquanto. Faça backup para não perder nada ao trocar de celular.',
+                              t(
+                                "No account and no cloud for now. Make a backup so you don't lose anything when you switch phones.",
+                              ),
                               style: TextStyle(
                                 fontSize: 13,
                                 height: 1.45,
@@ -327,10 +338,7 @@ class _BackupPageState extends State<BackupPage> {
                   ),
                   const SizedBox(height: 14),
                   if (_running) ...[
-                    const Text(
-                      'Criando backup…',
-                      style: TextStyle(fontSize: 14),
-                    ),
+                    Text(t('Creating backup…'), style: TextStyle(fontSize: 14)),
                     const SizedBox(height: 10),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(3),
@@ -369,7 +377,7 @@ class _BackupPageState extends State<BackupPage> {
                                   ),
                                 ),
                                 Text(
-                                  'Salvo na pasta que você escolheu',
+                                  t('Saved in the folder you chose'),
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: palette.muted,
@@ -385,7 +393,7 @@ class _BackupPageState extends State<BackupPage> {
                       alignment: Alignment.centerLeft,
                       child: TextButton(
                         onPressed: () => setState(() => _savedName = null),
-                        child: const Text('Fazer outro'),
+                        child: Text(t('Make another')),
                       ),
                     ),
                   ] else
@@ -397,7 +405,7 @@ class _BackupPageState extends State<BackupPage> {
                               minimumSize: const Size(0, 48),
                             ),
                             icon: const Icon(Symbols.backup_rounded, size: 20),
-                            label: const Text('Criar backup'),
+                            label: Text(t('Create backup')),
                             onPressed: _create,
                           ),
                         ),
@@ -414,7 +422,7 @@ class _BackupPageState extends State<BackupPage> {
                               Symbols.settings_backup_restore_rounded,
                               size: 20,
                             ),
-                            label: const Text('Restaurar'),
+                            label: Text(t('Restore')),
                             onPressed: _restore,
                           ),
                         ),
@@ -423,13 +431,13 @@ class _BackupPageState extends State<BackupPage> {
                 ],
               ),
             ),
-            const GroupTitle('AUTOMÁTICO'),
+            GroupTitle(t('AUTOMATIC')),
             GroupCard(
               children: [
                 SettingRow(
                   Symbols.schedule_rounded,
-                  'Backup automático',
-                  subtitle: 'Guarda os 3 mais recentes',
+                  t('Automatic backup'),
+                  subtitle: t('Keeps the 3 most recent'),
                   toggle: _auto,
                   onToggle: (v) async {
                     await db.setSetting(autoBackupKey, v ? '1' : '0');
@@ -447,7 +455,7 @@ class _BackupPageState extends State<BackupPage> {
                         Padding(
                           padding: const EdgeInsets.all(8),
                           child: SegBar(
-                            const ['Diário', 'Semanal', 'Mensal'],
+                            [t('Daily'), t('Weekly'), t('Monthly')],
                             const [1, 7, 30].indexOf(_autoDays).clamp(0, 2),
                             (i) async {
                               final d = const [1, 7, 30][i];
@@ -468,10 +476,10 @@ class _BackupPageState extends State<BackupPage> {
                                 color: shokoSoft,
                               ),
                               const SizedBox(width: 14),
-                              const Expanded(
+                              Expanded(
                                 child: Text(
-                                  'Pasta',
-                                  style: TextStyle(fontSize: 15),
+                                  t('Folder'),
+                                  style: const TextStyle(fontSize: 15),
                                 ),
                               ),
                               Text(
@@ -490,30 +498,32 @@ class _BackupPageState extends State<BackupPage> {
                 ),
               ],
             ),
-            const GroupTitle('O QUE ENTRA NO BACKUP'),
+            GroupTitle(t('WHAT GOES IN THE BACKUP')),
             GroupCard(
               children: [
                 _include(
-                  'Biblioteca',
-                  '$_novels ${_novels == 1 ? 'obra' : 'obras'}',
+                  t('Library'),
+                  _novels == 1 ? t('1 novel') : t('{n} novels', {'n': _novels}),
                   true,
                   null,
                 ),
                 _include(
-                  'Progresso de leitura',
-                  'Onde você parou em cada obra',
+                  t('Reading progress'),
+                  t('Where you stopped in each novel'),
                   _progress,
                   (v) => setState(() => _progress = v),
                 ),
                 _include(
-                  'Configurações e temas',
-                  'Leitores, aparência, notificações',
+                  t('Settings and themes'),
+                  t('Readers, appearance, notifications'),
                   _settings,
                   (v) => setState(() => _settings = v),
                 ),
                 _include(
-                  'Capítulos baixados',
-                  '${formatBytes(_downloadBytes)} · deixa o arquivo pesado',
+                  t('Downloaded chapters'),
+                  t('{size} · makes the file heavy', {
+                    'size': formatBytes(_downloadBytes),
+                  }),
                   _content,
                   (v) => setState(() => _content = v),
                 ),
@@ -536,8 +546,8 @@ class _BackupPageState extends State<BackupPage> {
                           children: [
                             Row(
                               children: [
-                                const Text(
-                                  'Conta Shoko',
+                                Text(
+                                  t('Shoko account'),
                                   style: TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w600,
@@ -554,7 +564,7 @@ class _BackupPageState extends State<BackupPage> {
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
-                                    'EM BREVE',
+                                    t('COMING SOON'),
                                     style: TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.w700,
@@ -567,7 +577,9 @@ class _BackupPageState extends State<BackupPage> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'Sincronizar entre aparelhos. Quando chegar, você entra e sua biblioteca local sobe junto — nada se perde.',
+                              t(
+                                'Sync across devices. When it arrives, you sign in and your local library goes up with you — nothing is lost.',
+                              ),
                               style: TextStyle(
                                 fontSize: 13,
                                 height: 1.45,

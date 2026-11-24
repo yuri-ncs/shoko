@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'freewebnovel.dart' show baseUrl;
+import 'l10n.dart';
 
 /// Default User-Agent of the device's WebView: what goes to the site when the
 /// owner hasn't chosen another. Empty if the WebView doesn't respond.
@@ -108,7 +109,10 @@ class HiddenPage {
       await (_ready ??= _init());
     } on Object catch (e) {
       reset();
-      throw http.ClientException('navegador interno não abriu: $e', url);
+      throw http.ClientException(
+        t('internal browser did not open: {e}', {'e': e}),
+        url,
+      );
     }
     final id = _seq++;
     final reply = Completer<Map<String, dynamic>>();
@@ -125,7 +129,10 @@ class HiddenPage {
     } on Object catch (e) {
       _pending.remove(id);
       reset();
-      throw http.ClientException('navegador interno não respondeu: $e', url);
+      throw http.ClientException(
+        t('internal browser did not answer: {e}', {'e': e}),
+        url,
+      );
     }
   }
 }

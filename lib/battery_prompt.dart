@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'db.dart';
+import 'l10n.dart';
 
 /// Manufacturers whose Android tends to kill background tasks.
 const aggressiveOems = {
@@ -25,7 +26,7 @@ bool isAggressiveOem(String manufacturer) =>
 String? staleLabel(DateTime? checkedAt, DateTime now) {
   if (checkedAt == null) return null;
   final days = now.difference(checkedAt).inDays;
-  return days > 2 ? 'checado há $days dias' : null;
+  return days > 2 ? t('checked {n} days ago', {'n': days}) : null;
 }
 
 const _offKey = 'battery_prompt_off';
@@ -47,19 +48,22 @@ Future<void> maybeShowBatteryPrompt(BuildContext context, Db db) async {
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) => AlertDialog(
-        title: Text('Aviso de capítulos pode não chegar'),
+        title: Text(t('Chapter alerts may not arrive')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'Aparelhos ${maker[0].toUpperCase()}${maker.substring(1)} costumam encerrar tarefas em '
-              'segundo plano. Para o Shoko avisar de capítulos novos todo dia, libere-o da '
-              'otimização de bateria.',
+              t(
+                '{maker} devices tend to close background tasks. For Shoko to '
+                'tell you about new chapters every day, exempt it from battery '
+                'optimization.',
+                {'maker': '${maker[0].toUpperCase()}${maker.substring(1)}'},
+              ),
             ),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
-              title: Text('Não mostrar de novo'),
+              title: Text(t('Do not show again')),
               value: dontShow,
               onChanged: (v) => setState(() => dontShow = v ?? false),
             ),
@@ -68,11 +72,11 @@ Future<void> maybeShowBatteryPrompt(BuildContext context, Db db) async {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text('Agora não'),
+            child: Text(t('Not now')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text('Liberar'),
+            child: Text(t('Allow')),
           ),
         ],
       ),

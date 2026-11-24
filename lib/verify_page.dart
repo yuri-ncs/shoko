@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'freewebnovel.dart';
+import 'l10n.dart';
 import 'main.dart' show db;
 import 'session.dart';
 
@@ -47,11 +48,11 @@ class _VerifyPageState extends State<VerifyPage> {
     final web = _web;
     return Scaffold(
       appBar: AppBar(
-        title: Text('Verificação do site'),
+        title: Text(t('Site verification')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text('Concluir'),
+            child: Text(t('Done')),
           ),
         ],
       ),
@@ -62,8 +63,9 @@ class _VerifyPageState extends State<VerifyPage> {
                 Padding(
                   padding: EdgeInsets.all(12),
                   child: Text(
-                    'O site pediu uma verificação de navegador. Aguarde a página carregar, '
-                    'resolva o desafio se aparecer, e toque em Concluir.',
+                    t(
+                      'The site asked for a browser verification. Wait for the page to load, solve the challenge if one shows up, and tap Done.',
+                    ),
                   ),
                 ),
                 Expanded(child: WebViewWidget(controller: web)),
@@ -113,13 +115,13 @@ class _BrowserState extends State<_BrowserPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          Uri.tryParse(widget.url)?.host ?? 'Navegador',
+          Uri.tryParse(widget.url)?.host ?? t('Browser'),
           style: const TextStyle(fontSize: 16),
         ),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
-            tooltip: 'Recarregar',
+            tooltip: t('Reload'),
             onPressed: () => web?.reload(),
           ),
         ],

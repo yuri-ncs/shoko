@@ -2,6 +2,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'db.dart';
+import 'l10n.dart';
 import 'main.dart' show db;
 import 'models.dart';
 import 'settings_widgets.dart';
@@ -11,8 +12,8 @@ import 'theme.dart';
 
 /// Screen 32: switch a novel's source without losing its place in the library.
 /// Searches the title on every enabled source; the user picks the result and
-/// the app swaps the chapter list. Left out from the design: "manter na fonte
-/// antiga também" and "desfazer": the novel is the same, only its origin changes.
+/// the app swaps the chapter list. Left out from the design: "keep on the old
+/// source too" and "undo": the novel is the same, only its origin changes.
 class MigratePage extends StatefulWidget {
   final int novelId;
   const MigratePage({super.key, required this.novelId});
@@ -80,7 +81,10 @@ class _MigrateState extends State<MigratePage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Agora vem de ${source.name}: ${chapters.length} capítulos',
+            t('Now comes from {source}: {n} chapters', {
+              'source': source.name,
+              'n': chapters.length,
+            }),
           ),
         ),
       );
@@ -143,7 +147,7 @@ class _MigrateState extends State<MigratePage> {
         child: ListView(
           padding: const EdgeInsets.only(bottom: 44),
           children: [
-            const PageHeader('Migrar obra', size: 32),
+            PageHeader(t('Migrate novel'), size: 32),
             if (novel != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(22, 10, 22, 0),
@@ -170,8 +174,10 @@ class _MigrateState extends State<MigratePage> {
                         const SizedBox(width: 6),
                         Text(
                           current == null
-                              ? 'Sem fonte · a atual foi removida'
-                              : 'Hoje vem de ${current.name}',
+                              ? t('No source · the current one was removed')
+                              : t('Currently comes from {source}', {
+                                  'source': current.name,
+                                }),
                           style: TextStyle(fontSize: 13, color: palette.muted),
                         ),
                       ],
@@ -179,10 +185,7 @@ class _MigrateState extends State<MigratePage> {
                   ],
                 ),
               ),
-            const GroupTitle(
-              'PARA ONDE',
-              trailing: 'buscado em todas as fontes',
-            ),
+            GroupTitle(t('WHERE TO'), trailing: t('searched on every source')),
             if (groups == null)
               for (var i = 0; i < 3; i++) const SkeletonRow()
             else if (!any)
@@ -190,8 +193,8 @@ class _MigrateState extends State<MigratePage> {
                 padding: const EdgeInsets.fromLTRB(22, 6, 22, 0),
                 child: Text(
                   groups.isEmpty
-                      ? 'Nenhuma fonte ligada para buscar.'
-                      : 'Nenhuma outra fonte tem esta obra com este título.',
+                      ? t('No enabled source to search.')
+                      : t('No other source has this novel under this title.'),
                   style: TextStyle(fontSize: 14, color: shokoSoft),
                 ),
               )
@@ -212,12 +215,21 @@ class _MigrateState extends State<MigratePage> {
             for (final g in groups ?? const <SourceResults>[])
               if (g.error != null)
                 SettingNote(
-                  '${g.source.name} ${g.blocked ? 'pediu verificação de navegador' : 'não respondeu'}.',
+                  g.blocked
+                      ? t('{source} asked for browser verification.', {
+                          'source': g.source.name,
+                        })
+                      : t('{source} did not respond.', {
+                          'source': g.source.name,
+                        }),
                 ),
-            const SettingNote(
-              'Vão junto: categoria, avisos, histórico e o ponto de leitura (pela posição do capítulo). Os capítulos baixados eram da fonte antiga e são apagados; baixe de novo pela nova.',
+            SettingNote(
+              t(
+                'These come along: category, alerts, history and the reading position (by chapter position). The downloaded chapters were from the old source and are deleted; download them again from the new one.',
+              ),
             ),
-            if (_error != null) SettingNote('Não deu para migrar: $_error'),
+            if (_error != null)
+              SettingNote(t('Could not migrate: {error}', {'error': _error})),
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 20, 22, 0),
               child: FilledButton.icon(
@@ -227,7 +239,9 @@ class _MigrateState extends State<MigratePage> {
                 onPressed: _choice == null || _moving ? null : _migrate,
                 icon: const Icon(Symbols.swap_horiz_rounded, size: 20),
                 label: Text(
-                  _moving ? 'Migrando e conferindo capítulos…' : 'Migrar',
+                  _moving
+                      ? t('Migrating and checking chapters…')
+                      : t('Migrate'),
                 ),
               ),
             ),

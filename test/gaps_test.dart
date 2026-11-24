@@ -11,14 +11,19 @@ List<(int, String)> chapters(List<String> titles) => [
 void main() {
   test('continuous sequence has no gap', () {
     expect(
-      findGaps(chapters(['Chapter 1', 'Chapter 2: Nome', 'Chapter 3'])),
+      findGaps(chapters(['Chapter 1', 'Chapter 2: Name', 'Chapter 3'])),
       isEmpty,
     );
   });
 
   test('jump from 40 to 45: 41 to 44 missing, flagged at 45', () {
     final g = findGaps(
-      chapters(['Chapter 39', 'Chapter 40', 'Chapter 45: Volta', 'Chapter 46']),
+      chapters([
+        'Chapter 39',
+        'Chapter 40',
+        'Chapter 45: Return',
+        'Chapter 46',
+      ]),
     ).single;
     expect((g.beforeOrd, g.from, g.to, g.count), (3, 41, 44, 4));
   });
@@ -61,7 +66,7 @@ void main() {
 
   test('accepts "Ch 7", "chapter7" and a bare number', () {
     expect(
-      findGaps(chapters(['Ch 7', 'chapter8', '10 - Nome'])).single.from,
+      findGaps(chapters(['Ch 7', 'chapter8', '10 - Name'])).single.from,
       9,
     );
   });

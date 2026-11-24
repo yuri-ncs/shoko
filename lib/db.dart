@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import 'l10n.dart';
 import 'models.dart';
 import 'source_repo.dart' show installedSourceOk;
 
@@ -33,7 +34,7 @@ class NovelRow {
   /// continue offline).
   final bool currentDownloaded;
 
-  /// Shelf (category) the novel is on: Lendo, Planejo, Concluídos or a custom
+  /// Shelf (category) the novel is on: one of the fixed ones (stored as Lendo, Planejo, Concluídos) or a custom
   /// one.
   final String shelf;
 
@@ -55,13 +56,13 @@ class NovelRow {
   /// doesn't count as read: it stays among the unread ones.
   final bool pointerDone;
 
-  /// Where you stopped in the pointer's chapter: "38%", "Lido" or empty if
+  /// Where you stopped in the pointer's chapter: "38%", "Read" or empty if
   /// you haven't started yet (or if the stored position is an old one, in
   /// pixels).
   String get stoppedAt => pointerOrd == 0
       ? ''
       : pointerDone
-      ? 'Lido'
+      ? t('Read')
       : pointerOffset > 0 && pointerOffset <= 1
       ? '${(pointerOffset * 100).round()}%'
       : '';
@@ -88,7 +89,7 @@ class NovelRow {
       notify = m['notify'] != 0,
       notifyLevel = (m['notify'] as int?) ?? 1,
       currentDownloaded = m['current_downloaded'] == 1,
-      shelf = (m['shelf'] as String?) ?? 'Lendo',
+      shelf = (m['shelf'] as String?) ?? readingShelf,
       pointerDone = m['pointer_done'] != 0,
       author = (m['author'] as String?) ?? '',
       status = (m['status'] as String?) ?? '',
@@ -185,7 +186,7 @@ CREATE TABLE sources(id TEXT PRIMARY KEY, name TEXT NOT NULL, lang TEXT NOT NULL
   origins TEXT NOT NULL, version INTEGER NOT NULL, script TEXT, sha256 TEXT,
   repo_url TEXT, enabled INTEGER NOT NULL DEFAULT 1, position INTEGER NOT NULL DEFAULT 0)''';
 
-/// Version 11: the novel's address on the site (for "Copiar link"), which
+/// Version 11: the novel's address on the site (for "Copy the novel link"), which
 /// script sources provide and which can't be built from the slug.
 const _v11 = "ALTER TABLE novels ADD COLUMN url TEXT NOT NULL DEFAULT ''";
 
@@ -312,7 +313,7 @@ class HistoryRow {
   final Uint8List? cover;
   final DateTime readAt;
 
-  /// "terminado", "38%" or empty: how far this chapter was read.
+  /// "finished", "38%" or empty: how far this chapter was read.
   final String progress;
 
   HistoryRow.fromMap(Map<String, Object?> m)
@@ -515,7 +516,11 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     } on Object catch (e) {
       // Disk full, for example: the app opens anyway; what wasn't moved stays
       // in the database and the move resumes the next time the app opens.
-      await opened.addLog('ERRO', 'Armazenamento', 'mudança para arquivos: $e');
+      await opened.addLog(
+        logError,
+        t('Storage'),
+        t('move to files: {e}', {'e': e}),
+      );
     }
     return opened;
   }
@@ -621,7 +626,9 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
         whereArgs: [source, info.slug, id],
       );
       if (taken.isNotEmpty) {
-        throw StateError('essa obra, nessa fonte, já está na biblioteca');
+        throw StateError(
+          t('this novel, from this source, is already in the library'),
+        );
       }
       await tx.delete('chapters', where: 'novel_id = ?', whereArgs: [id]);
       final count = await _insertChapters(tx, id, chapters, 0);
@@ -917,7 +924,7 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
       ],
       'settings': {for (final s in saved) s['key'] as String: s['value']},
       // The installed script sources go along, with the script: restoring on
-      // another device doesn't leave their novels "sem fonte".
+      // another device doesn't leave their novels "no source".
       'sources': await _db.query(
         'sources',
         columns: [
@@ -961,7 +968,7 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
     try {
       final root = data as Map;
       if (root['app'] != 'shoko') {
-        throw const FormatException('não é um backup do Shoko');
+        throw FormatException(t('not a Shoko backup'));
       }
       novels = [
         for (final n in (root['novels'] as List).cast<Map>())
@@ -1026,7 +1033,7 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
             },
       ];
     } on TypeError {
-      throw const FormatException('backup com formato inesperado');
+      throw FormatException(t('backup has an unexpected format'));
     }
     // (novel, chapter url, text, translation): written to file after the
     // rows exist.
@@ -1154,7 +1161,7 @@ SELECT h.id, h.novel_id, h.ord, h.title, h.read_at,
   n.title AS novel_title, n.cover_url, n.cover,
   CASE
     WHEN h.ord < n.pointer_ord OR (h.ord = n.pointer_ord AND n.pointer_done = 1)
-      THEN 'terminado'
+      THEN 'finished'
     WHEN h.ord = n.pointer_ord AND n.pointer_offset > 0 AND n.pointer_offset <= 1
       THEN CAST(ROUND(n.pointer_offset * 100) AS INTEGER) || '%'
     ELSE ''
@@ -1167,7 +1174,7 @@ ORDER BY h.read_at DESC, h.id DESC LIMIT 300''');
   Future<void> deleteHistory(int id) =>
       _db.delete('history', where: 'id = ?', whereArgs: [id]);
 
-  /// Deletes the whole history, on purpose: it's the "Limpar histórico" button.
+  /// Deletes the whole history, on purpose: it's the "Clear history" button.
   Future<void> clearHistory() => _db.delete('history', where: 'read_at >= 0');
 
   // ----------------------------------------------------- notification center
@@ -1265,7 +1272,7 @@ WHERE c.size IS NOT NULL AND c.ord < n.pointer_ord''');
     }
   }
 
-  /// How much the stored covers take up (the "cache de imagens" of screen 34).
+  /// How much the stored covers take up (the "image cache" of screen 34).
   /// No index on cover: scans novels, which is small.
   Future<int> coversSize() async {
     final rows = await _db.rawQuery(
@@ -1372,7 +1379,7 @@ WHERE c.size IS NOT NULL AND c.ord < n.pointer_ord''');
       refs,
       (max.first['m'] as int?) ?? 0,
     );
-    // Those that just went in get the arrival date (NOVO badge and date in
+    // Those that just went in get the arrival date (NEW badge and date in
     // the list).
     await tx.update(
       'chapters',
@@ -1515,7 +1522,7 @@ FROM sources ORDER BY position, id LIMIT 200''');
   });
 
   /// Removes a script source; the built-in one (no script) never goes. Its
-  /// novels stay in the library, "sem fonte". Returns whether it was removed.
+  /// novels stay in the library, "no source". Returns whether it was removed.
   Future<bool> deleteSource(String id) async =>
       await _db.delete(
         'sources',
@@ -1576,8 +1583,8 @@ FROM sources ORDER BY position, id LIMIT 200''');
     return rows.first['n'] as int;
   }
 
-  /// Clears every log entry: it's what the screen asks for (the "Limpar
-  /// registros" button).
+  /// Clears every log entry: it's what the screen asks for (the "Clear
+  /// logs" button).
   Future<void> clearLogs() => _db.delete('logs', where: 'id > 0');
 
   // ------------------------------------------------------------- categories
@@ -1615,7 +1622,7 @@ FROM sources ORDER BY position, id LIMIT 200''');
   );
 
   /// Deletes everything from this device: library, progress, downloads and
-  /// settings. Unfiltered on purpose — it's "Apagar todos os dados",
+  /// settings. Unfiltered on purpose — it's "Delete all data",
   /// confirmed on screen.
   Future<void> wipe() async {
     await _db.transaction((t) async {

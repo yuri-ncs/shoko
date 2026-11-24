@@ -10,6 +10,7 @@ import 'package:workmanager/workmanager.dart';
 
 import 'db.dart';
 import 'freewebnovel.dart';
+import 'l10n.dart';
 import 'browser_client.dart';
 import 'models.dart';
 import 'session.dart';
@@ -80,7 +81,7 @@ class DownloadStatus {
 
 final downloadStatus = ValueNotifier<DownloadStatus?>(null);
 
-/// "Pausar tudo" on the Downloads tab: the loop waits between chapters while
+/// "Pause all" on the Downloads tab: the loop waits between chapters while
 /// this is true.
 final downloadPaused = ValueNotifier<bool>(false);
 
@@ -93,8 +94,7 @@ const checkEveryKey =
         'check_skip_done', // on by default
     downloadNextKey =
         'dl_next', // how many to download when a new chapter comes out
-    downloadShelvesKey =
-        'dl_new_shelves'; // JSON; absent = all categories
+    downloadShelvesKey = 'dl_new_shelves'; // JSON; absent = all categories
 
 /// How many hours between checks when the owner hasn't chosen. Once a day
 /// wasn't enough: the chapter came out in the morning and the notification
@@ -102,7 +102,7 @@ const checkEveryKey =
 const defaultCheckHours = 3;
 const _scheduledHoursKey = 'scheduled_hours';
 
-/// The "Baixar só no Wi-Fi" setting.
+/// The "Download only on Wi-Fi" setting.
 const wifiOnlyKey = 'wifi_only';
 
 /// False when the setting is on and the device is on mobile data only.
@@ -136,7 +136,7 @@ Future<int> downloadChapters(
   try {
     src = sourceOf(novel, client: client, registry: registry);
   } on SourceMissing {
-    return 0; // "sem fonte" novel: nowhere to download from
+    return 0; // "no source" novel: nowhere to download from
   }
   if (!translatesSource(src)) translate = null;
   // With [ords], downloads only the chosen chapters (afterOrd and limit don't
@@ -168,14 +168,22 @@ Future<int> downloadChapters(
             await db.saveTranslation(c.id, await translate(text));
           } on Exception catch (e) {
             translate = null; // translator down: don't insist on the next ones
-            await db.addLog('AVISO', 'Tradução', '$title, cap. ${c.ord}: $e');
+            await db.addLog(
+              logWarning,
+              t('Translation'),
+              t('{title}, ch. {n}: {e}', {'title': title, 'n': c.ord, 'e': e}),
+            );
           }
         }
       } on Exception catch (e) {
         await db.addLog(
-          'ERRO',
+          logError,
           'Download',
-          '$title, cap. ${c.ord}: ${e is FetchException ? e.message : e}',
+          t('{title}, ch. {n}: {e}', {
+            'title': title,
+            'n': c.ord,
+            'e': e is FetchException ? e.message : e,
+          }),
         );
         break;
       }
@@ -190,7 +198,9 @@ Future<int> downloadChapters(
       novelId,
       'download',
       title,
-      done == 1 ? '1 capítulo baixado' : '$done capítulos baixados',
+      done == 1
+          ? t('1 chapter downloaded')
+          : t('{n} chapters downloaded', {'n': done}),
       DateTime.now(),
     );
   }
@@ -238,8 +248,8 @@ Future<CheckResult> checkAll(
   final novels = (await db.novels())
       .where(
         (n) =>
-            !(readingOnly && n.shelf != 'Lendo') &&
-            !(skipDone && n.shelf == 'Concluídos'),
+            !(readingOnly && n.shelf != readingShelf) &&
+            !(skipDone && n.shelf == finishedShelf),
       )
       .toList();
   final next = int.tryParse(await db.getSetting(downloadNextKey) ?? '') ?? 10;
@@ -274,7 +284,7 @@ Future<CheckResult> checkAll(
           novel.id,
           'chapters',
           novel.title,
-          n == 1 ? '1 capítulo novo' : '$n capítulos novos',
+          n == 1 ? t('1 new chapter') : t('{n} new chapters', {'n': n}),
           DateTime.now(),
         );
         await onNew?.call(novel, n);
@@ -301,8 +311,8 @@ Future<CheckResult> checkAll(
       streak[src.id] = (streak[src.id] ?? 0) + 1;
       if (e.blocked) blocked.add(src.id);
       await db.addLog(
-        'ERRO',
-        'Atualização',
+        logError,
+        t('Update'),
         '${novel.title} (${src.name}): ${e.message}',
       );
     } on Exception catch (e) {
@@ -311,8 +321,8 @@ Future<CheckResult> checkAll(
       // skipping the rest.
       failed++;
       await db.addLog(
-        'ERRO',
-        'Atualização',
+        logError,
+        t('Update'),
         '${novel.title} (${src.name}): $e',
       );
     }
@@ -322,7 +332,7 @@ Future<CheckResult> checkAll(
 }
 
 String notificationText(String title, int count) =>
-    '$title: $count ${count == 1 ? 'capítulo novo' : 'capítulos novos'}';
+    '$title: ${count == 1 ? t('1 new chapter') : t('{n} new chapters', {'n': count})}';
 
 // ----------------------------------------------------------- notifications
 
@@ -349,7 +359,7 @@ bool digestDue(String delivery, DateTime now, String? lastDay) {
 
 String _day(DateTime t) => '${t.year}-${t.month}-${t.day}';
 
-/// "Novel · Cap. 143" and the sentence with the chapter's name and how many
+/// "Novel · Ch. 143" and the sentence with the chapter's name and how many
 /// are waiting.
 (String, String) chapterNotification(
   String title,
@@ -358,17 +368,24 @@ String _day(DateTime t) => '${t.year}-${t.month}-${t.day}';
   int pointerOrd,
   int waiting,
 ) => (
-  '$title · Cap. $latestOrd',
-  '“$latestTitle” saiu. '
-      '${pointerOrd > 0 ? 'Você parou no cap. $pointerOrd — ' : ''}'
-      '${waiting == 1 ? 'tem 1 te esperando' : 'tem $waiting te esperando'}.',
+  t('{title} · Ch. {n}', {'title': title, 'n': latestOrd}),
+  t(
+    pointerOrd > 0
+        ? waiting == 1
+              ? '“{title}” is out. You stopped at ch. {n} — there is 1 waiting for you.'
+              : '“{title}” is out. You stopped at ch. {n} — there are {w} waiting for you.'
+        : waiting == 1
+        ? '“{title}” is out. There is 1 waiting for you.'
+        : '“{title}” is out. There are {w} waiting for you.',
+    {'title': latestTitle, 'n': pointerOrd, 'w': waiting},
+  ),
 );
 
 final _plugin = FlutterLocalNotificationsPlugin();
 
 int? _novelId(NotificationResponse? r) => int.tryParse(r?.payload ?? '');
 
-/// [onTap] receives the novel and whether the tap was on "Ler agora".
+/// [onTap] receives the novel and whether the tap was on "Read now".
 Future<void> initNotifications([
   void Function(int novelId, bool read)? onTap,
 ]) => _plugin.initialize(
@@ -382,7 +399,7 @@ Future<void> initNotifications([
   onDidReceiveBackgroundNotificationResponse: notificationAction,
 );
 
-/// Actions that don't open the app ("Baixar" and "Silenciar"), handled in the
+/// Actions that don't open the app ("Download" and "Mute"), handled in the
 /// background.
 @pragma('vm:entry-point')
 Future<void> notificationAction(NotificationResponse r) async {
@@ -390,6 +407,7 @@ Future<void> notificationAction(NotificationResponse r) async {
   if (id == null) return;
   WidgetsFlutterBinding.ensureInitialized();
   final db = await Db.open();
+  applyLanguage(await db.getSetting(appLanguageKey));
   await loadSources(db);
   try {
     if (r.actionId == 'mute') {
@@ -402,7 +420,7 @@ Future<void> notificationAction(NotificationResponse r) async {
     }
     await _plugin.cancel(id: id);
   } on Object catch (e) {
-    await db.addLog('ERRO', 'Notificação', '${r.actionId}: $e');
+    await db.addLog(logError, t('Notification'), '${r.actionId}: $e');
   } finally {
     await db.close();
   }
@@ -413,22 +431,22 @@ AndroidNotificationDetails _channel({
   bool priority = false,
   bool quiet = false,
 }) => quiet
-    ? const AndroidNotificationDetails(
+    ? AndroidNotificationDetails(
         'new_chapters_quiet',
-        'Capítulos novos (silencioso)',
+        t('New chapter alerts (silent)'),
         importance: Importance.low,
         priority: Priority.low,
         playSound: false,
         enableVibration: false,
       )
     : priority
-    ? const AndroidNotificationDetails(
+    ? AndroidNotificationDetails(
         'new_chapters_priority',
-        'Capítulos novos (prioridade)',
+        t('New chapter alerts (priority)'),
         importance: Importance.max,
         priority: Priority.max,
       )
-    : const AndroidNotificationDetails('new_chapters', 'Capítulos novos');
+    : AndroidNotificationDetails('new_chapters', t('New chapter alerts'));
 
 /// Rich notification of screen 13: title, sentence, cover and the three
 /// actions.
@@ -463,14 +481,14 @@ Future<void> notifyNew(
         enableVibration: base.enableVibration,
         largeIcon: cover == null ? null : ByteArrayAndroidBitmap(cover),
         styleInformation: body == null ? null : BigTextStyleInformation(body),
-        actions: const [
+        actions: [
           AndroidNotificationAction(
             'read',
-            'Ler agora',
+            t('Read now'),
             showsUserInterface: true,
           ),
-          AndroidNotificationAction('download', 'Baixar'),
-          AndroidNotificationAction('mute', 'Silenciar'),
+          AndroidNotificationAction('download', t('Download')),
+          AndroidNotificationAction('mute', t('Mute')),
         ],
       ),
     ),
@@ -478,8 +496,8 @@ Future<void> notifyNew(
   );
 }
 
-/// Notifies about new chapters respecting the master switch, "Novos
-/// capítulos", the novel's bell, the delivery (immediate or digest) and the
+/// Notifies about new chapters respecting the master switch, "New
+/// chapters", the novel's bell, the delivery (immediate or digest) and the
 /// quiet hours.
 Future<void> notifyIfAllowed(Db db, NovelRow novel, int count) async {
   if (novel.notifyLevel == 0 ||
@@ -516,28 +534,28 @@ Map<String, int> _pending(String? raw) {
   }
 }
 
-/// "Resumo do dia · N capítulos novos", when it's time and there is something
+/// "Daily digest · N new chapters", when it's time and there is something
 /// to tell.
 Future<void> maybeSendDigest(Db db, {DateTime? now}) async {
-  final t = now ?? DateTime.now();
+  final at = now ?? DateTime.now();
   final delivery = await db.getSetting(notifyDeliveryKey) ?? 'now';
-  if (!digestDue(delivery, t, await db.getSetting(_digestDayKey))) return;
+  if (!digestDue(delivery, at, await db.getSetting(_digestDayKey))) return;
   final pending = _pending(await db.getSetting(_digestKey));
   if (pending.isEmpty) return;
   final total = pending.values.fold<int>(0, (a, b) => a + b);
   await db.setSetting(_digestKey, '{}');
-  await db.setSetting(_digestDayKey, _day(t));
-  final quiet = await db.getSetting(notifyQuietKey) == '1' && inQuietHours(t);
+  await db.setSetting(_digestDayKey, _day(at));
+  final quiet = await db.getSetting(notifyQuietKey) == '1' && inQuietHours(at);
   await _plugin.show(
     id: 0,
     title:
-        '${delivery == 'weekly' ? 'Resumo da semana' : 'Resumo do dia'} · $total ${total == 1 ? 'capítulo novo' : 'capítulos novos'}',
+        '${delivery == 'weekly' ? t('Weekly digest') : t('Daily digest')} · ${total == 1 ? t('1 new chapter') : t('{n} new chapters', {'n': total})}',
     body: '${pending.keys.join(', ')}.',
     notificationDetails: NotificationDetails(android: _channel(quiet: quiet)),
   );
 }
 
-/// "Download concluído", when the setting is on (automatic downloads only).
+/// "Download finished", when the setting is on (automatic downloads only).
 Future<void> notifyDownloaded(Db db, String title, int count) async {
   if (await db.getSetting(notificationsEnabledKey) == '0' ||
       await db.getSetting(notifyDownloadsKey) != '1') {
@@ -545,9 +563,13 @@ Future<void> notifyDownloaded(Db db, String title, int count) async {
   }
   await _plugin.show(
     id: 1 << 20,
-    title: 'Download concluído',
-    body:
-        '$title · $count ${count == 1 ? 'capítulo pronto' : 'capítulos prontos'} para ler offline.',
+    title: t('Download finished'),
+    body: count == 1
+        ? t('{title} · 1 chapter ready to read offline.', {'title': title})
+        : t('{title} · {n} chapters ready to read offline.', {
+            'title': title,
+            'n': count,
+          }),
     notificationDetails: NotificationDetails(
       android: _channel(quiet: inQuietHours(DateTime.now())),
     ),
@@ -603,13 +625,18 @@ Future<void> checkOnOpen(
     await maybeSendDigest(db);
     if (r.failed > 0) {
       await db.addLog(
-        'AVISO',
-        'Checagem ao abrir',
-        '${r.failed} falha(s)${r.blocked ? ' — o site pediu verificação de navegador' : ''}',
+        logWarning,
+        t('Check on open'),
+        t(
+          r.blocked
+              ? '{n} failure(s) — the site asked for a browser check'
+              : '{n} failure(s)',
+          {'n': r.failed},
+        ),
       );
     }
   } on Object catch (e) {
-    await db.addLog('ERRO', 'Checagem ao abrir', '$e');
+    await db.addLog(logError, t('Check on open'), '$e');
   } finally {
     _autoChecking = false;
     onDone?.call();
@@ -617,7 +644,7 @@ Future<void> checkOnOpen(
 }
 
 /// Runs now, once, the same check as the daily task — in the background, as
-/// Android would. The result shows up in Avançado → Registros.
+/// Android would. The result shows up in Advanced → Logs.
 Future<void> runBackgroundCheckNow() async {
   await Workmanager().initialize(callbackDispatcher);
   await Workmanager().registerOneOffTask(
@@ -667,6 +694,7 @@ void callbackDispatcher() {
   Workmanager().executeTask((task, inputData) async {
     WidgetsFlutterBinding.ensureInitialized();
     final db = await Db.open();
+    applyLanguage(await db.getSetting(appLanguageKey));
     await loadSources(db);
     try {
       await initNotifications();
@@ -679,27 +707,36 @@ void callbackDispatcher() {
       await maybeSendDigest(db);
       // Leaves a trace of each run: without it there's no telling whether it
       // happened.
-      final summary =
-          '${r.added.length} obra(s) com capítulo novo, ${r.failed} falha(s)'
-          '${r.blocked ? ' — o site pediu verificação de navegador' : ''}';
+      final summary = t(
+        r.blocked
+            ? '{a} novel(s) with a new chapter, {f} failure(s) — the site asked for a browser check'
+            : '{a} novel(s) with a new chapter, {f} failure(s)',
+        {'a': r.added.length, 'f': r.failed},
+      );
       await db.addLog(
-        r.failed > 0 ? 'AVISO' : 'INFO',
-        'Checagem automática',
+        r.failed > 0 ? logWarning : logInfo,
+        t('Automatic check'),
         summary,
       );
-      debugPrint('shoko: checagem automática: $summary');
+      debugPrint('shoko: automatic check: $summary');
       if (r.failed > 0) {
         await db.addEvent(
           null,
           'system',
-          'Atualização',
-          '${r.failed} ${r.failed == 1 ? 'obra não pôde' : 'obras não puderam'} ser checada${r.failed == 1 ? '' : 's'}',
+          t('Update'),
+          r.failed == 1
+              ? t('1 novel could not be checked')
+              : t('{n} novels could not be checked', {'n': r.failed}),
           DateTime.now(),
         );
       }
     } on Object catch (e) {
-      await db.addLog('ERRO', 'Checagem automática', 'não rodou: $e');
-      debugPrint('shoko: checagem automática falhou: $e');
+      await db.addLog(
+        logError,
+        t('Automatic check'),
+        t('did not run: {e}', {'e': e}),
+      );
+      debugPrint('shoko: automatic check failed: $e');
     } finally {
       await db.close();
     }

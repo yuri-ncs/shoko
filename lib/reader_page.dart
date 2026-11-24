@@ -10,6 +10,7 @@ import 'source.dart' show SourceMissing;
 import 'sources.dart' show sourceOrigin, sourceRegistry;
 import 'db.dart';
 import 'gaps.dart';
+import 'l10n.dart';
 import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
 import 'models.dart';
@@ -39,10 +40,9 @@ class ReaderPage extends StatefulWidget {
 class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   ChapterRow? _chapter, _next;
   String _novelTitle = '', _coverUrl = '', _error = '';
-  String _chapterUrl = ''; // for "Abrir no navegador" when the source fails
+  String _chapterUrl = ''; // for "Open in browser" when the source fails
   Uint8List? _cover;
-  Gap?
-  _gapAhead; // first gap after this chapter, if the detector is on
+  Gap? _gapAhead; // first gap after this chapter, if the detector is on
   bool _autoAdvance = true;
   ScrollController? _scroll;
   bool _finished = false; // already marked this chapter as read
@@ -59,7 +59,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   // Screen 44 defaults: follow the app theme, margins, justify, progress footer.
   bool _follow = false, _justify = false, _showProgress = true;
-  // Páginas mode (a tap advances one screen) and hold to see the original.
+  // Pages mode (a tap advances one screen) and hold to see the original.
   bool _pages = false, _hold = true, _peek = false;
   int _margin = 1;
   ReaderPalette get _p =>
@@ -161,19 +161,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
   }
 
-  bool _retrying =
-      false; // retrying, with the error card still on screen
+  bool _retrying = false; // retrying, with the error card still on screen
 
   Future<void> _load({bool retried = false}) async {
-    // After a failure, the card stays and the button becomes "Tentando…".
+    // After a failure, the card stays and the button becomes "Trying…".
     setState(() => _retrying = _failed);
     try {
       var chapter = await db.chapter(widget.novelId, widget.ord);
-      if (chapter == null) throw ParseException('capítulo removido');
+      if (chapter == null) throw ParseException(t('chapter removed'));
       _chapterUrl = chapter.url;
       if (chapter.content == null) {
         final owner = await db.novel(widget.novelId);
-        if (owner == null) throw ParseException('obra removida');
+        if (owner == null) throw ParseException(t('novel removed'));
         final content = await sourceOf(owner).chapter(chapter.url);
         await db.saveContent(chapter.id, content.text, published: content.date);
         chapter = await db.chapter(widget.novelId, widget.ord);
@@ -211,7 +210,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _showProgress = await db.getSetting(readerProgressKey) != '0';
       _margin = (int.tryParse(await db.getSetting(readerMarginKey) ?? '') ?? 1)
           .clamp(0, 2);
-      // Perfil settings: keep the screen on and delete what has been read.
+      // Profile settings: keep the screen on and delete what has been read.
       if (await db.getSetting(keepScreenOnKey) != '0') WakelockPlus.enable();
       if (await db.getSetting(autoDeleteReadKey) == '1') {
         await db.clearReadContent(widget.novelId);
@@ -276,14 +275,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         setState(() {
           _retrying = false;
           _failed = true;
-          final name = sourceRegistry.byId(sourceId ?? '')?.name ?? 'A fonte';
+          final name =
+              sourceRegistry.byId(sourceId ?? '')?.name ?? t('The source');
           _error = switch (e) {
-            SourceMissing() =>
-              'Esta obra está sem fonte: só abrem os capítulos já baixados. '
-                  'Adicione a fonte de novo em Configurações → Fontes.',
-            FetchException(:final message) => '$name não respondeu\n$message',
-            ParseException(:final message) => '$name não respondeu\n$message',
-            _ => '$name não respondeu\n$e',
+            SourceMissing() => t(
+              'This novel has no source: only chapters already downloaded open. '
+              'Add the source again in Settings → Sources.',
+            ),
+            FetchException(:final message) =>
+              '${t('{name} did not respond', {'name': name})}\n$message',
+            ParseException(:final message) =>
+              '${t('{name} did not respond', {'name': name})}\n$message',
+            _ => '${t('{name} did not respond', {'name': name})}\n$e',
           };
         });
       }
@@ -328,7 +331,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final translate = await currentTranslator(db);
     if (!mounted) return;
     if (translate == null) {
-      _say('Escolha um tradutor em Perfil › Tradução dos capítulos');
+      _say(t('Choose a translator in Profile › Chapter translation'));
       return;
     }
     setState(() => _translating = true);
@@ -351,7 +354,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _warmNext();
       }
     } on Exception catch (e) {
-      _say('Não deu para traduzir: ${e is TranslateException ? e.message : e}');
+      _say(
+        t('Could not translate: {error}', {
+          'error': e is TranslateException ? e.message : e,
+        }),
+      );
     } finally {
       if (mounted) {
         setState(() {
@@ -400,7 +407,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         }
         await db.saveTranslation(row.id, await translate(content));
       } on Exception catch (e) {
-        await db.addLog('AVISO', 'Tradução', 'próximo capítulo: $e');
+        await db.addLog(
+          logWarning,
+          t('Translation'),
+          t('next chapter: {error}', {'error': e}),
+        );
       }
     }();
     inFlightTranslations[row.id] = job;
@@ -552,20 +563,20 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 SizedBox(height: 18),
                 Row(
                   children: [
-                    for (final (i, t) in readerPalettes.indexed) ...[
+                    for (final (i, th) in readerPalettes.indexed) ...[
                       if (i > 0) SizedBox(width: 10),
                       Expanded(
                         child: Semantics(
                           button: true,
                           selected: i == _theme,
-                          label: 'Tema ${t.label}',
+                          label: t('{name} theme', {'name': th.name}),
                           child: GestureDetector(
                             onTap: () =>
-                                change(_themeKey, t.label, () => _theme = i),
+                                change(_themeKey, th.label, () => _theme = i),
                             child: Container(
                               height: 66,
                               decoration: BoxDecoration(
-                                color: t.bg,
+                                color: th.bg,
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
                                   color: i == _theme ? accent : p.line,
@@ -581,16 +592,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                       style: GoogleFonts.instrumentSerif(
                                         fontSize: 24,
                                         height: 1,
-                                        color: t.fg,
+                                        color: th.fg,
                                       ),
                                     ),
                                     SizedBox(height: 1),
                                     Text(
-                                      t.label,
+                                      th.name,
                                       style: TextStyle(
                                         fontSize: 11.5,
                                         fontWeight: FontWeight.w600,
-                                        color: t.fg,
+                                        color: th.fg,
                                       ),
                                     ),
                                   ],
@@ -605,7 +616,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 ),
                 SizedBox(height: 18),
                 row(
-                  'Tamanho',
+                  t('Size'),
                   DecoratedBox(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(22),
@@ -614,7 +625,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        sizeStep('Diminuir letra', 14, -2),
+                        sizeStep(t('Smaller text'), 14, -2),
                         SizedBox(
                           width: 30,
                           child: Text(
@@ -628,19 +639,19 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             ),
                           ),
                         ),
-                        sizeStep('Aumentar letra', 21, 2),
+                        sizeStep(t('Larger text'), 21, 2),
                       ],
                     ),
                   ),
                 ),
                 SizedBox(height: 18),
                 row(
-                  'Fonte',
+                  t('Font'),
                   Row(
                     children: [
                       for (final (serif, label) in [
-                        (true, 'Serifada'),
-                        (false, 'Sem serifa'),
+                        (true, t('Serif')),
+                        (false, t('Sans serif')),
                       ]) ...[
                         if (!serif) SizedBox(width: 8),
                         GestureDetector(
@@ -668,13 +679,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 ),
                 SizedBox(height: 18),
                 row(
-                  'Espaçamento',
+                  t('Spacing'),
                   Row(
                     children: [
                       for (final (i, (icon, label)) in [
-                        (Symbols.density_small_rounded, 'Espaçamento apertado'),
-                        (Symbols.density_medium_rounded, 'Espaçamento médio'),
-                        (Symbols.density_large_rounded, 'Espaçamento folgado'),
+                        (Symbols.density_small_rounded, t('Tight spacing')),
+                        (Symbols.density_medium_rounded, t('Medium spacing')),
+                        (Symbols.density_large_rounded, t('Loose spacing')),
                       ].indexed) ...[
                         if (i > 0) SizedBox(width: 8),
                         GestureDetector(
@@ -714,7 +725,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Traduzir para português',
+                              t('Translate to Portuguese'),
                               style: TextStyle(
                                 fontSize: 14.5,
                                 fontWeight: FontWeight.w500,
@@ -722,7 +733,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                               ),
                             ),
                             Text(
-                              'Original em inglês · tradução automática',
+                              t('Original in English · machine translation'),
                               style: TextStyle(fontSize: 12.5, color: p.mute),
                             ),
                           ],
@@ -760,7 +771,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       children: [
         IconButton(
           icon: Icon(Symbols.arrow_back_rounded, color: p.fg),
-          tooltip: 'Voltar',
+          tooltip: t('Back'),
           onPressed: () => Navigator.pop(context),
         ),
         Expanded(
@@ -774,7 +785,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 style: TextStyle(fontSize: 12, color: p.mute),
               ),
               Text(
-                'Cap. ${widget.ord}${chapter == null ? '' : ' · ${chapter.title}'}',
+                '${t('Ch. {n}', {'n': widget.ord})}${chapter == null ? '' : ' · ${chapter.title}'}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -788,7 +799,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ),
         Semantics(
           button: true,
-          label: 'Ajustes de leitura',
+          label: t('Reading settings'),
           child: InkWell(
             customBorder: StadiumBorder(),
             onTap: chapter == null ? null : _appearance,
@@ -831,16 +842,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             Expanded(
               child: Text(
                 _translating
-                    ? 'Traduzindo…'
+                    ? t('Translating…')
                     : _translated
-                    ? 'Traduzido do inglês'
-                    : 'Original em inglês',
+                    ? t('Translated from English')
+                    : t('Original in English'),
                 style: TextStyle(fontSize: 12.5, color: p.mute),
               ),
             ),
             if (!_translating)
               Text(
-                _translated ? 'Ver original' : 'Traduzir',
+                _translated ? t('View original') : t('Translate'),
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
@@ -885,7 +896,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             ),
             SizedBox(height: 12),
             Text(
-              'Não deu para carregar o cap. ${widget.ord}',
+              t('Could not load ch. {n}', {'n': widget.ord}),
               textAlign: TextAlign.center,
               style: GoogleFonts.instrumentSerif(
                 fontSize: 27,
@@ -926,7 +937,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     ),
                     SizedBox(width: 10),
                     Text(
-                      'Tentando…',
+                      t('Trying…'),
                       style: TextStyle(fontSize: 15, color: p.fg),
                     ),
                   ],
@@ -935,7 +946,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             else
               FilledButton.icon(
                 icon: Icon(Symbols.refresh_rounded, size: 20),
-                label: Text('Tentar de novo'),
+                label: Text(t('Try again')),
                 onPressed: () => _load(),
               ),
             // The original page, to see what the site is responding.
@@ -943,7 +954,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               TextButton.icon(
                 style: TextButton.styleFrom(foregroundColor: p.mute),
                 icon: Icon(Symbols.open_in_browser_rounded, size: 18),
-                label: Text('Abrir no navegador'),
+                label: Text(t('Open in browser')),
                 onPressed: () => openInBrowser(context, _chapterUrl),
               ),
           ],
@@ -977,7 +988,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ),
         SizedBox(height: 18),
         Text(
-          'FIM DO',
+          t('END OF'),
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 11,
@@ -988,7 +999,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ),
         SizedBox(height: 6),
         Text(
-          'Capítulo ${widget.ord}',
+          t('Chapter {n}', {'n': widget.ord}),
           textAlign: TextAlign.center,
           style: GoogleFonts.instrumentSerif(
             fontSize: 52,
@@ -1007,7 +1018,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         if (next != null) ...[
           SizedBox(height: 30),
           Text(
-            'PRÓXIMO',
+            t('NEXT'),
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w700,
@@ -1039,7 +1050,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Cap. ${next.ord} · ${next.title}',
+                        '${t('Ch. {n}', {'n': next.ord})} · ${next.title}',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -1061,7 +1072,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                   ),
                                   SizedBox(width: 3),
                                   Text(
-                                    'Baixado',
+                                    t('Available offline'),
                                     style: TextStyle(
                                       fontSize: 11.5,
                                       fontWeight: FontWeight.w600,
@@ -1071,7 +1082,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 ],
                               )
                             : Text(
-                                'Precisa de internet',
+                                t('Needs internet'),
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w600,
@@ -1099,8 +1110,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   Expanded(
                     child: Text(
                       gap.count == 1
-                          ? 'Mais à frente, o cap. ${gap.from} está faltando nesta fonte.'
-                          : 'Mais à frente, os caps. ${gap.from}–${gap.to} estão faltando nesta fonte.',
+                          ? t(
+                              'Further ahead, ch. {n} is missing from this source.',
+                              {'n': gap.from},
+                            )
+                          : t(
+                              'Further ahead, chs. {from}–{to} are missing from this source.',
+                              {'from': gap.from, 'to': gap.to},
+                            ),
                       style: TextStyle(fontSize: 12.5, color: p.fg),
                     ),
                   ),
@@ -1113,7 +1130,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         if (next != null) ...[
           FilledButton.icon(
             icon: Icon(Symbols.play_arrow_rounded, size: 20),
-            label: Text('Ler cap. ${next.ord}'),
+            label: Text(t('Read ch. {n}', {'n': next.ord})),
             onPressed: () => _go(next.ord),
           ),
           SizedBox(height: 8),
@@ -1127,7 +1144,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             textStyle: uiText(fontSize: 15, fontWeight: FontWeight.w600),
           ),
           onPressed: () => Navigator.pop(context),
-          child: Text('Voltar à obra'),
+          child: Text(t('Back to the novel')),
         ),
         if (widget.ord > 1)
           TextButton(
@@ -1136,7 +1153,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               foregroundColor: p.mute,
             ),
             onPressed: () => _go(widget.ord - 1),
-            child: Text('Capítulo anterior'),
+            child: Text(t('Previous chapter')),
           ),
         if (next != null) ...[
           SizedBox(height: 6),
@@ -1146,7 +1163,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  'Avançar sozinho no fim',
+                  t('Advance automatically at the end'),
                   style: TextStyle(fontSize: 14.5, color: p.fg),
                 ),
               ),
@@ -1164,7 +1181,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             SizedBox(height: 18),
             Icon(Symbols.keyboard_arrow_up_rounded, size: 20, color: p.mute),
             Text(
-              'Puxe para cima para continuar',
+              t('Pull up to continue'),
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: p.mute),
             ),
@@ -1203,7 +1220,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               onLongPressCancel: _translated && _hold
                   ? () => setState(() => _peek = false)
                   : null,
-              // Páginas mode: right side advances one screen, left side goes back.
+              // Pages mode: right side advances one screen, left side goes back.
               onTapUp: _pages ? _turnPage : null,
               child: SingleChildScrollView(
                 controller: _scroll,
@@ -1219,7 +1236,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'CAPÍTULO ${widget.ord}',
+                      t('CHAPTER {n}', {'n': widget.ord}),
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
@@ -1300,8 +1317,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           ),
                           Text(
                             minutes <= 0
-                                ? 'Fim do capítulo'
-                                : '$minutes min ${minutes == 1 ? 'restante' : 'restantes'} no capítulo',
+                                ? t('End of the chapter')
+                                : minutes == 1
+                                ? t('1 min left in the chapter')
+                                : t('{n} min left in the chapter', {
+                                    'n': minutes,
+                                  }),
                             style: TextStyle(fontSize: 12, color: p.mute),
                           ),
                         ],

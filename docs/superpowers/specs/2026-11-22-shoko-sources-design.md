@@ -62,7 +62,7 @@ repository, and it serves as a reference for the contract).
 
 ```dart
 abstract class Source {
-  String get id;      // stable, unique: "freewebnovel", "repo.exemplo/minha"
+  String get id;      // stable, unique: "freewebnovel", "repo.example/mine"
   String get name;
   String get lang;    // "en", "pt-BR"…
   Future<List<SearchResult>> search(String query);
@@ -107,8 +107,8 @@ fields, maximum size, and chapter URLs within the declared origins.
 A `.json` over HTTPS:
 
 ```json
-{ "name": "Fontes do Fulano",
-  "sources": [ { "id": "fulano/site-x", "name": "Site X", "lang": "en",
+{ "name": "Someone's sources",
+  "sources": [ { "id": "someone/site-x", "name": "Site X", "lang": "en",
                  "version": 3, "origins": ["https://site-x.example"],
                  "script": "https://…/site-x.js", "sha256": "…" } ] }
 ```
@@ -131,20 +131,18 @@ database: the source works even if the repository goes offline.
 
 ### Screens
 
-- **Fontes (Sources) (18)**, opened via Configurações → Fontes (Settings →
-  Sources; today "EM BREVE", "COMING SOON"): the notice at the top,
-  "INCLUÍDAS" ("INCLUDED") with freewebnovel, "ADICIONADAS POR VOCÊ" ("ADDED
-  BY YOU") with drag to prioritize, enable/disable and remove; the "Adicionar
-  fonte" ("Add source") sheet with the address field, validation and
-  "Adicionar N fontes" ("Add N sources"). "Catálogo Shoko" ("Shoko catalog")
-  and "Arquivos locais" ("Local files") from the design are left out.
-- **Explorar (Explore)**: the search runs on all enabled sources, in priority
+- **Sources (18)**, opened via Settings → Sources (today "COMING SOON"): the
+  notice at the top, "INCLUDED" with freewebnovel, "ADDED BY YOU" with drag
+  to prioritize, enable/disable and remove; the "Add source" sheet with the
+  address field, validation and "Add N sources". "Shoko catalog" and "Local
+  files" from the design are left out.
+- **Explore**: the search runs on all enabled sources, in priority
   order, and the results appear grouped by source. A source that fails shows
   an error line and doesn't take the others down. Pasting a link still works
   for freewebnovel.
-- **Novel page**: the "Fonte" ("Source") card shows the real source's name.
+- **Novel page**: the "Source" card shows the real source's name.
 - Removing a source with novels in the library: the novels stay, marked as
-  "sem fonte" ("no source") (they don't update or download) until the source
+  "No source" (they don't update or download) until the source
   comes back.
 
 ### Safeguards (what the app mitigates)
@@ -153,8 +151,8 @@ database: the source works even if the repository goes offline.
    key and URLs. There is no way for it to read library, history, PIN or AI
    key.
 2. HTTPS only for repository and script; `sha256` checked at installation.
-3. **No silent update**: a new version of a source appears as "atualização
-   disponível" ("update available") and only comes in when the owner confirms.
+3. **No silent update**: a new version of a source appears as "Version N
+   available" and only comes in when the owner confirms.
 4. What the script returns is treated as **text**, never as executed HTML.
 5. Navigation of the source's WebView restricted to the declared origins. This
    holds the page, not the requests: the WebView doesn't allow preventing a
@@ -162,7 +160,7 @@ database: the source works even if the repository goes offline.
    can send out what it receives** — the search term and the addresses of the
    novels you open in it. Nothing beyond that reaches the script.
 6. Deadline per call and validation of the result; a failure becomes a log
-   entry in Avançado → Registros (Advanced → Logs) with the source's name.
+   entry in Advanced → Error logs with the source's name.
 7. Clear warning when adding: the source's content and code belong to whoever
    maintains it.
 
@@ -180,13 +178,12 @@ Made by me; the owner checks them when reading.
   starts saying which sources asked for verification.
 - **A disabled source** doesn't appear in search, but its novels in the
   library keep opening, checking and downloading. **A removed source** leaves
-  the novels "sem fonte". freewebnovel can be disabled and reordered, not
+  the novels with "No source". freewebnovel can be disabled and reordered, not
   removed.
-- **A source update** is only looked for when the owner opens the Fontes
-  screen or taps "Procurar atualizações" ("Check for updates"). The background
-  task never talks to repositories.
+- **A source update** is only looked for when the owner opens the Sources
+  screen or taps "Check for updates". The background task never talks to repositories.
 - **The backup carries the installed sources** (with the script), so that
-  restoring on another device doesn't leave the novels "sem fonte". The stored
+  restoring on another device doesn't leave the novels with "No source". The stored
   `sha256` applies.
 - **The source's `lang`**: novels from a source in Portuguese don't go through
   automatic translation.
@@ -201,8 +198,8 @@ Made by me; the owner checks them when reading.
   If `afterUrl` no longer exists in the source, the script returns the whole
   list and the app ignores the chapters it already has (uniqueness by URL
   already guarantees it).
-- **Novel address**: `novel()` can return `url`; without it, the "Copiar link"
-  ("Copy link") button disappears for that novel.
+- **Novel address**: `novel()` can return `url`; without it, the "Copy the novel
+  link" button disappears for that novel.
 - **freewebnovel has a row in `sources`** (without script, marked as factory),
   to enable/disable and order the same way as the others.
 - **A frozen source doesn't delay the whole check**: after two consecutive

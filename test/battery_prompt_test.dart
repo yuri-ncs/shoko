@@ -15,7 +15,7 @@ void main() {
     expect(staleLabel(now.subtract(const Duration(days: 2)), now), isNull);
     expect(
       staleLabel(now.subtract(const Duration(days: 3)), now),
-      'checado há 3 dias',
+      'checked 3 days ago',
     );
   });
 }

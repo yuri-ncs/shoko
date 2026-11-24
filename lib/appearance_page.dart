@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'l10n.dart';
 import 'main.dart' show db;
 import 'theme.dart';
 
@@ -10,11 +11,11 @@ import 'theme.dart';
 /// The icon switches instantly via an activity alias (`shoko/window` channel).
 const appIconKey = 'app_icon';
 
-/// (label, Android alias, file). Retícula stays out until the artwork arrives.
+/// (label, Android alias, file). The Retícula icon stays out until the artwork arrives.
 const appIcons = [
   ('Editorial', 'Editorial', 'editorial'),
   ('Coral', 'Coral', 'coral'),
-  ('Marcador', 'Marcador', 'marcador'),
+  ('Bookmark', 'Marcador', 'marcador'),
   ('書庫', 'Kanji', 'kanji'),
 ];
 
@@ -87,7 +88,7 @@ class _AppearancePageState extends State<AppearancePage> {
                   style: GoogleFonts.instrumentSerif(fontSize: 26, height: 1),
                 ),
                 Text(
-                  'prévia',
+                  t('preview'),
                   style: TextStyle(
                     fontSize: 10.5,
                     fontFamily: 'monospace',
@@ -119,7 +120,7 @@ class _AppearancePageState extends State<AppearancePage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'NOVEL · CAP. 128',
+                          t('NOVEL · CH. 128'),
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w700,
@@ -128,8 +129,8 @@ class _AppearancePageState extends State<AppearancePage> {
                           ),
                         ),
                         const SizedBox(height: 3),
-                        const Text(
-                          'Título da obra',
+                        Text(
+                          t('Novel title'),
                           style: TextStyle(
                             fontSize: 14.5,
                             fontWeight: FontWeight.w600,
@@ -207,8 +208,8 @@ class _AppearancePageState extends State<AppearancePage> {
                           ),
                           if (i == 0) ...[
                             const SizedBox(width: 4),
-                            const Text(
-                              'Início',
+                            Text(
+                              t('Home'),
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
@@ -228,14 +229,15 @@ class _AppearancePageState extends State<AppearancePage> {
     );
   }
 
-  Widget _themeTile((String, String, String, IconData, String) t) {
-    final (id, label, sub, icon, _) = t;
+  Widget _themeTile((String, String, String, IconData, String) e) {
+    final (id, labelKey, subKey, icon, _) = e;
+    final label = t(labelKey), sub = t(subKey);
     final own = paletteFor(id, MediaQuery.platformBrightnessOf(context));
     final on = id == appThemeId;
     return Semantics(
       button: true,
       selected: on,
-      label: 'Tema $label, $sub',
+      label: t('{name} theme, {sub}', {'name': label, 'sub': sub}),
       child: Press(
         child: GestureDetector(
           onTap: () => _apply(theme: id),
@@ -295,7 +297,7 @@ class _AppearancePageState extends State<AppearancePage> {
   @override
   Widget build(BuildContext context) {
     final p = palette;
-    final note = appThemes.firstWhere((t) => t.$1 == appThemeId).$5;
+    final note = t(appThemes.firstWhere((e) => e.$1 == appThemeId).$5);
     return Scaffold(
       body: SafeArea(
         child: ListView(
@@ -307,11 +309,11 @@ class _AppearancePageState extends State<AppearancePage> {
                 children: [
                   IconButton(
                     icon: const Icon(Symbols.arrow_back_rounded),
-                    tooltip: 'Voltar',
+                    tooltip: t('Back'),
                     onPressed: () => Navigator.pop(context),
                   ),
                   Text(
-                    'Aparência',
+                    t('Appearance'),
                     style: GoogleFonts.instrumentSerif(
                       fontSize: 34,
                       height: 1.1,
@@ -321,9 +323,9 @@ class _AppearancePageState extends State<AppearancePage> {
               ),
             ),
             _preview(),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(22, 26, 22, 10),
-              child: Kicker('TEMA DO APP'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 26, 22, 10),
+              child: Kicker(t('APP THEME')),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -341,7 +343,9 @@ class _AppearancePageState extends State<AppearancePage> {
               padding: const EdgeInsets.fromLTRB(22, 10, 22, 0),
               child: Text(
                 appThemeId == 'system'
-                    ? '$note — agora: ${p.light ? 'claro' : 'escuro'}'
+                    ? p.light
+                          ? t('{note} — now: light', {'note': note})
+                          : t('{note} — now: dark', {'note': note})
                     : note,
                 style: TextStyle(fontSize: 12.5, color: p.muted),
               ),
@@ -351,9 +355,9 @@ class _AppearancePageState extends State<AppearancePage> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Kicker('COR DE DESTAQUE'),
+                  Kicker(t('ACCENT COLOR')),
                   Text(
-                    accentName,
+                    storedLabel(accentName),
                     style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
@@ -371,7 +375,7 @@ class _AppearancePageState extends State<AppearancePage> {
                     Semantics(
                       button: true,
                       selected: label == accentName,
-                      label: 'Destaque $label',
+                      label: t('{name} accent', {'name': storedLabel(label)}),
                       child: Press(
                         child: GestureDetector(
                           onTap: () => _apply(accentLabel: label),
@@ -408,9 +412,9 @@ class _AppearancePageState extends State<AppearancePage> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Kicker('ÍCONE DO APP'),
+                  Kicker(t('APP ICON')),
                   Text(
-                    appIcons.firstWhere((i) => i.$2 == _icon).$1,
+                    t(appIcons.firstWhere((i) => i.$2 == _icon).$1),
                     style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
@@ -428,7 +432,7 @@ class _AppearancePageState extends State<AppearancePage> {
                     Semantics(
                       button: true,
                       selected: alias == _icon,
-                      label: 'Ícone $label',
+                      label: t('{name} icon', {'name': t(label)}),
                       child: Press(
                         child: GestureDetector(
                           onTap: () => _setIcon(alias),
@@ -462,7 +466,7 @@ class _AppearancePageState extends State<AppearancePage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 10, 22, 0),
               child: Text(
-                'Troca o ícone da tela inicial na hora.',
+                t('Changes the home screen icon right away.'),
                 style: TextStyle(fontSize: 12.5, height: 1.45, color: p.muted),
               ),
             ),

@@ -3,19 +3,20 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'db.dart';
+import 'l10n.dart';
 import 'main.dart' show db;
 import 'notifications_page.dart';
 import 'novel_page.dart';
 import 'theme.dart';
 
 const _filters = [
-  ('Tudo', null),
-  ('Capítulos', 'chapters'),
+  ('Everything', null),
+  ('Chapters', 'chapters'),
   ('Downloads', 'download'),
-  ('Sistema', 'system'),
+  ('System', 'system'),
 ];
 
-/// Inbox headers: "Hoje", "Esta semana" and "Antes".
+/// Inbox headers: "Today", "This week" and "Earlier".
 String _bucket(DateTime at, DateTime now) {
   final days = DateTime(
     now.year,
@@ -23,52 +24,56 @@ String _bucket(DateTime at, DateTime now) {
     now.day,
   ).difference(DateTime(at.year, at.month, at.day)).inDays;
   return days == 0
-      ? 'Hoje'
+      ? t('Today')
       : days < 7
-      ? 'Esta semana'
-      : 'Antes';
+      ? t('This week')
+      : t('Earlier');
 }
 
-/// Relative time for the row: "agora", "12 min", "2 h" or the day of the week.
+/// Relative time for the row: "now", "12 min", "2 h" or the day of the week.
 String _ago(DateTime at) {
   final d = DateTime.now().difference(at);
-  if (d.inMinutes < 1) return 'agora';
+  if (d.inMinutes < 1) return t('now');
   if (d.inHours < 1) return '${d.inMinutes} min';
   if (d.inHours < 24) return '${d.inHours} h';
   if (d.inDays < 7) {
-    return const ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'][at.weekday -
-        1];
+    return t(
+      const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][at.weekday - 1],
+    );
   }
   return '${at.day.toString().padLeft(2, '0')}/${at.month.toString().padLeft(2, '0')}';
 }
 
-/// "Hoje", "Ontem" or the date, for the inbox headers.
+/// "Today", "Yesterday" or the date, for the inbox headers.
 String dayLabel(DateTime day, DateTime now) {
   final days = DateTime(
     now.year,
     now.month,
     now.day,
   ).difference(DateTime(day.year, day.month, day.day)).inDays;
-  if (days == 0) return 'Hoje';
-  if (days == 1) return 'Ontem';
+  if (days == 0) return t('Today');
+  if (days == 1) return t('Yesterday');
   const months = [
-    'jan',
-    'fev',
-    'mar',
-    'abr',
-    'mai',
-    'jun',
-    'jul',
-    'ago',
-    'set',
-    'out',
-    'nov',
-    'dez',
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
   ];
-  return '${day.day} de ${months[day.month - 1]}';
+  return t('{day} {month}', {
+    'day': day.day,
+    'month': t(months[day.month - 1]),
+  });
 }
 
-/// Screen 17: everything the app notified about, opened from the Início bell.
+/// Screen 17: everything the app notified about, opened from the Home bell.
 class InboxPage extends StatefulWidget {
   const InboxPage({super.key});
 
@@ -142,7 +147,7 @@ class _InboxPageState extends State<InboxPage> {
                   child: Icon(switch (e.kind) {
                     'download' => Symbols.download_done_rounded,
                     'system' =>
-                      e.title.startsWith('Backup')
+                      e.title.toLowerCase().contains('backup')
                           ? Symbols.backup_rounded
                           : Symbols.report_rounded,
                     _ => Symbols.new_releases_rounded,
@@ -213,11 +218,11 @@ class _InboxPageState extends State<InboxPage> {
           children: [
             PageHeader(
               size: 34,
-              'Notificações',
+              t('Notifications'),
               actions: [
                 IconButton(
                   icon: const Icon(Symbols.settings_rounded),
-                  tooltip: 'Ajustes de notificação',
+                  tooltip: t('Notification settings'),
                   onPressed: () => Navigator.push(
                     context,
                     MaterialPageRoute<void>(
@@ -237,7 +242,7 @@ class _InboxPageState extends State<InboxPage> {
                       padding: const EdgeInsets.only(right: 8),
                       child: ChoiceChip(
                         label: Text(
-                          label,
+                          t(label),
                           style: const TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w500,
@@ -268,10 +273,10 @@ class _InboxPageState extends State<InboxPage> {
                 children: [
                   Text(
                     unread == 0
-                        ? 'Tudo lido'
+                        ? t('All read')
                         : unread == 1
-                        ? '1 não lida'
-                        : '$unread não lidas',
+                        ? t('1 unread')
+                        : t('{n} unread', {'n': unread}),
                     style: TextStyle(fontSize: 12.5, color: palette.muted),
                   ),
                   TextButton(
@@ -281,7 +286,7 @@ class _InboxPageState extends State<InboxPage> {
                             await db.markAllEventsRead();
                             await _load();
                           },
-                    child: const Text('Marcar tudo como lido'),
+                    child: Text(t('Mark all as read')),
                   ),
                 ],
               ),
@@ -292,7 +297,9 @@ class _InboxPageState extends State<InboxPage> {
                       child: Padding(
                         padding: const EdgeInsets.all(40),
                         child: Text(
-                          'Nada por aqui ainda. Capítulos novos e downloads concluídos aparecem nesta lista.',
+                          t(
+                            'Nothing here yet. New chapters and finished downloads show up in this list.',
+                          ),
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 13.5,

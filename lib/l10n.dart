@@ -51,3 +51,26 @@ void rebuildAllWidgets() {
 
   WidgetsBinding.instance.rootElement?.visitChildren(rebuild);
 }
+
+// Values saved on devices (database, settings, backups) since before the app
+// had languages. They are identifiers now: compare with these constants and
+// show them through [storedLabel].
+// ponytail: legacy ids kept as stored; a database migration could rename them.
+const readingShelf = 'Lendo', plannedShelf = 'Planejo';
+const finishedShelf = 'Concluídos';
+const logError = 'ERRO', logWarning = 'AVISO', logInfo = 'INFO';
+
+/// The text shown for a stored value: fixed shelves, log levels and accent
+/// names are translated; anything else (a category the owner created) is
+/// shown as it is.
+String storedLabel(String value) => switch (value) {
+  readingShelf => t('Reading'),
+  plannedShelf => t('Planned'),
+  finishedShelf => t('Finished'),
+  logError => t('ERROR'),
+  logWarning => t('WARNING'),
+  'Âmbar' => t('Amber'),
+  'Azul' => t('Blue'),
+  'Lavanda' => t('Lavender'),
+  _ => value,
+};

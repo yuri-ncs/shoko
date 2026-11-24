@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'checker.dart' show notifyIfAllowed;
 import 'db.dart';
+import 'l10n.dart';
 import 'library_page.dart' show coverImage;
 import 'main.dart' show db, navigatorKey, openNovel;
 import 'theme.dart';
@@ -47,7 +48,7 @@ Future<void> announceNew(NovelRow novel, int count) async {
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
   if (overlay == null || !foreground) return notifyIfAllowed(db, novel, count);
   if (_banner != null) return;
-  // The newest chapter gives the banner's title ("Novel · Cap. N").
+  // The newest chapter gives the banner's title ("Novel · Ch. N").
   final chapters = await db.chapters(novel.id);
   final latest = chapters.isEmpty ? null : chapters.first;
   if (_banner != null) return;
@@ -145,8 +146,8 @@ class _NewChaptersBannerState extends State<_NewChaptersBanner> {
                                 children: [
                                   Text(
                                     widget.count == 1
-                                        ? 'NOVO CAPÍTULO'
-                                        : 'NOVOS CAPÍTULOS',
+                                        ? t('NEW CHAPTER')
+                                        : t('NEW CHAPTERS'),
                                     style: TextStyle(
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w700,
@@ -157,7 +158,10 @@ class _NewChaptersBannerState extends State<_NewChaptersBanner> {
                                   Text(
                                     widget.latest == null
                                         ? n.title
-                                        : '${n.title} · Cap. ${widget.latest!.ord}',
+                                        : t('{title} · Ch. {n}', {
+                                            'title': n.title,
+                                            'n': widget.latest!.ord,
+                                          }),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
@@ -169,11 +173,16 @@ class _NewChaptersBannerState extends State<_NewChaptersBanner> {
                                   Text(
                                     widget.latest == null
                                         ? (widget.count == 1
-                                              ? '1 capítulo novo'
-                                              : '${widget.count} capítulos novos')
+                                              ? t('1 new chapter')
+                                              : t('{n} new chapters', {
+                                                  'n': widget.count,
+                                                }))
                                         : widget.count == 1
                                         ? widget.latest!.title
-                                        : '${widget.count} capítulos novos · ${widget.latest!.title}',
+                                        : t('{n} new chapters · {title}', {
+                                            'n': widget.count,
+                                            'title': widget.latest!.title,
+                                          }),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
@@ -199,7 +208,7 @@ class _NewChaptersBannerState extends State<_NewChaptersBanner> {
                                 _dismissBanner();
                                 openNovel(n.id);
                               },
-                              child: const Text('Ler'),
+                              child: Text(t('Read novel')),
                             ),
                             IconButton(
                               icon: Icon(
@@ -207,7 +216,7 @@ class _NewChaptersBannerState extends State<_NewChaptersBanner> {
                                 size: 19,
                                 color: palette.muted,
                               ),
-                              tooltip: 'Dispensar',
+                              tooltip: t('Dismiss'),
                               onPressed: _dismissBanner,
                             ),
                           ],

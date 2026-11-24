@@ -3,6 +3,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import 'l10n.dart';
 import 'settings_page.dart';
 import 'theme.dart';
 
@@ -24,7 +25,10 @@ class _AboutPageState extends State<AboutPage> {
     PackageInfo.fromPlatform().then((info) {
       if (mounted) {
         setState(
-          () => _version = 'Versão ${info.version} (build ${info.buildNumber})',
+          () => _version = t('Version {version} (build {build})', {
+            'version': info.version,
+            'build': info.buildNumber,
+          }),
         );
       }
     });
@@ -36,7 +40,7 @@ class _AboutPageState extends State<AboutPage> {
       child: ListView(
         padding: const EdgeInsets.only(bottom: 40),
         children: [
-          const PageHeader('Sobre'),
+          PageHeader(t('About')),
           const SizedBox(height: 22),
           Center(
             child: ClipRRect(
@@ -45,7 +49,7 @@ class _AboutPageState extends State<AboutPage> {
                 'assets/icon/shoko-editorial-1024.png',
                 width: 76,
                 height: 76,
-                semanticLabel: 'Ícone do Shoko',
+                semanticLabel: t('Shoko icon'),
               ),
             ),
           ),
@@ -76,12 +80,12 @@ class _AboutPageState extends State<AboutPage> {
               style: TextStyle(fontSize: 13, color: palette.muted),
             ),
           ),
-          const GroupTitle('O APP'),
+          GroupTitle(t('THE APP')),
           GroupCard(
             children: [
               SettingRow(
                 Symbols.new_releases_rounded,
-                'Novidades desta versão',
+                t("What's new in this version"),
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute<void>(builder: (_) => const WhatsNewPage()),
@@ -89,34 +93,33 @@ class _AboutPageState extends State<AboutPage> {
               ),
             ],
           ),
-          const GroupTitle('LEGAL'),
+          GroupTitle(t('LEGAL')),
           GroupCard(
             children: [
               SettingRow(
                 Symbols.gavel_rounded,
-                'Termos de uso',
+                t('Terms of use'),
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute<void>(
                     builder: (_) =>
-                        const LegalPage('Termos de uso', LegalPage.terms),
+                        LegalPage(t('Terms of use'), LegalPage.terms),
                   ),
                 ),
               ),
               SettingRow(
                 Symbols.shield_rounded,
-                'Política de privacidade',
+                t('Privacy policy'),
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute<void>(
-                    builder: (_) =>
-                        const LegalPage('Privacidade', LegalPage.privacy),
+                    builder: (_) => LegalPage(t('Privacy'), LegalPage.privacy),
                   ),
                 ),
               ),
               SettingRow(
                 Symbols.code_rounded,
-                'Licenças de código aberto',
+                t('Open-source licenses'),
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute<void>(builder: (_) => const LicensesPage()),
@@ -127,7 +130,7 @@ class _AboutPageState extends State<AboutPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(22, 18, 22, 0),
             child: Text(
-              'O Shoko não hospeda obras de terceiros.\n© 2026 Shoko',
+              t('Shoko does not host third-party works.\n© 2026 Shoko'),
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, height: 1.5, color: shokoDim),
             ),

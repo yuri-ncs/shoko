@@ -43,7 +43,7 @@ async function run(expression) {
 
 await new Promise((ok) => setTimeout(ok, 2500)); // the page finishes opening
 // VERIFY=1: opens the home page first, so the browser gets through the
-// site verification (which in the app is the "Verificação do site" screen).
+// site verification (which in the app is the "Site verification" screen).
 if (process.env.VERIFY) {
   await send('Page.navigate', { url: origin + '/' });
   await new Promise((ok) => setTimeout(ok, 12000));

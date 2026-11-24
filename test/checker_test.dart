@@ -58,7 +58,7 @@ void main() {
       if (crash.contains(slug)) throw Exception('boom');
       if (r.url.pathSegments.length == 3) {
         return http.Response(
-          '<span class="chapter">C</span><div id="article"><p>texto de ${r.url.pathSegments[2]}</p></div>',
+          '<span class="chapter">C</span><div id="article"><p>text of ${r.url.pathSegments[2]}</p></div>',
           200,
         );
       }
@@ -135,11 +135,11 @@ void main() {
   test('notificationText', () {
     expect(
       notificationText('Bollywoods King', 1),
-      'Bollywoods King: 1 capítulo novo',
+      'Bollywoods King: 1 new chapter',
     );
     expect(
       notificationText('Bollywoods King', 2),
-      'Bollywoods King: 2 capítulos novos',
+      'Bollywoods King: 2 new chapters',
     );
   });
 
@@ -182,8 +182,8 @@ void main() {
     final n = await add('a', 5);
     await db.openChapter(n.id, 5);
     await checkAll(db, client: client, gap: Duration.zero);
-    expect((await db.chapter(n.id, 6))!.content, 'texto de chapter-6');
-    expect((await db.chapter(n.id, 7))!.content, 'texto de chapter-7');
+    expect((await db.chapter(n.id, 6))!.content, 'text of chapter-6');
+    expect((await db.chapter(n.id, 7))!.content, 'text of chapter-7');
     expect((await db.chapter(n.id, 5))!.content, isNull);
   });
 
@@ -235,7 +235,7 @@ void main() {
         gap: Duration.zero,
         translate: fake,
       );
-      expect((await db.chapter(n.id, 5))!.translated, 'PT: texto de chapter-5');
+      expect((await db.chapter(n.id, 5))!.translated, 'PT: text of chapter-5');
       expect(calls, 2);
     },
   );
@@ -243,8 +243,7 @@ void main() {
   test('a translation failure does not prevent storing the original', () async {
     site['a'] = 6;
     final n = await add('a', 6);
-    Future<String> broken(String text) async =>
-        throw Exception('servidor desligado');
+    Future<String> broken(String text) async => throw Exception('server off');
     expect(
       await downloadChapters(
         db,
@@ -257,7 +256,7 @@ void main() {
       1,
     );
     final c = (await db.chapter(n.id, 6))!;
-    expect((c.content, c.translated), ('texto de chapter-6', null));
+    expect((c.content, c.translated), ('text of chapter-6', null));
   });
 
   test('new chapters and downloads land in the notification center', () async {
@@ -267,8 +266,8 @@ void main() {
     await checkAll(db, client: client, gap: Duration.zero);
     final events = await db.events();
     expect(events.map((e) => (e.kind, e.body)).toSet(), {
-      ('chapters', '2 capítulos novos'),
-      ('download', '2 capítulos baixados'),
+      ('chapters', '2 new chapters'),
+      ('download', '2 chapters downloaded'),
     });
     expect(events.every((e) => e.novelId == n.id && !e.read), isTrue);
   });
@@ -290,13 +289,13 @@ void main() {
       isFalse,
     ); // Monday
 
-    expect(chapterNotification('Obra', 143, 'A promessa', 128, 15), (
-      'Obra · Cap. 143',
-      '“A promessa” saiu. Você parou no cap. 128 — tem 15 te esperando.',
+    expect(chapterNotification('Novel', 143, 'The promise', 128, 15), (
+      'Novel · Ch. 143',
+      '“The promise” is out. You stopped at ch. 128 — there are 15 waiting for you.',
     ));
     expect(
-      chapterNotification('Obra', 1, 'Início', 0, 1).$2,
-      '“Início” saiu. tem 1 te esperando.',
+      chapterNotification('Novel', 1, 'Beginning', 0, 1).$2,
+      '“Beginning” is out. There is 1 waiting for you.',
     );
   });
 
@@ -323,18 +322,18 @@ void main() {
         return (await db.novel(id))!;
       }
 
-      final ok = _FakeSource('boa', chapters: 3);
-      final bad = _FakeSource('ruim', fails: true);
-      final registry = SourceRegistry()..set([ok, bad], {'boa', 'ruim'});
-      await addTo('boa', 'a');
-      await addTo('sumiu', 'orfa'); // source that is no longer installed
-      await addTo('ruim', 'r1');
-      await addTo('ruim', 'r2');
-      await addTo('ruim', 'r3');
+      final ok = _FakeSource('good', chapters: 3);
+      final bad = _FakeSource('bad', fails: true);
+      final registry = SourceRegistry()..set([ok, bad], {'good', 'bad'});
+      await addTo('good', 'a');
+      await addTo('gone', 'orphan'); // source that is no longer installed
+      await addTo('bad', 'r1');
+      await addTo('bad', 'r2');
+      await addTo('bad', 'r3');
 
       final r = await checkAll(db, registry: registry, gap: Duration.zero);
       expect(r.added.keys.single.slug, 'a');
-      expect(r.added.values.single, 2); // chapters 2 and 3 of the "boa" source
+      expect(r.added.values.single, 2); // chapters 2 and 3 of the "good" source
       expect(r.missing, 1); // the orphan was skipped, not counted as a failure
       expect(r.failed, 3); // the three from the bad source
       expect(
@@ -353,13 +352,13 @@ void main() {
       const NovelInfo('b', 'b', '', 'https://y.example/b/1'),
       const [ChapterRef('C1', 'https://y.example/b/1')],
       t0,
-      source: 'travada',
+      source: 'stuck',
     );
     expect(id, isPositive);
     final registry = SourceRegistry()
-      ..set([_FakeSource('travada', blocked: true)], {'travada'});
+      ..set([_FakeSource('stuck', blocked: true)], {'stuck'});
     final r = await checkAll(db, registry: registry, gap: Duration.zero);
-    expect(r.blockedSources, {'travada'});
+    expect(r.blockedSources, {'stuck'});
     expect(r.blocked, isTrue);
   });
 
@@ -415,9 +414,9 @@ class _FakeSource implements Source {
   @override
   Future<NovelInfo> novel(String key) async {
     calls++;
-    if (isBlocked) throw const FetchException('verificação', blocked: true);
-    if (fails) throw const FetchException('fora do ar');
-    if (broken.contains(key)) throw const ParseException('página mudou');
+    if (isBlocked) throw const FetchException('verification', blocked: true);
+    if (fails) throw const FetchException('down');
+    if (broken.contains(key)) throw const ParseException('page changed');
     return NovelInfo(key, key, '', _url(key, total));
   }
 
@@ -432,7 +431,7 @@ class _FakeSource implements Source {
 
   @override
   Future<ChapterContent> chapter(String url) async =>
-      ChapterContent('C', 'texto de $url');
+      ChapterContent('C', 'text of $url');
   @override
   Future<List<SearchResult>> search(String query) async => const [];
   @override

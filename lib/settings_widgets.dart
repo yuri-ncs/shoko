@@ -2,6 +2,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'l10n.dart';
 import 'main.dart' show db;
 import 'theme.dart';
 
@@ -318,7 +319,7 @@ Future<Set<String>?> pickMany(
                 ? Symbols.check_box_rounded
                 : Symbols.check_box_outline_blank_rounded,
             chosen.contains(label),
-            label,
+            storedLabel(label), // a fixed shelf shows in the app language
             null,
             () => setState(
               () => chosen.contains(label)
@@ -336,7 +337,7 @@ Future<Set<String>?> pickMany(
               textStyle: uiText(fontSize: 15, fontWeight: FontWeight.w600),
             ),
             onPressed: () => Navigator.pop(ctx, chosen),
-            child: const Text('Concluído'),
+            child: Text(t('All done')),
           ),
         ),
       ]),
@@ -365,11 +366,11 @@ Future<String?> askName(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx),
-          child: const Text('Cancelar'),
+          child: Text(t('Cancel')),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(ctx, controller.text),
-          child: const Text('Salvar'),
+          child: Text(t('Save')),
         ),
       ],
     ),

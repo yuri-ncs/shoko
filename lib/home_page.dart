@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'banner.dart';
 import 'db.dart';
 import 'inbox_page.dart';
+import 'l10n.dart';
 import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
 import 'novel_page.dart';
@@ -12,8 +13,8 @@ import 'reader_page.dart';
 import 'shell.dart' show libraryChanged, shellTab;
 import 'theme.dart';
 
-/// Início tab (screen 02): continue reading and new chapters.
-/// The "destaque da semana" depends on a catalog the app doesn't have yet.
+/// Home tab (screen 02): continue reading and new chapters.
+/// The "highlight of the week" depends on a catalog the app doesn't have yet.
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -78,7 +79,7 @@ class _HomePageState extends State<HomePage> {
               textStyle: uiText(fontSize: 13, fontWeight: FontWeight.w500),
             ),
             onPressed: () => shellTab.value = 1,
-            child: Text('Ver tudo'),
+            child: Text(t('See all')),
           ),
       ],
     ),
@@ -88,7 +89,10 @@ class _HomePageState extends State<HomePage> {
     final scheme = Theme.of(context).colorScheme;
     return Semantics(
       button: true,
-      label: 'Continuar ${n.title}, capítulo ${n.pointerOrd}',
+      label: t('Continue {title}, chapter {n}', {
+        'n': n.pointerOrd,
+        'title': n.title,
+      }),
       child: Press(
         child: GestureDetector(
           onTap: () => _push(ReaderPage(novelId: n.id, ord: n.pointerOrd)),
@@ -130,7 +134,7 @@ class _HomePageState extends State<HomePage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'NOVEL · CAP. ${n.pointerOrd}',
+                            t('NOVEL · CH. {n}', {'n': n.pointerOrd}),
                             style: TextStyle(
                               fontSize: 10.5,
                               height: 1.2,
@@ -155,9 +159,11 @@ class _HomePageState extends State<HomePage> {
                           if (!_offline && n.stoppedAt.isNotEmpty) ...[
                             SizedBox(height: 4),
                             Text(
-                              n.stoppedAt == 'Lido'
-                                  ? 'Capítulo lido'
-                                  : '${n.stoppedAt} do capítulo',
+                              n.pointerDone
+                                  ? t('Chapter read')
+                                  : t('{progress} of the chapter', {
+                                      'progress': n.stoppedAt,
+                                    }),
                               style: TextStyle(
                                 fontSize: 12.5,
                                 height: 1.2,
@@ -181,8 +187,8 @@ class _HomePageState extends State<HomePage> {
                                 SizedBox(width: 4),
                                 Text(
                                   n.currentDownloaded
-                                      ? 'Baixado'
-                                      : 'Precisa de internet',
+                                      ? t('Available offline')
+                                      : t('Needs internet'),
                                   style: TextStyle(
                                     fontSize: 12.5,
                                     color: n.currentDownloaded
@@ -272,7 +278,14 @@ class _HomePageState extends State<HomePage> {
                   ),
                   SizedBox(height: 3),
                   Text(
-                    '${n.unread} ${n.unread == 1 ? 'capítulo novo' : 'capítulos novos'} · até o cap. ${n.total}',
+                    n.unread == 1
+                        ? t('1 new chapter · up to ch. {total}', {
+                            'total': n.total,
+                          })
+                        : t('{n} new chapters · up to ch. {total}', {
+                            'n': n.unread,
+                            'total': n.total,
+                          }),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 13, color: muted),
@@ -325,7 +338,7 @@ class _HomePageState extends State<HomePage> {
                 ),
                 IconButton(
                   icon: Icon(Symbols.search_rounded),
-                  tooltip: 'Buscar',
+                  tooltip: t('Search'),
                   onPressed: () => shellTab.value = 2,
                 ),
                 // Bell: opens the inbox; the dot only shows with unread items.
@@ -334,8 +347,8 @@ class _HomePageState extends State<HomePage> {
                     IconButton(
                       icon: Icon(Symbols.notifications_rounded),
                       tooltip: _unread == 0
-                          ? 'Notificações'
-                          : 'Notificações, $_unread não lidas',
+                          ? t('Notifications')
+                          : t('Notifications, {n} unread', {'n': _unread}),
                       onPressed: () => _push(const InboxPage()),
                     ),
                     if (_unread > 0)
@@ -377,14 +390,14 @@ class _HomePageState extends State<HomePage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Sem internet',
+                          t('No internet'),
                           style: TextStyle(
                             fontSize: 14.5,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                         Text(
-                          'Mostrando só o que está baixado',
+                          t('Showing only what is downloaded'),
                           style: TextStyle(
                             fontSize: 12.5,
                             color: scheme.onSurfaceVariant,
@@ -395,13 +408,13 @@ class _HomePageState extends State<HomePage> {
                   ),
                   TextButton(
                     onPressed: checkConnectivity,
-                    child: Text('Tentar'),
+                    child: Text(t('Retry')),
                   ),
                 ],
               ),
             ),
           SizedBox(height: 14),
-          _sectionHeader('Continuar lendo', more: !_offline),
+          _sectionHeader(t('Continue reading'), more: !_offline),
           SizedBox(height: 4),
           if (!_loaded)
             Padding(
@@ -423,7 +436,7 @@ class _HomePageState extends State<HomePage> {
             Padding(
               padding: EdgeInsets.symmetric(horizontal: 22, vertical: 8),
               child: Text(
-                'O que você começar a ler aparece aqui.',
+                t('What you start reading shows up here.'),
                 style: TextStyle(
                   fontSize: 13.5,
                   color: scheme.onSurfaceVariant,
@@ -442,7 +455,7 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
           SizedBox(height: 26),
-          _sectionHeader('Novos capítulos', more: !_offline),
+          _sectionHeader(t('Latest chapters'), more: !_offline),
           if (_offline)
             Padding(
               padding: EdgeInsets.fromLTRB(22, 8, 22, 0),
@@ -451,7 +464,7 @@ class _HomePageState extends State<HomePage> {
                 child: Padding(
                   padding: EdgeInsets.all(18),
                   child: Text(
-                    'As novidades aparecem quando você voltar a ficar online.',
+                    t('What\'s new shows up when you are back online.'),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 13.5,
@@ -466,7 +479,7 @@ class _HomePageState extends State<HomePage> {
             Padding(
               padding: EdgeInsets.symmetric(horizontal: 22, vertical: 8),
               child: Text(
-                'Você está em dia com tudo o que acompanha.',
+                t('You are up to date with everything you follow.'),
                 style: TextStyle(
                   fontSize: 13.5,
                   color: scheme.onSurfaceVariant,

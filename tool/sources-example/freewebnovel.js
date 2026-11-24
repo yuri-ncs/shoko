@@ -1,13 +1,13 @@
 // ==ShokoSource==
-// @id      exemplo/freewebnovel
-// @name    freewebnovel (script de exemplo)
+// @id      example/freewebnovel
+// @name    freewebnovel (example script)
 // @lang    en
 // @version 4
 // @origin  https://freewebnovel.com
 // ==/ShokoSource==
 //
-// The header above lets this file be installed on its own (Fontes →
-// Adicionar fonte → choose a file). In a repository, shoko.json is what
+// The header above lets this file be installed on its own (Sources →
+// Add source → pick a file). In a repository, shoko.json is what
 // counts; keep the two in sync.
 //
 // Shoko example source: freewebnovel.com written as a script.
@@ -41,13 +41,13 @@ async function indexPage(key, page) {
   const url = `${BASE}/novel/${encodeURIComponent(key)}?ajax=chapters&page=${page}&pageSize=${PAGE_SIZE}`;
   const data = JSON.parse(await get(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } }));
   if (data.code !== 200 || typeof data.html !== 'string') {
-    throw new Error('índice de capítulos com formato inesperado');
+    throw new Error('chapter index in an unexpected format');
   }
   const chapters = [...html(data.html).querySelectorAll('a[href]')].map((a) => ({
     title: a.textContent.trim(),
     url: abs(a.getAttribute('href')),
   }));
-  if (chapters.length === 0) throw new Error('índice de capítulos vazio');
+  if (chapters.length === 0) throw new Error('empty chapter index');
   return { chapters, totalPage: parseInt(data.totalPage, 10) || 1 };
 }
 
@@ -66,7 +66,7 @@ function rows(doc) {
 }
 
 registerSource({
-  // Optional: lists for Explorar. Same format as search.
+  // Optional: lists for Explore. Same format as search.
   async popular() { return rows(html(await get(`${BASE}/sort/most-popular`))); },
   async latest() { return rows(html(await get(`${BASE}/sort/latest-release`))); },
 
@@ -84,7 +84,7 @@ registerSource({
     if (throttled(doc)) {
       await new Promise((ok) => setTimeout(ok, 3500));
       doc = await post();
-      if (throttled(doc)) throw new Error('o site pede alguns segundos entre uma busca e outra');
+      if (throttled(doc)) throw new Error('the site asks for a few seconds between searches');
     }
     return rows(doc);
   },
@@ -95,7 +95,7 @@ registerSource({
     const doc = html(await get(url));
     const title = doc.querySelector('h1.tit')?.textContent.trim();
     const latest = meta(doc, 'lastest_chapter_url'); // "lastest": that is how the site spells it
-    if (!title || !latest) throw new Error('página da obra sem título ou último capítulo');
+    if (!title || !latest) throw new Error('novel page without a title or latest chapter');
     const cover = doc.querySelector('div.pic img')?.getAttribute('src');
     return {
       title,
@@ -107,7 +107,7 @@ registerSource({
         .map((p) => p.textContent.trim())
         .filter(Boolean)
         .join('\n\n'),
-      url, // optional: without it the app hides "Copiar link"
+      url, // optional: without it the app hides "Copy the novel link"
     };
   },
 
@@ -140,7 +140,7 @@ registerSource({
     const paragraphs = [...(article?.querySelectorAll('p') || [])]
       .map((p) => p.textContent.trim())
       .filter(Boolean);
-    if (paragraphs.length === 0) throw new Error('capítulo sem texto');
+    if (paragraphs.length === 0) throw new Error('chapter without text');
     const title =
       doc.querySelector('span.chapter')?.textContent.trim() ||
       article.querySelector('h4')?.textContent.trim() ||

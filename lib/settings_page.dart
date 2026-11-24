@@ -20,6 +20,7 @@ import 'db.dart';
 import 'downloads_page.dart' show formatBytes;
 import 'gaps.dart';
 import 'history_page.dart';
+import 'l10n.dart';
 import 'language_page.dart';
 import 'lock.dart';
 import 'main.dart' show db;
@@ -36,7 +37,7 @@ import 'theme.dart';
 import 'translation_settings.dart';
 import 'translator.dart' show translatorKey, writeAiKey;
 
-/// An index row: without [page], the row shows as "EM BREVE".
+/// An index row: without [page], the row shows as "COMING SOON".
 typedef _Entry = (
   String group,
   IconData icon,
@@ -47,7 +48,7 @@ typedef _Entry = (
 
 /// Screen 42: index of all settings; each row leads to its screen.
 class SettingsPage extends StatefulWidget {
-  /// With [header], the screen is the Perfil tab: the header in place of the
+  /// With [header], the screen is the Profile tab: the header in place of the
   /// title, no back button, and space at the bottom for the navigation island.
   final Widget? header;
   const SettingsPage({super.key, this.header});
@@ -57,10 +58,10 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsState extends State<SettingsPage> {
-  String _query = '', _backup = 'Nunca feito', _storage = '', _version = '';
+  String _query = '', _backup = t('Never done'), _storage = '', _version = '';
   int _shelves = defaultShelves.length;
-  String _translator = 'Desligado';
-  String _sources = 'Só a do app';
+  String _translator = t('Off');
+  String _sources = t('Built-in only');
 
   @override
   void initState() {
@@ -77,172 +78,169 @@ class _SettingsState extends State<SettingsPage> {
     final added = (await db.sources()).where((s) => !s.builtin).length;
     if (!mounted) return;
     setState(() {
-      _translator =
-          const {'device': 'No aparelho', 'ai': 'Por IA'}[translator] ??
-          'Desligado';
+      _translator = switch (translator) {
+        'device' => t('On device'),
+        'ai' => t('By AI'),
+        _ => t('Off'),
+      };
       _shelves = shelves.length;
       _sources = added == 0
-          ? 'Só a do app'
-          : '$added ${added == 1 ? 'adicionada' : 'adicionadas'}';
+          ? t('Built-in only')
+          : added == 1
+          ? t('1 added')
+          : t('{n} added', {'n': added});
       _storage = formatBytes(size);
       _version = 'v${info.version}';
+      _backup = t('Never done');
       if (last != null) {
         final days = DateTime.now()
             .difference(DateTime.fromMillisecondsSinceEpoch(last))
             .inDays;
         _backup = days == 0
-            ? 'Último: hoje'
-            : 'Último: há $days ${days == 1 ? 'dia' : 'dias'}';
+            ? t('Last: today')
+            : days == 1
+            ? t('Last: 1 day ago')
+            : t('Last: {n} days ago', {'n': days});
       }
     });
   }
 
   List<_Entry> get _entries => [
     (
-      'GERAL',
+      'GENERAL',
       Symbols.palette_rounded,
-      'Aparência',
-      'Tema, cor de destaque, ícone',
+      'Appearance',
+      t('Theme, accent color, icon'),
       () => const AppearancePage(),
     ),
     (
-      'GERAL',
+      'GENERAL',
       Symbols.language_rounded,
-      'Idioma do app',
-      'Português (Brasil)',
+      'App language',
+      appLang == 'pt' ? 'Português (Brasil)' : 'English',
       () => const LanguagePage(),
     ),
     (
-      'GERAL',
+      'GENERAL',
       Symbols.notifications_rounded,
-      'Notificações',
-      'O quê, quando e de quais obras',
+      'Notifications',
+      t('What, when and for which novels'),
       () => const NotificationsPage(),
     ),
     (
-      'LEITURA',
+      'READING',
       Symbols.auto_stories_rounded,
-      'Leitor de mangá',
-      'Direção, toques, imagem',
+      'Manga reader',
+      t('Direction, taps, image'),
       null,
     ),
     (
-      'LEITURA',
+      'READING',
       Symbols.menu_book_rounded,
-      'Leitor de novel',
-      'Tema, texto, tradução',
+      'Novel reader',
+      t('Theme, text, translation'),
       () => const NovelReaderSettingsPage(),
     ),
     (
-      'LEITURA',
+      'READING',
       Symbols.translate_rounded,
-      'Tradução',
+      'Translation',
       _translator,
       () => const TranslationPage(),
     ),
     (
-      'BIBLIOTECA',
+      'LIBRARY',
       Symbols.book_5_rounded,
-      'Biblioteca',
-      'Atualização e exibição',
+      'Library',
+      t('Updating and display'),
       () => const LibrarySettingsPage(),
     ),
     (
-      'BIBLIOTECA',
+      'LIBRARY',
       Symbols.label_rounded,
-      'Categorias',
-      '$_shelves categorias',
+      'Categories',
+      t('{n} categories', {'n': _shelves}),
       () => const CategoriesPage(),
     ),
     (
-      'BIBLIOTECA',
+      'LIBRARY',
       Symbols.download_rounded,
       'Downloads',
-      'Wi-Fi e automático',
+      t('Wi-Fi and automatic'),
       () => const DownloadSettingsPage(),
     ),
     (
-      'BIBLIOTECA',
+      'LIBRARY',
       Symbols.extension_rounded,
-      'Fontes',
+      'Sources',
       _sources,
       () => const SourcesPage(),
     ),
     (
-      'CONTEÚDO E PRIVACIDADE',
+      'CONTENT AND PRIVACY',
       Symbols.tune_rounded,
-      'Conteúdo e filtros',
-      'Idiomas das obras',
+      'Content and filters',
+      t('Novel languages'),
       () => const ContentPage(),
     ),
     (
-      'CONTEÚDO E PRIVACIDADE',
+      'CONTENT AND PRIVACY',
       Symbols.lock_rounded,
-      'Privacidade e bloqueio',
-      'PIN, categorias ocultas',
+      'Privacy and lock',
+      t('PIN, hidden categories'),
       () => const PrivacyPage(),
     ),
     (
-      'DADOS',
+      'DATA',
       Symbols.backup_rounded,
-      'Backup e restauração',
+      'Backup and restore',
       _backup,
       () => const BackupPage(),
     ),
     (
-      'DADOS',
+      'DATA',
       Symbols.storage_rounded,
-      'Armazenamento',
+      'Storage',
       _storage,
       () => const StoragePage(),
     ),
     (
-      'DADOS',
+      'DATA',
       Symbols.build_rounded,
-      'Avançado',
-      'Registros, navegador, redefinir',
+      'Advanced',
+      t('Logs, browser, reset'),
       () => const AdvancedPage(),
     ),
     (
-      'OUTROS',
+      'OTHER',
       Symbols.sync_alt_rounded,
-      'Rastreamento',
+      'Tracking',
       'MyAnimeList, AniList',
       null,
     ),
     (
-      'OUTROS',
+      'OTHER',
       Symbols.info_rounded,
-      'Sobre o Shoko',
+      'About Shoko',
       _version,
       () => const AboutPage(),
     ),
   ];
 
   /// The order and groups the rows appear in. What doesn't exist yet
-  /// ("em breve") is left out: a row that opens nothing just takes up space.
+  /// ("coming soon") is left out: a row that opens nothing just takes up space.
   static const _layout = {
-    'LEITURA': ['Leitor de novel', 'Tradução'],
-    'BIBLIOTECA': [
-      'Biblioteca',
-      'Categorias',
+    'READING': ['Novel reader', 'Translation'],
+    'LIBRARY': [
+      'Library',
+      'Categories',
       'Downloads',
-      'Fontes',
-      'Conteúdo e filtros',
+      'Sources',
+      'Content and filters',
     ],
-    'APLICATIVO': [
-      'Aparência',
-      'Idioma do app',
-      'Notificações',
-      'Privacidade e bloqueio',
-    ],
-    'SEUS DADOS': [
-      'Histórico',
-      'Backup e restauração',
-      'Armazenamento',
-      'Avançado',
-    ],
-    '': ['Sobre o Shoko'],
+    'APP': ['Appearance', 'App language', 'Notifications', 'Privacy and lock'],
+    'YOUR DATA': ['History', 'Backup and restore', 'Storage', 'Advanced'],
+    '': ['About Shoko'],
   };
 
   List<_Entry> get _arranged {
@@ -252,8 +250,8 @@ class _SettingsState extends State<SettingsPage> {
         (
           '',
           Symbols.history_rounded,
-          'Histórico',
-          'O que você leu, por dia',
+          'History',
+          t('What you read, by day'),
           () => const HistoryPage(),
         ),
       ])
@@ -268,7 +266,8 @@ class _SettingsState extends State<SettingsPage> {
   }
 
   Widget _row(_Entry e) {
-    final (_, icon, label, sub, page) = e;
+    final (_, icon, key, sub, page) = e;
+    final label = t(key);
     if (page != null) {
       return SettingRow(
         icon,
@@ -284,7 +283,7 @@ class _SettingsState extends State<SettingsPage> {
       );
     }
     return Semantics(
-      label: '$label, em breve',
+      label: t('{label}, coming soon', {'label': label}),
       child: ExcludeSemantics(
         child: Opacity(
           opacity: .55,
@@ -320,7 +319,7 @@ class _SettingsState extends State<SettingsPage> {
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    'EM BREVE',
+                    t('COMING SOON'),
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
@@ -342,7 +341,7 @@ class _SettingsState extends State<SettingsPage> {
     final q = _query.trim().toLowerCase();
     final entries = _arranged;
     final found = entries
-        .where((e) => '${e.$3} ${e.$4}'.toLowerCase().contains(q))
+        .where((e) => '${t(e.$3)} ${e.$4}'.toLowerCase().contains(q))
         .toList();
     final groups = <String>[];
     for (final e in entries) {
@@ -354,7 +353,7 @@ class _SettingsState extends State<SettingsPage> {
       child: ListView(
         padding: EdgeInsets.only(bottom: embedded ? 130 : 44),
         children: [
-          widget.header ?? const PageHeader('Configurações', size: 32),
+          widget.header ?? PageHeader(t('Settings'), size: 32),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: TextField(
@@ -362,7 +361,7 @@ class _SettingsState extends State<SettingsPage> {
               textInputAction: TextInputAction.search,
               style: const TextStyle(fontSize: 14.5),
               decoration: InputDecoration(
-                hintText: 'Buscar configuração',
+                hintText: t('Search settings'),
                 hintStyle: TextStyle(fontSize: 14.5, color: shokoDim),
                 prefixIcon: Padding(
                   padding: const EdgeInsets.only(left: 16, right: 10),
@@ -392,7 +391,7 @@ class _SettingsState extends State<SettingsPage> {
               Padding(
                 padding: const EdgeInsets.all(22),
                 child: Text(
-                  'Nenhuma configuração com esse nome.',
+                  t('No setting with that name.'),
                   style: TextStyle(fontSize: 13.5, color: palette.muted),
                 ),
               )
@@ -400,8 +399,8 @@ class _SettingsState extends State<SettingsPage> {
               GroupCard(children: found.map(_row).toList()),
           ] else
             for (final g in groups) ...[
-              // Unnamed group ("Sobre", at the end): just the spacing.
-              if (g.isEmpty) const SizedBox(height: 24) else GroupTitle(g),
+              // Unnamed group ("About", at the end): just the spacing.
+              if (g.isEmpty) const SizedBox(height: 24) else GroupTitle(t(g)),
               GroupCard(
                 children: entries.where((e) => e.$1 == g).map(_row).toList(),
               ),
@@ -457,24 +456,24 @@ class _AdvancedState extends State<AdvancedPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Navegador anunciado'),
+        title: Text(t('Announced browser')),
         content: TextField(
           controller: text,
           autofocus: true,
           maxLines: 4,
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             labelText: 'User-Agent',
-            helperText: 'Vazio = volta ao padrão do aparelho',
+            helperText: t('Empty = back to the device default'),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
+            child: Text(t('Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Salvar'),
+            child: Text(t('Save')),
           ),
         ],
       ),
@@ -511,9 +510,13 @@ class _AdvancedState extends State<AdvancedPage> {
       gaps += found.length;
       for (final g in found) {
         await db.addLog(
-          'AVISO',
-          'Lacunas',
-          '${n.title}: faltam os capítulos ${g.from}–${g.to}',
+          logWarning,
+          t('Gaps'),
+          t('{title}: chapters {from}–{to} are missing', {
+            'title': n.title,
+            'from': g.from,
+            'to': g.to,
+          }),
         );
       }
     }
@@ -521,8 +524,15 @@ class _AdvancedState extends State<AdvancedPage> {
     setState(() => _scanning = false);
     _say(
       gaps == 0
-          ? 'Nenhuma lacuna encontrada'
-          : '$gaps ${gaps == 1 ? 'lacuna' : 'lacunas'} em $works ${works == 1 ? 'obra' : 'obras'} — veja nos registros',
+          ? t('No gaps found')
+          : gaps == 1
+          ? t('1 gap in 1 novel — see the logs')
+          : works == 1
+          ? t('{gaps} gaps in 1 novel — see the logs', {'gaps': gaps})
+          : t('{gaps} gaps in {works} novels — see the logs', {
+              'gaps': gaps,
+              'works': works,
+            }),
     );
   }
 
@@ -531,11 +541,17 @@ class _AdvancedState extends State<AdvancedPage> {
     final logs = await db.logs();
     final text = [
       'Shoko ${info.version}+${info.buildNumber}',
-      'Obras: $_novels · banco: ${formatBytes(await db.fileSize())}',
-      'Tema: $appThemeId · destaque: $accentName',
+      t('Novels: {n} · database: {size}', {
+        'n': _novels,
+        'size': formatBytes(await db.fileSize()),
+      }),
+      t('Theme: {theme} · accent: {accent}', {
+        'theme': appThemeId,
+        'accent': accentName,
+      }),
       '',
       for (final l in logs)
-        '${l.at.toIso8601String()} ${l.level} ${l.source}: ${l.message}',
+        '${l.at.toIso8601String()} ${storedLabel(l.level)} ${l.source}: ${l.message}',
     ].join('\n');
     // System share sheet, with the .txt (copy in Downloads/Shoko).
     final ok = await saveToDownloads(
@@ -544,25 +560,27 @@ class _AdvancedState extends State<AdvancedPage> {
       mime: 'text/plain',
       share: true,
     );
-    if (!ok) _say('Não deu para preparar o arquivo');
+    if (!ok) _say(t("Couldn't prepare the file"));
   }
 
   Future<void> _resetSettings() async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Redefinir configurações?'),
-        content: const Text(
-          'Tema, leitor, downloads e notificações voltam ao padrão. Biblioteca, progresso, categorias e PIN ficam como estão.',
+        title: Text(t('Reset settings?')),
+        content: Text(
+          t(
+            'Theme, reader, downloads and notifications go back to their defaults. Library, progress, categories and PIN stay as they are.',
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
+            child: Text(t('Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Redefinir'),
+            child: Text(t('Reset')),
           ),
         ],
       ),
@@ -573,7 +591,7 @@ class _AdvancedState extends State<AdvancedPage> {
     applyAppearance(theme: 'dark', accentLabel: 'Coral', platform: platform);
     await scheduleDaily(db, changed: true);
     libraryChanged.value++;
-    _say('Configurações redefinidas');
+    _say(t('Settings reset'));
   }
 
   Future<void> _wipe() async {
@@ -595,7 +613,7 @@ class _AdvancedState extends State<AdvancedPage> {
     );
   }
 
-  /// Confirmation sheet for "Apagar todos os dados".
+  /// Confirmation sheet for "Delete all data".
   Future<void> _askWipe() async {
     final choice = await showModalBottomSheet<String>(
       context: context,
@@ -621,11 +639,13 @@ class _AdvancedState extends State<AdvancedPage> {
                 ),
               ),
               Text(
-                'Apagar tudo deste aparelho?',
+                t('Delete everything from this device?'),
                 style: GoogleFonts.instrumentSerif(fontSize: 28, height: 1.05),
               ),
               Text(
-                'Não dá para desfazer. Se quiser guardar algo, faça um backup antes.',
+                t(
+                  "This can't be undone. If you want to keep anything, make a backup first.",
+                ),
                 style: TextStyle(
                   fontSize: 14,
                   height: 1.5,
@@ -640,7 +660,7 @@ class _AdvancedState extends State<AdvancedPage> {
                   textStyle: uiText(fontSize: 15, fontWeight: FontWeight.w600),
                 ),
                 onPressed: () => Navigator.pop(ctx, 'wipe'),
-                child: const Text('Apagar tudo'),
+                child: Text(t('Delete everything')),
               ),
               OutlinedButton(
                 style: OutlinedButton.styleFrom(
@@ -650,7 +670,7 @@ class _AdvancedState extends State<AdvancedPage> {
                   textStyle: uiText(fontSize: 15, fontWeight: FontWeight.w600),
                 ),
                 onPressed: () => Navigator.pop(ctx, 'backup'),
-                child: const Text('Fazer backup antes'),
+                child: Text(t('Back up first')),
               ),
             ],
           ),
@@ -720,14 +740,14 @@ class _AdvancedState extends State<AdvancedPage> {
       child: ListView(
         padding: const EdgeInsets.only(bottom: 44),
         children: [
-          const PageHeader('Avançado', size: 32),
-          const GroupTitle('FERRAMENTAS'),
+          PageHeader(t('Advanced'), size: 32),
+          GroupTitle(t('TOOLS')),
           GroupCard(
             children: [
               _row(
                 Symbols.manage_search_rounded,
-                'Procurar lacunas em tudo',
-                '$_novels ${_novels == 1 ? 'obra' : 'obras'}',
+                t('Look for gaps in everything'),
+                _novels == 1 ? t('1 novel') : t('{n} novels', {'n': _novels}),
                 onTap: _scanGaps,
                 trailing: Container(
                   height: 34,
@@ -738,7 +758,7 @@ class _AdvancedState extends State<AdvancedPage> {
                     border: Border.all(color: palette.ink(.2)),
                   ),
                   child: Text(
-                    _scanning ? 'Rodando…' : 'Rodar',
+                    _scanning ? t('Running…') : t('Run'),
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
@@ -749,26 +769,26 @@ class _AdvancedState extends State<AdvancedPage> {
               ),
               _row(
                 Symbols.cloud_sync_rounded,
-                'Testar checagem em segundo plano',
-                'Roda agora, como a diária; o resultado vai para os registros',
+                t('Test the background check'),
+                t('Runs now, like the daily one; the result goes to the logs'),
                 onTap: () async {
                   await runBackgroundCheckNow();
-                  _say('Checagem pedida — veja os registros em um minuto');
+                  _say(t('Check requested — see the logs in a minute'));
                 },
               ),
               SettingRow(
                 Symbols.public_rounded,
-                'Navegador anunciado',
+                t('Announced browser'),
                 subtitle: _userAgent.isEmpty
                     ? (_defaultUa.isEmpty ? null : _defaultUa)
                     : _userAgent,
-                value: _userAgent.isEmpty ? 'Padrão' : 'Personalizado',
+                value: _userAgent.isEmpty ? t('Default') : t('Custom'),
                 onTap: _editUserAgent,
               ),
               SettingRow(
                 Symbols.receipt_long_rounded,
-                'Registros de erro',
-                value: '$_errorsToday hoje',
+                t('Error logs'),
+                value: t('{n} today', {'n': _errorsToday}),
                 onTap: () async {
                   await Navigator.push(
                     context,
@@ -779,8 +799,8 @@ class _AdvancedState extends State<AdvancedPage> {
               ),
               _row(
                 Symbols.waving_hand_rounded,
-                'Rever a apresentação',
-                'As telas de boas-vindas; não muda nenhum ajuste',
+                t('See the introduction again'),
+                t("The welcome screens; doesn't change any setting"),
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute<void>(
@@ -790,26 +810,26 @@ class _AdvancedState extends State<AdvancedPage> {
               ),
               _row(
                 Symbols.ios_share_rounded,
-                'Exportar diagnóstico',
-                'Abre o compartilhar do sistema',
+                t('Export diagnostics'),
+                t('Opens the system share sheet'),
                 onTap: _exportDiagnostic,
               ),
             ],
           ),
-          const GroupTitle('ZONA DE PERIGO'),
+          GroupTitle(t('DANGER ZONE')),
           GroupCard(
             children: [
               _row(
                 Symbols.settings_backup_restore_rounded,
-                'Redefinir configurações',
-                'Mantém biblioteca e progresso',
+                t('Reset settings'),
+                t('Keeps library and progress'),
                 danger: true,
                 onTap: _resetSettings,
               ),
               _row(
                 Symbols.delete_forever_rounded,
-                'Apagar todos os dados',
-                'Biblioteca, progresso, downloads e ajustes',
+                t('Delete all data'),
+                t('Library, progress, downloads and settings'),
                 danger: true,
                 strong: true,
                 onTap: _askWipe,
@@ -841,7 +861,9 @@ class _LogsState extends State<LogsPage> {
   }
 
   Future<void> _load() async {
-    final logs = await db.logs(level: const [null, 'ERRO', 'AVISO'][_filter]);
+    final logs = await db.logs(
+      level: const [null, logError, logWarning][_filter],
+    );
     if (mounted) setState(() => _logs = logs);
   }
 
@@ -857,12 +879,15 @@ class _LogsState extends State<LogsPage> {
     return days == 0
         ? clock
         : days == 1
-        ? 'ontem $clock'
+        ? t('yesterday {clock}', {'clock': clock})
         : '${two(at.day)}/${two(at.month)} $clock';
   }
 
   String get _text => _logs
-      .map((l) => '${_time(l.at)} ${l.level} ${l.source}: ${l.message}')
+      .map(
+        (l) =>
+            '${_time(l.at)} ${storedLabel(l.level)} ${l.source}: ${l.message}',
+      )
       .join('\n');
 
   void _say(String text) {
@@ -872,8 +897,8 @@ class _LogsState extends State<LogsPage> {
   }
 
   (Color, Color) _colors(String level) => switch (level) {
-    'ERRO' => (shokoDanger.withValues(alpha: .14), shokoDanger),
-    'AVISO' => (
+    logError => (shokoDanger.withValues(alpha: .14), shokoDanger),
+    logWarning => (
       const Color(0xFFE8AA4E).withValues(alpha: .14),
       palette.light ? const Color(0xFF8A5A00) : const Color(0xFFE8AA4E),
     ),
@@ -888,12 +913,12 @@ class _LogsState extends State<LogsPage> {
         child: Column(
           children: [
             PageHeader(
-              'Registros de erro',
+              t('Error logs'),
               size: 32,
               actions: [
                 IconButton(
                   icon: const Icon(Symbols.delete_sweep_rounded),
-                  tooltip: 'Limpar registros',
+                  tooltip: t('Clear logs'),
                   onPressed: () async {
                     await db.clearLogs();
                     await _load();
@@ -903,10 +928,15 @@ class _LogsState extends State<LogsPage> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: SegBar(const ['Tudo', 'Erros', 'Avisos'], _filter, (i) {
-                _filter = i;
-                _load();
-              }, track: palette.surface),
+              child: SegBar(
+                [t('Everything'), t('Errors'), t('Warnings')],
+                _filter,
+                (i) {
+                  _filter = i;
+                  _load();
+                },
+                track: palette.surface,
+              ),
             ),
             Expanded(
               child: Stack(
@@ -915,7 +945,7 @@ class _LogsState extends State<LogsPage> {
                     child: _logs.isEmpty
                         ? Center(
                             child: Text(
-                              'Nenhum registro por aqui.',
+                              t('No logs here.'),
                               style: TextStyle(
                                 fontSize: 13.5,
                                 color: palette.muted,
@@ -956,7 +986,7 @@ class _LogsState extends State<LogsPage> {
                                             ),
                                           ),
                                           child: Text(
-                                            l.level,
+                                            storedLabel(l.level),
                                             style: mono.copyWith(
                                               fontSize: 10,
                                               fontWeight: FontWeight.w700,
@@ -1034,14 +1064,14 @@ class _LogsState extends State<LogsPage> {
                                 Symbols.content_copy_rounded,
                                 size: 19,
                               ),
-                              label: const Text('Copiar'),
+                              label: Text(t('Copy')),
                               onPressed: _logs.isEmpty
                                   ? null
                                   : () async {
                                       await Clipboard.setData(
                                         ClipboardData(text: _text),
                                       );
-                                      _say('Registros copiados');
+                                      _say(t('Logs copied'));
                                     },
                             ),
                           ),
@@ -1060,7 +1090,7 @@ class _LogsState extends State<LogsPage> {
                                 Symbols.ios_share_rounded,
                                 size: 19,
                               ),
-                              label: const Text('Compartilhar'),
+                              label: Text(t('Share')),
                               onPressed: _logs.isEmpty
                                   ? null
                                   : () async {
@@ -1071,7 +1101,7 @@ class _LogsState extends State<LogsPage> {
                                         share: true,
                                       );
                                       if (!ok) {
-                                        _say('Não deu para preparar o arquivo');
+                                        _say(t("Couldn't prepare the file"));
                                       }
                                     },
                             ),
@@ -1100,16 +1130,16 @@ class ChangePinPage extends StatefulWidget {
 
 class _ChangePinState extends State<ChangePinPage> {
   static const _titles = [
-    'Digite o PIN atual',
-    'Escolha o novo PIN',
-    'Confirme o novo PIN',
-    'PIN alterado',
+    'Enter the current PIN',
+    'Choose the new PIN',
+    'Confirm the new PIN',
+    'PIN changed',
   ];
   static const _subs = [
-    'Para confirmar que é você',
-    '4 números',
-    'Digite de novo',
-    'Vale a partir de agora',
+    "To confirm it's you",
+    '4 numbers',
+    'Enter it again',
+    'In effect from now on',
   ];
   int _step = 0;
   String _input = '', _new = '';
@@ -1128,7 +1158,7 @@ class _ChangePinState extends State<ChangePinPage> {
     String? error;
     var step = _step;
     if (step == 0) {
-      typed == await readPin() ? step = 1 : error = 'PIN incorreto';
+      typed == await readPin() ? step = 1 : error = t('Wrong PIN');
     } else if (step == 1) {
       _new = typed;
       step = 2;
@@ -1137,7 +1167,7 @@ class _ChangePinState extends State<ChangePinPage> {
       step = 3;
     } else {
       step = 1;
-      error = 'Os PINs não batem — escolha de novo';
+      error = t("The PINs don't match — choose again");
     }
     if (error != null) HapticFeedback.vibrate();
     if (!mounted) return;
@@ -1156,7 +1186,7 @@ class _ChangePinState extends State<ChangePinPage> {
       body: SafeArea(
         child: Column(
           children: [
-            const PageHeader('Alterar PIN', size: 32),
+            PageHeader(t('Change PIN'), size: 32),
             const SizedBox(height: 34),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -1179,7 +1209,7 @@ class _ChangePinState extends State<ChangePinPage> {
             Semantics(
               liveRegion: true,
               child: Text(
-                _titles[_step],
+                t(_titles[_step]),
                 style: GoogleFonts.instrumentSerif(
                   fontSize: 30,
                   height: 1.1,
@@ -1189,7 +1219,7 @@ class _ChangePinState extends State<ChangePinPage> {
             ),
             const SizedBox(height: 8),
             Text(
-              _error ?? _subs[_step],
+              _error ?? t(_subs[_step]),
               style: TextStyle(
                 fontSize: 13.5,
                 color: _error != null ? shokoDanger : palette.muted,
@@ -1197,7 +1227,7 @@ class _ChangePinState extends State<ChangePinPage> {
             ),
             const SizedBox(height: 22),
             Semantics(
-              label: '${_input.length} de 4 dígitos',
+              label: t('{n} of 4 digits', {'n': _input.length}),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 spacing: 18,
@@ -1273,7 +1303,7 @@ class _ChangePinState extends State<ChangePinPage> {
                                             Symbols.backspace_rounded,
                                             size: 26,
                                             color: shokoSoft,
-                                            semanticLabel: 'Apagar',
+                                            semanticLabel: t('Delete'),
                                           )
                                         : Text(
                                             k,
@@ -1307,7 +1337,7 @@ class _ChangePinState extends State<ChangePinPage> {
                   textStyle: uiText(fontSize: 15, fontWeight: FontWeight.w600),
                 ),
                 onPressed: () => Navigator.pop(context),
-                child: const Text('Concluir'),
+                child: Text(t('Done')),
               ),
             ],
           ],
@@ -1317,7 +1347,7 @@ class _ChangePinState extends State<ChangePinPage> {
   }
 }
 
-/// Screen 52: a legal document; the same template serves Termos and Privacidade.
+/// Screen 52: a legal document; the same template serves Terms and Privacy.
 class LegalPage extends StatelessWidget {
   final String title;
   final List<(String, String)> sections;
@@ -1325,36 +1355,39 @@ class LegalPage extends StatelessWidget {
 
   static const terms = [
     (
-      '1. O que é o Shoko',
-      'Um leitor de novels (e, no futuro, mangás e webtoons). Mostra obras de fontes que você mesmo adicionar.',
+      '1. What Shoko is',
+      'A reader for novels (and, in the future, manga and webtoons). It shows novels from sources you add yourself.',
     ),
     (
-      '2. Conteúdo de terceiros',
-      'O Shoko não hospeda nem distribui obras de fontes externas. Quem adiciona uma fonte é responsável por ela e pelo uso que faz do conteúdo.',
+      '2. Third-party content',
+      'Shoko does not host or distribute works from external sources. Whoever adds a source is responsible for it and for the use they make of the content.',
     ),
     (
-      '3. Seus dados',
-      'Por enquanto tudo fica neste aparelho. Não coletamos sua biblioteca nem seu histórico.',
+      '3. Your data',
+      'For now everything stays on this device. We do not collect your library or your history.',
     ),
-    ('4. Mudanças', 'Avisaremos dentro do app quando estes termos mudarem.'),
+    (
+      '4. Changes',
+      'We will let you know inside the app when these terms change.',
+    ),
   ];
 
   static const privacy = [
     (
-      '1. O que fica no aparelho',
-      'Biblioteca, progresso, histórico, capítulos baixados e ajustes ficam num banco local. O PIN e a chave da IA ficam no cofre do sistema.',
+      '1. What stays on the device',
+      "Library, progress, history, downloaded chapters and settings stay in a local database. The PIN and the AI key stay in the system's secure storage.",
     ),
     (
-      '2. O que sai do aparelho',
-      'Pedidos às fontes que você adicionou, para buscar obras e capítulos. Com a tradução por IA ligada, o texto do capítulo vai para o servidor que você configurou.',
+      '2. What leaves the device',
+      'Requests to the sources you added, to fetch novels and chapters. With AI translation on, the chapter text goes to the server you configured.',
     ),
     (
-      '3. O que não existe',
-      'Conta, anúncios, análise de uso e envio automático de relatórios de erro.',
+      "3. What doesn't exist",
+      'Accounts, ads, usage analytics and automatic error reports.',
     ),
     (
-      '4. Apagar tudo',
-      'Configurações → Avançado → Apagar todos os dados remove tudo deste aparelho.',
+      '4. Deleting everything',
+      'Settings → Advanced → Delete all data removes everything from this device.',
     ),
   ];
 
@@ -1369,7 +1402,7 @@ class LegalPage extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(22, 6, 22, 40),
               children: [
                 Text(
-                  'Versão 1.0 · atualizado em 22 nov 2026',
+                  t('Version 1.0 · updated on Nov 22, 2026'),
                   style: TextStyle(fontSize: 12.5, color: palette.muted),
                 ),
                 Container(
@@ -1383,7 +1416,9 @@ class LegalPage extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
-                    'Rascunho de exemplo — o texto final precisa ser revisado por um advogado.',
+                    t(
+                      'Sample draft — the final text needs to be reviewed by a lawyer.',
+                    ),
                     style: TextStyle(
                       fontSize: 12.5,
                       height: 1.45,
@@ -1397,7 +1432,7 @@ class LegalPage extends StatelessWidget {
                     child: Semantics(
                       header: true,
                       child: Text(
-                        heading,
+                        t(heading),
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
@@ -1406,7 +1441,7 @@ class LegalPage extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    body,
+                    t(body),
                     style: TextStyle(
                       fontSize: 14.5,
                       height: 1.6,
@@ -1426,7 +1461,7 @@ class LegalPage extends StatelessWidget {
 /// Setting with the last version whose release notes the user has seen.
 const seenVersionKey = 'seen_version';
 
-/// Screen 53: what's new in the version; opened from Sobre, shown once after updating.
+/// Screen 53: what's new in the version; opened from About, shown once after updating.
 class WhatsNewPage extends StatelessWidget {
   const WhatsNewPage({super.key});
 
@@ -1434,14 +1469,14 @@ class WhatsNewPage extends StatelessWidget {
   static const releases = [
     (
       '1.0.0',
-      '22 nov 2026',
+      'Nov 22, 2026',
       [
-        'Todas as configurações reunidas numa tela, com busca',
-        'Padrões do leitor de novel com prévia ao vivo',
-        'Categorias: criar, reordenar, renomear e apagar',
-        'Ícones alternativos em Aparência',
-        'Fila de downloads pausável e “Baixar só no Wi-Fi”',
-        'Registros de erro e ferramentas em Avançado',
+        'All settings gathered on one screen, with search',
+        'Novel reader defaults with a live preview',
+        'Categories: create, reorder, rename and delete',
+        'Alternative icons in Appearance',
+        'Pausable download queue and “Download only on Wi-Fi”',
+        'Error logs and tools in Advanced',
       ],
     ),
   ];
@@ -1451,7 +1486,7 @@ class WhatsNewPage extends StatelessWidget {
     body: SafeArea(
       child: Column(
         children: [
-          const PageHeader('Novidades', size: 32),
+          PageHeader(t("What's new"), size: 32),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 40),
@@ -1491,8 +1526,8 @@ class WhatsNewPage extends StatelessWidget {
                                     color: accent,
                                     borderRadius: BorderRadius.circular(6),
                                   ),
-                                  child: const Text(
-                                    'ATUAL',
+                                  child: Text(
+                                    t('CURRENT'),
                                     style: TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.w700,
@@ -1503,7 +1538,7 @@ class WhatsNewPage extends StatelessWidget {
                                 ),
                               const Spacer(),
                               Text(
-                                date,
+                                t(date),
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   color: palette.muted,
@@ -1523,7 +1558,7 @@ class WhatsNewPage extends StatelessWidget {
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
-                                    item,
+                                    t(item),
                                     style: TextStyle(
                                       fontSize: 14,
                                       height: 1.45,
@@ -1590,7 +1625,7 @@ class _LicensesState extends State<LicensesPage> {
       body: SafeArea(
         child: Column(
           children: [
-            const PageHeader('Licenças', size: 32),
+            PageHeader(t('Licenses'), size: 32),
             Expanded(
               child: packages == null
                   ? const Padding(
@@ -1603,7 +1638,9 @@ class _LicensesState extends State<LicensesPage> {
                         Padding(
                           padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
                           child: Text(
-                            '${packages.length} pacotes de código aberto fazem parte do Shoko.',
+                            t('{n} open-source packages are part of Shoko.', {
+                              'n': packages.length,
+                            }),
                             style: TextStyle(
                               fontSize: 12.5,
                               color: palette.muted,
@@ -1617,8 +1654,8 @@ class _LicensesState extends State<LicensesPage> {
                                 Symbols.code_rounded,
                                 e.key,
                                 subtitle: e.value.length == 1
-                                    ? '1 licença'
-                                    : '${e.value.length} licenças',
+                                    ? t('1 license')
+                                    : t('{n} licenses', {'n': e.value.length}),
                                 onTap: () => Navigator.push(
                                   context,
                                   MaterialPageRoute<void>(

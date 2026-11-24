@@ -6,8 +6,8 @@
 // @origin  https://ranobes.top
 // ==/ShokoSource==
 //
-// Ranobes source for Shoko. This file installs on its own (Fontes →
-// Adicionar fonte → choose a file from the device).
+// Ranobes source for Shoko. This file installs on its own (Sources →
+// Add source → pick a file from the device).
 //
 // The site has one domain per language with the same structure: ranobes.top
 // (English) and ranobes.com (Russian). The script uses the domain it runs on,
@@ -36,7 +36,7 @@ async function get(url) {
       // The error flagged `blocked` makes the app offer the verification screen.
       const body = await r.text().catch(() => '');
       if (/Just a moment|Checking your browser|Проверяем браузер|Одну минуту|One moment/i.test(body)) {
-        throw Object.assign(new Error('o site pediu verificação de navegador'), { blocked: true });
+        throw Object.assign(new Error('the site asked for a browser check'), { blocked: true });
       }
       if (attempt < 2) {
         await wait(1500 * (attempt + 1));
@@ -83,9 +83,9 @@ function rows(doc) {
 // `window.__DATA__`, newest to oldest, 25 per page.
 function indexData(html, where) {
   const m = /window\.__DATA__\s*=\s*(\{[\s\S]*?\})\s*;?\s*<\/script>/.exec(html);
-  if (!m) throw new Error('índice de capítulos sem dados (' + where + ')');
+  if (!m) throw new Error('chapter index without data (' + where + ')');
   const data = JSON.parse(m[1]);
-  if (!Array.isArray(data.chapters)) throw new Error('índice de capítulos com formato inesperado');
+  if (!Array.isArray(data.chapters)) throw new Error('chapter index in an unexpected format');
   return {
     pages: parseInt(data.pages_count, 10) || 1,
     chapters: data.chapters.map((c) => ({
@@ -108,7 +108,7 @@ async function indexBase(key) {
     if (html.includes('window.__DATA__')) return { base: direct, first: html };
   }
   const link = (await dom(novelUrl(key))).querySelector('a[href*="/chapters/"]')?.getAttribute('href');
-  if (!link) throw new Error('não achei o índice de capítulos da obra');
+  if (!link) throw new Error("could not find the novel's chapter index");
   const base = abs(link).replace(/(\/chapters\/[^/]+\/).*/, '$1');
   return { base, first: await get(base) };
 }
@@ -119,7 +119,7 @@ registerSource({
     return rows(await dom(`${BASE}/search/${encodeURIComponent(query)}/`));
   },
 
-  // Optional: lists for Explorar.
+  // Optional: lists for Explore.
   async popular() { return rows(await dom(`${BASE}/ranking/`)); },
   async latest() { return rows(await dom(`${BASE}/${SECTION}/`)); },
 
@@ -129,8 +129,8 @@ registerSource({
     const doc = await dom(url);
     const title = ownText(doc.querySelector('h1.title')) || ownText(doc.querySelector('h1'));
     const latest = doc.querySelector('.chapters-scroll-list a.chapter-item')?.getAttribute('href');
-    if (!title) throw new Error('página da obra sem título');
-    if (!latest) throw new Error('esta obra ainda não tem capítulos');
+    if (!title) throw new Error('novel page without a title');
+    if (!latest) throw new Error('this novel has no chapters yet');
     const cover =
       doc.querySelector('.r-fullstory-poster img')?.getAttribute('src') ||
       doc.querySelector('meta[property="og:image"]')?.content;
@@ -159,8 +159,8 @@ registerSource({
   // -> [{ title, url, date }] in ascending order. With afterUrl, only the later ones.
   async chapters(key, afterUrl) {
     const { base, first } = await indexBase(key);
-    const head = indexData(first, 'página 1');
-    const page = async (n) => indexData(await get(`${base}page/${n}/`), 'página ' + n).chapters;
+    const head = indexData(first, 'page 1');
+    const page = async (n) => indexData(await get(`${base}page/${n}/`), 'page ' + n).chapters;
 
     // Only the new ones: the index starts with the most recent, so the first
     // page is almost always enough.
@@ -186,7 +186,7 @@ registerSource({
     const doc = await dom(url);
     // The id really is "arrticle" (with two "r"s) on the site.
     const body = doc.querySelector('#arrticle');
-    if (!body) throw new Error('capítulo sem texto (o site pode exigir login para este)');
+    if (!body) throw new Error('chapter without text (the site may require a login for this one)');
     body.querySelectorAll('script, style, ins, iframe, .adsbygoogle, [class*="banner"]').forEach((e) => e.remove());
     body.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
     const blocks = [...body.querySelectorAll('p')].map((p) => p.textContent);
@@ -195,7 +195,7 @@ registerSource({
       .flatMap((t) => t.split('\n'))
       .map((t) => t.replace(/\s+/g, ' ').trim())
       .filter(Boolean);
-    if (paragraphs.length === 0) throw new Error('capítulo sem texto');
+    if (paragraphs.length === 0) throw new Error('chapter without text');
     return {
       title: ownText(doc.querySelector('h1.title')) || ownText(doc.querySelector('h1')),
       text: paragraphs.join('\n\n'),

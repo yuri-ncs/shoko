@@ -10,7 +10,7 @@ const _sha =
     'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'; // of ''
 
 Map<String, Object?> _source([Map<String, Object?> over = const {}]) => {
-  'id': 'fulano/site-x',
+  'id': 'someone/site-x',
   'name': 'Site X',
   'lang': 'en',
   'version': 3,
@@ -21,17 +21,17 @@ Map<String, Object?> _source([Map<String, Object?> over = const {}]) => {
 };
 
 String _repo(List<Map<String, Object?>> sources) =>
-    jsonEncode({'name': 'Fontes do Fulano', 'sources': sources});
+    jsonEncode({'name': "Someone's sources", 'sources': sources});
 
 void main() {
   group('parseRepo', () {
     test('valid repository', () {
       final repo = parseRepo(_repo([_source()]), _from);
-      expect(repo.name, 'Fontes do Fulano');
+      expect(repo.name, "Someone's sources");
       final s = repo.sources.single;
       expect(
         [s.id, s.name, s.lang, s.version],
-        ['fulano/site-x', 'Site X', 'en', 3],
+        ['someone/site-x', 'Site X', 'en', 3],
       );
       expect(s.origins, ['https://site-x.example']);
       expect(s.scriptUrl.toString(), 'https://repo.example/site-x.js');
@@ -45,7 +45,7 @@ void main() {
         } on RepoException catch (e) {
           return e.message;
         }
-        return 'aceitou';
+        return 'accepted';
       }
 
       expect(
@@ -53,7 +53,7 @@ void main() {
         contains('HTTPS'),
       );
       expect(why('<html>'), contains('JSON'));
-      expect(why('{"name":"x","sources":[]}'), contains('nenhuma fonte'));
+      expect(why('{"name":"x","sources":[]}'), contains('no sources'));
       expect(
         why(
           _repo([
@@ -68,9 +68,9 @@ void main() {
             _source({'id': 'freewebnovel'}),
           ]),
         ),
-        contains('reservado'),
+        contains('reserved'),
       );
-      expect(why(_repo([_source(), _source()])), contains('repetido'));
+      expect(why(_repo([_source(), _source()])), contains('repeated'));
       expect(
         why(
           _repo([
@@ -108,10 +108,10 @@ void main() {
       expect(
         why(
           _repo([
-            _source({'version': 'três'}),
+            _source({'version': 'three'}),
           ]),
         ),
-        contains('formato'),
+        contains('format'),
       );
     });
   });
@@ -119,7 +119,7 @@ void main() {
   test('scriptMatches checks the sha256 of the script', () {
     expect(scriptMatches('', _sha), isTrue);
     expect(scriptMatches('', _sha.toUpperCase()), isTrue);
-    expect(scriptMatches('outro', _sha), isFalse);
+    expect(scriptMatches('other', _sha), isFalse);
   });
 
   group('script result', () {
@@ -136,16 +136,16 @@ void main() {
     test('search', () {
       final r = checkSearch(
         [
-          {'key': 'obra', 'title': 'Obra', 'coverUrl': url('/c.jpg')},
-          {'key': 'sem-capa', 'title': 'Sem capa'},
+          {'key': 'novel', 'title': 'Novel', 'coverUrl': url('/c.jpg')},
+          {'key': 'no-cover', 'title': 'No cover'},
         ],
-        'fulano/site-x',
+        'someone/site-x',
         origins,
       );
-      expect(r.map((x) => x.slug), ['obra', 'sem-capa']);
-      expect(r.first.sourceId, 'fulano/site-x');
+      expect(r.map((x) => x.slug), ['novel', 'no-cover']);
+      expect(r.first.sourceId, 'someone/site-x');
       expect(r.last.coverUrl, '');
-      expect(() => checkSearch({'key': 'x'}, 's', origins), refuses('lista'));
+      expect(() => checkSearch({'key': 'x'}, 's', origins), refuses('a list'));
       expect(
         () => checkSearch(
           [
@@ -169,19 +169,19 @@ void main() {
     test('novel', () {
       final n = checkNovelInfo(
         {
-          'title': 'Obra',
+          'title': 'Novel',
           'coverUrl':
-              'https://outro.example/c.jpg', // outside the origins: no cover
-          'latestChapterUrl': url('/obra/2'),
-          'author': 'Autora',
-          'url': url('/obra'),
+              'https://other.example/c.jpg', // outside the origins: no cover
+          'latestChapterUrl': url('/novel/2'),
+          'author': 'Author',
+          'url': url('/novel'),
         },
-        'obra',
+        'novel',
         origins,
       );
       expect(
         [n.slug, n.title, n.coverUrl, n.author, n.url],
-        ['obra', 'Obra', '', 'Autora', url('/obra')],
+        ['novel', 'Novel', '', 'Author', url('/novel')],
       );
       expect(
         () => checkNovelInfo({'latestChapterUrl': url('/1')}, 'k', origins),
@@ -189,54 +189,54 @@ void main() {
       );
       expect(
         () => checkNovelInfo(
-          {'title': 't', 'latestChapterUrl': 'https://outro.example/1'},
+          {'title': 't', 'latestChapterUrl': 'https://other.example/1'},
           'k',
           origins,
         ),
         refuses('latestChapterUrl'),
       );
-      expect(() => checkNovelInfo('texto', 'k', origins), refuses('objeto'));
+      expect(() => checkNovelInfo('text', 'k', origins), refuses('an object'));
     });
 
     test('chapters', () {
       final list = checkChapters([
-        {'title': 'C1', 'url': url('/obra/1')},
-        {'title': 'C2', 'url': url('/obra/2')},
+        {'title': 'C1', 'url': url('/novel/1')},
+        {'title': 'C2', 'url': url('/novel/2')},
       ], origins);
-      expect(list.map((c) => c.url), [url('/obra/1'), url('/obra/2')]);
+      expect(list.map((c) => c.url), [url('/novel/1'), url('/novel/2')]);
       expect(
         () => checkChapters([
-          {'title': 'C1', 'url': '/obra/1'},
+          {'title': 'C1', 'url': '/novel/1'},
         ], origins),
         refuses('url'),
       );
       expect(
         () => checkChapters([
-          {'title': 'C1', 'url': 'https://outro.example/1'},
+          {'title': 'C1', 'url': 'https://other.example/1'},
         ], origins),
         refuses('url'),
       );
       expect(
         () => checkChapters([
-          {'title': 'C1', 'url': url('/obra/1')},
-          {'title': 'de novo', 'url': url('/obra/1')},
+          {'title': 'C1', 'url': url('/novel/1')},
+          {'title': 'again', 'url': url('/novel/1')},
         ], origins),
-        refuses('repetida'),
+        refuses('repeated'),
       );
     });
 
     test('chapter', () {
-      final c = checkChapter({'title': 'C1', 'text': 'Um.\n\nDois.'});
-      expect([c.title, c.text], ['C1', 'Um.\n\nDois.']);
+      final c = checkChapter({'title': 'C1', 'text': 'One.\n\nTwo.'});
+      expect([c.title, c.text], ['C1', 'One.\n\nTwo.']);
       expect(() => checkChapter({'title': 'C1'}), refuses('text'));
       expect(
         () => checkChapter({'title': 'C1', 'text': '  '}),
-        refuses('vazio'),
+        refuses('empty'),
       );
       expect(
         () =>
             checkChapter({'title': 'C1', 'text': 'x' * (2 * 1024 * 1024 + 1)}),
-        refuses('grande'),
+        refuses('too large'),
       );
     });
   });
@@ -245,15 +245,15 @@ void main() {
     const dir = 'tool/sources-example';
     final repo = parseRepo(
       File('$dir/shoko.json').readAsStringSync(),
-      Uri.parse('https://meu.exemplo/fontes/shoko.json'),
+      Uri.parse('https://my.example/sources/shoko.json'),
     );
     final s = repo.sources.single;
-    expect(s.id, 'exemplo/freewebnovel');
+    expect(s.id, 'example/freewebnovel');
     expect(s.origins, ['https://freewebnovel.com']);
     // Relative path: the script lives next to the .json, wherever that is.
     expect(
       s.scriptUrl.toString(),
-      'https://meu.exemplo/fontes/freewebnovel.js',
+      'https://my.example/sources/freewebnovel.js',
     );
     expect(
       scriptMatches(File('$dir/freewebnovel.js').readAsStringSync(), s.sha256),
@@ -312,7 +312,7 @@ void main() {
     () {
       const script = '''
 // ==ShokoSource==
-// @id      fulano/site-x
+// @id      someone/site-x
 // @name    Site X
 // @lang    pt-BR
 // @version 3
@@ -325,7 +325,7 @@ registerSource({});
       final s = repo.sources.single;
       expect(
         [s.id, s.name, s.lang, s.version],
-        ['fulano/site-x', 'Site X', 'pt-BR', 3],
+        ['someone/site-x', 'Site X', 'pt-BR', 3],
       );
       expect(s.origins, [
         'https://site-x.example',
@@ -339,9 +339,9 @@ registerSource({});
       for (final bad in [
         'registerSource({});',
         script.replaceFirst(RegExp(r'// @id.*\n'), ''),
-        script.replaceFirst('// @version 3', '// @version três'),
+        script.replaceFirst('// @version 3', '// @version three'),
         script.replaceFirst('https://site-x.example', 'http://site-x.example'),
-        script.replaceFirst('fulano/site-x', 'freewebnovel'),
+        script.replaceFirst('someone/site-x', 'freewebnovel'),
       ]) {
         expect(
           () => parseSourceFile(bad, 'site-x.js'),
@@ -395,14 +395,18 @@ registerSource({});
           'date': '2026-03-04T10:00:00Z',
         },
         {'title': 'C2', 'url': 'https://x.example/2', 'date': 1767225600000},
-        {'title': 'C3', 'url': 'https://x.example/3', 'date': 'ontem'},
+        {'title': 'C3', 'url': 'https://x.example/3', 'date': 'yesterday'},
         {'title': 'C4', 'url': 'https://x.example/4'},
       ], origins);
       expect(list[0].date!.toUtc(), DateTime.utc(2026, 3, 4, 10));
       expect(list[1].date!.toUtc(), DateTime.utc(2026, 1, 1));
       expect([list[2].date, list[3].date], [null, null]);
       expect(
-        checkChapter({'title': 'C1', 'text': 'Um.', 'date': '2026-03-04'}).date,
+        checkChapter({
+          'title': 'C1',
+          'text': 'One.',
+          'date': '2026-03-04',
+        }).date,
         DateTime(2026, 3, 4),
       );
     },

@@ -6,8 +6,9 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import 'db.dart';
+import 'l10n.dart';
 
-const defaultShelves = ['Lendo', 'Planejo', 'Concluídos'];
+const defaultShelves = [readingShelf, plannedShelf, finishedShelf];
 const _shelvesKey = 'shelves', _hiddenKey = 'hidden_shelves';
 const alwaysAnonymousKey = 'always_anonymous';
 

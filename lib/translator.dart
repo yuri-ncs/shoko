@@ -11,6 +11,7 @@ import 'package:google_mlkit_translation/google_mlkit_translation.dart';
 import 'package:http/http.dart' as http;
 
 import 'db.dart';
+import 'l10n.dart';
 
 /// Keys in `settings`. The API key stays out of the database (and of the
 /// backup).
@@ -107,7 +108,9 @@ Future<List<String>> aiModels(AiConfig cfg, {http.Client? client}) async {
   if (!base.contains('://')) base = 'https://$base';
   final url = Uri.tryParse('$base/models');
   if (url == null || url.host.isEmpty) {
-    throw TranslateException('endereço da IA inválido: ${cfg.url.trim()}');
+    throw TranslateException(
+      t('invalid AI address: {url}', {'url': cfg.url.trim()}),
+    );
   }
   final c = client ?? http.Client();
   try {
@@ -120,7 +123,9 @@ Future<List<String>> aiModels(AiConfig cfg, {http.Client? client}) async {
         )
         .timeout(const Duration(seconds: 30));
     if (r.statusCode != 200) {
-      throw TranslateException('servidor de IA respondeu HTTP ${r.statusCode}');
+      throw TranslateException(
+        t('AI server answered HTTP {code}', {'code': r.statusCode}),
+      );
     }
     final data = (jsonDecode(utf8.decode(r.bodyBytes)) as Map)['data'] as List;
     return [
@@ -132,7 +137,7 @@ Future<List<String>> aiModels(AiConfig cfg, {http.Client? client}) async {
   } on TranslateException {
     rethrow;
   } on Object catch (e) {
-    throw TranslateException('não deu para listar os modelos: $e');
+    throw TranslateException(t('could not list the models: {e}', {'e': e}));
   } finally {
     if (client == null) c.close();
   }
@@ -160,7 +165,7 @@ Future<String> aiTranslate(
   ],
 }) async {
   if (cfg.url.trim().isEmpty || cfg.model.trim().isEmpty) {
-    throw const TranslateException('endereço ou modelo da IA não configurado');
+    throw TranslateException(t('AI address or model not set'));
   }
   // Accepts the address without "https://", with a trailing slash or with
   // /chat/completions already appended.
@@ -168,7 +173,9 @@ Future<String> aiTranslate(
   if (!base.contains('://')) base = 'https://$base';
   final url = Uri.tryParse('$base/chat/completions');
   if (url == null || url.host.isEmpty) {
-    throw TranslateException('endereço da IA inválido: ${cfg.url.trim()}');
+    throw TranslateException(
+      t('invalid AI address: {url}', {'url': cfg.url.trim()}),
+    );
   }
   // Google's models "think" before answering, which makes the translation
   // much slower without improving it; ask for the minimum. Google only: other
@@ -205,7 +212,9 @@ Future<String> aiTranslate(
           // Object, not Exception: a malformed address or key arrives as an
           // Error and, without this, the request hung with no answer.
         } on Object catch (e) {
-          throw TranslateException('servidor de IA não respondeu: $e');
+          throw TranslateException(
+            t('AI server did not answer: {e}', {'e': e}),
+          );
         }
         // The server rejected asking for less reasoning: go on without it.
         if (r.statusCode == 400 && effort != null) {
@@ -231,7 +240,12 @@ Future<String> aiTranslate(
         }
         if (why.length > 240) why = '${why.substring(0, 240)}…';
         throw TranslateException(
-          'servidor de IA respondeu HTTP ${r.statusCode}${why.trim().isEmpty ? '' : ': ${why.trim()}'}',
+          why.trim().isEmpty
+              ? t('AI server answered HTTP {code}', {'code': r.statusCode})
+              : t('AI server answered HTTP {code}: {why}', {
+                  'code': r.statusCode,
+                  'why': why.trim(),
+                }),
         );
       }
       String? translated;
@@ -244,9 +258,7 @@ Future<String> aiTranslate(
         translated = null;
       }
       if (translated == null || translated.trim().isEmpty) {
-        throw const TranslateException(
-          'resposta da IA fora do formato esperado',
-        );
+        throw TranslateException(t('AI answer not in the expected format'));
       }
       return translated.trim();
     }
@@ -293,7 +305,7 @@ Future<void> ensureDeviceModel() async {
   final models = OnDeviceTranslatorModelManager();
   if (await models.isModelDownloaded(_ptModel)) return;
   if (!await models.downloadModel(_ptModel, isWifiRequired: false)) {
-    throw const TranslateException('não deu para baixar o modelo de tradução');
+    throw TranslateException(t('could not download the translation model'));
   }
 }
 
@@ -322,7 +334,7 @@ Future<String> deviceTranslate(String text) async {
   } on TranslateException {
     rethrow;
   } on Exception catch (e) {
-    throw TranslateException('tradutor do aparelho falhou: $e');
+    throw TranslateException(t('device translator failed: {e}', {'e': e}));
   } finally {
     await translator.close();
   }

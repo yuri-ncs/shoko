@@ -3,6 +3,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'downloads_page.dart' show formatBytes;
+import 'l10n.dart';
 import 'main.dart' show db;
 import 'shell.dart' show libraryChanged, shellTab;
 import 'theme.dart';
@@ -48,18 +49,20 @@ class _StoragePageState extends State<StoragePage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Apagar os capítulos já lidos?'),
-        content: const Text(
-          'O texto é baixado de novo se você reabrir um deles. O progresso não muda.',
+        title: Text(t('Delete the chapters already read?')),
+        content: Text(
+          t(
+            "The text is downloaded again if you reopen one of them. Progress doesn't change.",
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
+            child: Text(t('Cancel')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Apagar'),
+            child: Text(t('Delete')),
           ),
         ],
       ),
@@ -69,9 +72,9 @@ class _StoragePageState extends State<StoragePage> {
     libraryChanged.value++;
     await _load();
     if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('$count capítulo(s) apagado(s)')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(t('{n} chapter(s) deleted', {'n': count}))),
+      );
     }
   }
 
@@ -98,7 +101,7 @@ class _StoragePageState extends State<StoragePage> {
         child: ListView(
           padding: const EdgeInsets.only(bottom: 40),
           children: [
-            const PageHeader('Armazenamento'),
+            PageHeader(t('Storage')),
             Container(
               margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
               padding: const EdgeInsets.all(16),
@@ -122,7 +125,7 @@ class _StoragePageState extends State<StoragePage> {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        'usados pelo Shoko',
+                        t('used by Shoko'),
                         style: TextStyle(fontSize: 13, color: palette.muted),
                       ),
                     ],
@@ -159,17 +162,17 @@ class _StoragePageState extends State<StoragePage> {
                     spacing: 14,
                     runSpacing: 6,
                     children: [
-                      dot(accent, 'Downloads'),
-                      dot(cacheColor, 'Cache'),
-                      dot(palette.muted, 'Dados e backups'),
+                      dot(accent, t('Downloads')),
+                      dot(cacheColor, t('Cache')),
+                      dot(palette.muted, t('Data and backups')),
                     ],
                   ),
                 ],
               ),
             ),
-            const GroupTitle(
-              'CACHE DE IMAGENS',
-              trailing: 'baixa de novo se precisar',
+            GroupTitle(
+              t('IMAGE CACHE'),
+              trailing: t('downloaded again if needed'),
             ),
             GroupCard(
               children: [
@@ -184,8 +187,8 @@ class _StoragePageState extends State<StoragePage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Capas das obras',
+                            Text(
+                              t('Novel covers'),
                               style: TextStyle(fontSize: 15),
                             ),
                             const SizedBox(height: 2),
@@ -215,21 +218,27 @@ class _StoragePageState extends State<StoragePage> {
                             await db.clearCovers();
                             await _load();
                           },
-                          child: const Text('Limpar'),
+                          child: Text(t('Clear')),
                         ),
                     ],
                   ),
                 ),
               ],
             ),
-            const GroupTitle('DOWNLOADS'),
+            GroupTitle(t('DOWNLOADS')),
             GroupCard(
               children: [
                 SettingRow(
                   Symbols.download_done_rounded,
-                  'Capítulos baixados',
-                  subtitle:
-                      '${formatBytes(_downloads)} · $_chapters ${_chapters == 1 ? 'capítulo' : 'capítulos'}',
+                  t('Downloaded chapters'),
+                  subtitle: _chapters == 1
+                      ? t('{size} · 1 chapter', {
+                          'size': formatBytes(_downloads),
+                        })
+                      : t('{size} · {n} chapters', {
+                          'size': formatBytes(_downloads),
+                          'n': _chapters,
+                        }),
                   onTap: () {
                     shellTab.value = 3;
                     Navigator.popUntil(context, (route) => route.isFirst);
@@ -246,14 +255,16 @@ class _StoragePageState extends State<StoragePage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Apagar os que já li',
+                            Text(
+                              t("Delete the ones I've read"),
                               style: TextStyle(fontSize: 15),
                             ),
                             Text(
                               _read == 0
-                                  ? 'Nada para liberar'
-                                  : 'Libera cerca de ${formatBytes(_read)}',
+                                  ? t('Nothing to free')
+                                  : t('Frees about {size}', {
+                                      'size': formatBytes(_read),
+                                    }),
                               style: TextStyle(
                                 fontSize: 12.5,
                                 color: palette.muted,
@@ -274,14 +285,14 @@ class _StoragePageState extends State<StoragePage> {
                           ),
                         ),
                         onPressed: _read == 0 ? null : _clearRead,
-                        child: const Text('Apagar'),
+                        child: Text(t('Delete')),
                       ),
                     ],
                   ),
                 ),
               ],
             ),
-            const GroupTitle('DADOS DO APP'),
+            GroupTitle(t('APP DATA')),
             GroupCard(
               children: [
                 Container(
@@ -295,12 +306,14 @@ class _StoragePageState extends State<StoragePage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Biblioteca, progresso e histórico',
+                            Text(
+                              t('Library, progress and history'),
                               style: TextStyle(fontSize: 15),
                             ),
                             Text(
-                              '${formatBytes(data)} · não dá para limpar aqui — use Backup',
+                              t("{size} · can't be cleared here — use Backup", {
+                                'size': formatBytes(data),
+                              }),
                               style: TextStyle(
                                 fontSize: 12.5,
                                 color: palette.muted,

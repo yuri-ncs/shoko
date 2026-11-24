@@ -9,6 +9,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'db.dart';
+import 'l10n.dart';
 import 'main.dart' show db;
 import 'settings_widgets.dart';
 import 'source_install.dart';
@@ -18,7 +19,7 @@ import 'theme.dart';
 
 /// Screen 18: the sources the novels come from. The app only ships the
 /// built-in one; the user adds others by a repository's address. The design's
-/// "Catálogo Shoko" and "Arquivos locais" don't exist in the app.
+/// "Shoko catalog" and "Local files" don't exist in the app.
 class SourcesPage extends StatefulWidget {
   const SourcesPage({super.key});
 
@@ -60,8 +61,12 @@ class _SourcesState extends State<SourcesPage> {
       SnackBar(
         content: Text(
           n == 0
-              ? 'Nenhuma atualização de fonte'
-              : '$n ${n == 1 ? 'fonte tem' : 'fontes têm'} versão nova: toque nela para atualizar',
+              ? t('No source updates')
+              : n == 1
+              ? t('1 source has a new version: tap it to update')
+              : t('{n} sources have a new version: tap one to update', {
+                  'n': n,
+                }),
         ),
       ),
     );
@@ -95,35 +100,42 @@ class _SourcesState extends State<SourcesPage> {
       await _load();
     } on RepoException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Não atualizou: ${e.message}')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(t('Did not update: {error}', {'error': e.message})),
+        ),
+      );
     }
   }
 
-  /// The source's novels stay in the library, "sem fonte", until it comes back.
+  /// The source's novels stay in the library, "without a source", until it comes back.
   Future<void> _remove(SourceRow row) async {
     final n = await db.novelsOfSource(row.id);
     if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Remover ${row.name}?'),
+        title: Text(t('Remove {name}?', {'name': row.name})),
         content: Text(
           n == 0
-              ? 'Nenhuma obra da sua biblioteca vem desta fonte.'
-              : '$n ${n == 1 ? 'obra fica' : 'obras ficam'} na biblioteca sem fonte: '
-                    'os capítulos baixados continuam abrindo, mas ${n == 1 ? 'ela não atualiza nem baixa' : 'elas não atualizam nem baixam'} '
-                    'até a fonte ser adicionada de novo.',
+              ? t('No novel in your library comes from this source.')
+              : n == 1
+              ? t(
+                  '1 novel stays in the library without a source: the downloaded chapters still open, but it does not update or download until the source is added again.',
+                )
+              : t(
+                  '{n} novels stay in the library without a source: the downloaded chapters still open, but they do not update or download until the source is added again.',
+                  {'n': n},
+                ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancelar'),
+            child: Text(t('Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Remover'),
+            child: Text(t('Remove')),
           ),
         ],
       ),
@@ -170,23 +182,23 @@ class _SourcesState extends State<SourcesPage> {
                 ),
               ),
               line(
-                'SITES QUE ELA USA',
+                t('SITES IT USES'),
                 [for (final o in row.origins) Uri.parse(o).host].join('\n'),
               ),
               line(
-                'REPOSITÓRIO',
+                t('REPOSITORY'),
                 row.repoUrl == '$fileRepo'
-                    ? 'Instalada de arquivos do aparelho (sem atualização automática)'
+                    ? t('Installed from device files (no automatic updates)')
                     : row.repoUrl ?? '—',
               ),
               line(
-                'VERSÃO',
+                t('VERSION'),
                 '${row.version} · ${row.lang.toUpperCase()} · ${row.id}',
               ),
               // The new version may change sites: shown to the user before accepting.
               if (update != null)
                 line(
-                  'A VERSÃO ${update.version} USA',
+                  t('VERSION {version} USES', {'version': update.version}),
                   [
                     for (final o in update.origins) Uri.parse(o).host,
                   ].join('\n'),
@@ -203,7 +215,11 @@ class _SourcesState extends State<SourcesPage> {
                       Navigator.pop(ctx);
                       _update(row, update);
                     },
-                    child: Text('Atualizar para a versão ${update.version}'),
+                    child: Text(
+                      t('Update to version {version}', {
+                        'version': update.version,
+                      }),
+                    ),
                   ),
                 ),
               Padding(
@@ -214,7 +230,7 @@ class _SourcesState extends State<SourcesPage> {
                     minimumSize: const Size.fromHeight(48),
                   ),
                   icon: const Icon(Symbols.delete_rounded, size: 20),
-                  label: const Text('Remover fonte'),
+                  label: Text(t('Remove source')),
                   onPressed: () {
                     Navigator.pop(ctx);
                     _remove(row);
@@ -242,7 +258,9 @@ class _SourcesState extends State<SourcesPage> {
               Text(row.name, style: const TextStyle(fontSize: 15)),
               const SizedBox(height: 2),
               Text(
-                'Novels · ${row.lang.toUpperCase()} · já vem no app',
+                t('Novels · {lang} · built into the app', {
+                  'lang': row.lang.toUpperCase(),
+                }),
                 style: TextStyle(fontSize: 12.5, color: palette.muted),
               ),
             ],
@@ -256,12 +274,18 @@ class _SourcesState extends State<SourcesPage> {
   Widget _added(SourceRow row, int index) {
     final update = _updates[row.id];
     final (dot, status) = _stuck.contains(row.id)
-        ? (shokoDanger, 'Travou o app e foi desligada')
+        ? (shokoDanger, t('Froze the app and was turned off'))
         : update != null
-        ? (accent, 'Versão ${update.version} disponível')
+        ? (
+            accent,
+            t('Version {version} available', {'version': update.version}),
+          )
         : row.enabled
-        ? (shokoSuccess, 'Ativa · versão ${row.version}')
-        : (shokoFaint, 'Fora da busca');
+        ? (
+            shokoSuccess,
+            t('Active · version {version}', {'version': row.version}),
+          )
+        : (shokoFaint, t('Not in search'));
     return Material(
       key: ValueKey(row.id),
       color: palette.surface,
@@ -278,7 +302,7 @@ class _SourcesState extends State<SourcesPage> {
               ReorderableDragStartListener(
                 index: index,
                 child: Semantics(
-                  label: 'Arrastar ${row.name}',
+                  label: t('Drag {name}', {'name': row.name}),
                   child: Icon(
                     Symbols.drag_indicator_rounded,
                     size: 20,
@@ -373,15 +397,15 @@ class _SourcesState extends State<SourcesPage> {
           padding: const EdgeInsets.only(bottom: 44),
           children: [
             PageHeader(
-              'Fontes',
+              t('Sources'),
               actions: [
                 PopupMenuButton<void>(
                   icon: const Icon(Symbols.more_vert_rounded),
-                  tooltip: 'Mais',
+                  tooltip: t('More'),
                   itemBuilder: (_) => [
                     PopupMenuItem(
                       onTap: () => _findUpdates(tell: true),
-                      child: const Text('Procurar atualizações'),
+                      child: Text(t('Check for updates')),
                     ),
                   ],
                 ),
@@ -401,7 +425,9 @@ class _SourcesState extends State<SourcesPage> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'O Shoko não vem com fontes de terceiros. Você adiciona as suas pelo endereço do repositório — e o conteúdo delas é responsabilidade de quem as mantém.',
+                      t(
+                        'Shoko does not ship with third-party sources. You add your own by the repository address — and their content is the responsibility of whoever maintains them.',
+                      ),
                       style: TextStyle(
                         fontSize: 13.5,
                         height: 1.5,
@@ -412,11 +438,11 @@ class _SourcesState extends State<SourcesPage> {
                 ],
               ),
             ),
-            const GroupTitle('INCLUÍDAS'),
+            GroupTitle(t('INCLUDED')),
             GroupCard(children: [for (final r in builtin) _builtin(r)]),
             GroupTitle(
-              'ADICIONADAS POR VOCÊ',
-              trailing: added.length > 1 ? 'arraste para priorizar' : null,
+              t('ADDED BY YOU'),
+              trailing: added.length > 1 ? t('drag to prioritize') : null,
             ),
             GroupCard(
               children: [
@@ -444,7 +470,7 @@ class _SourcesState extends State<SourcesPage> {
                         Icon(Symbols.add_circle_rounded, color: accentText),
                         const SizedBox(width: 12),
                         Text(
-                          'Adicionar fonte',
+                          t('Add source'),
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
@@ -457,8 +483,10 @@ class _SourcesState extends State<SourcesPage> {
                 ),
               ],
             ),
-            const SettingNote(
-              'Desligar uma fonte só a tira da busca: as obras dela continuam abrindo e atualizando. Toque numa fonte para ver os sites que ela usa, atualizar ou remover.',
+            SettingNote(
+              t(
+                'Turning a source off only takes it out of search: its novels still open and update. Tap a source to see the sites it uses, update or remove it.',
+              ),
             ),
           ],
         ),
@@ -483,7 +511,7 @@ class _Grabber extends StatelessWidget {
   );
 }
 
-/// "Adicionar fonte" sheet: paste the address, the app downloads and checks
+/// "Add source" sheet: paste the address, the app downloads and checks
 /// the repository, shows what will come in and only installs on the button
 /// tap. Closes with `true` if it installed.
 class AddSourceSheet extends StatefulWidget {
@@ -547,7 +575,7 @@ class _AddSourceState extends State<AddSourceSheet> {
     Repo? repo;
     String? error;
     try {
-      if (url == null) throw const RepoException('endereço inválido');
+      if (url == null) throw RepoException(t('invalid address'));
       repo = await fetchRepo(url, client: widget.client);
     } on RepoException catch (e) {
       error = e.message;
@@ -584,7 +612,7 @@ class _AddSourceState extends State<AddSourceSheet> {
     String? error;
     try {
       if (lists.length > 1) {
-        throw const RepoException('escolha só um arquivo .json por vez');
+        throw RepoException(t('pick only one .json file at a time'));
       }
       if (lists.isEmpty) {
         // No repository: each .js carries its own data in the header.
@@ -592,8 +620,10 @@ class _AddSourceState extends State<AddSourceSheet> {
           (n) => n.toLowerCase().endsWith('.js'),
         );
         if (scripts.isEmpty) {
-          throw const RepoException(
-            'escolha o arquivo .js da fonte (ou o .json de um repositório com os .js dele)',
+          throw RepoException(
+            t(
+              'pick the .js file of the source (or the .json of a repository with its .js files)',
+            ),
           );
         }
         repo = Repo('', [
@@ -606,11 +636,18 @@ class _AddSourceState extends State<AddSourceSheet> {
       for (final s in repo.sources) {
         final name = s.scriptUrl.pathSegments.last;
         if (!files.containsKey(name)) {
-          throw RepoException('falta o arquivo $name (o script de ${s.name})');
+          throw RepoException(
+            t('the file {file} is missing (the script of {source})', {
+              'file': name,
+              'source': s.name,
+            }),
+          );
         }
         if (!scriptMatches(files[name]!, s.sha256)) {
           throw RepoException(
-            'o arquivo $name não confere com o sha256 do repositório',
+            t('the file {file} does not match the sha256 in the repository', {
+              'file': name,
+            }),
           );
         }
       }
@@ -692,7 +729,7 @@ class _AddSourceState extends State<AddSourceSheet> {
   Widget build(BuildContext context) {
     final repo = _repo;
     final n = repo?.sources.length ?? 0;
-    final plural = n == 1 ? 'fonte' : 'fontes';
+    final count = n == 1 ? t('1 source') : t('{n} sources', {'n': n});
     OutlineInputBorder border(Color c, double w) => OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
       borderSide: BorderSide(color: c, width: w),
@@ -713,7 +750,7 @@ class _AddSourceState extends State<AddSourceSheet> {
               const _Grabber(),
               const SizedBox(height: 16),
               Text(
-                'Adicionar fonte',
+                t('Add source'),
                 style: GoogleFonts.instrumentSerif(fontSize: 28, height: 1.1),
               ),
               const SizedBox(height: 16),
@@ -745,7 +782,9 @@ class _AddSourceState extends State<AddSourceSheet> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Cole o endereço do repositório. O Shoko confere o formato antes de instalar.',
+                t(
+                  'Paste the repository address. Shoko checks the format before installing.',
+                ),
                 style: TextStyle(
                   fontSize: 12.5,
                   height: 1.45,
@@ -761,7 +800,7 @@ class _AddSourceState extends State<AddSourceSheet> {
                   ),
                   onPressed: _busy ? null : _pickFiles,
                   icon: const Icon(Symbols.folder_open_rounded, size: 20),
-                  label: const Text('Ou escolher um arquivo do aparelho'),
+                  label: Text(t('Or pick a file from the device')),
                 ),
               ),
               const SizedBox(height: 8),
@@ -769,9 +808,9 @@ class _AddSourceState extends State<AddSourceSheet> {
                 _card(
                   Symbols.check_circle_rounded,
                   shokoSuccess,
-                  _files == null ? 'Repositório válido' : 'Arquivos conferidos',
+                  _files == null ? t('Valid repository') : t('Files checked'),
                   [
-                    '$n $plural · ${{for (final s in repo.sources) s.lang.toUpperCase()}.join(', ')}',
+                    '$count · ${{for (final s in repo.sources) s.lang.toUpperCase()}.join(', ')}',
                     for (final s in repo.sources)
                       '${s.name} — ${[for (final o in s.origins) Uri.parse(o).host].join(', ')}',
                   ].join('\n'),
@@ -780,15 +819,15 @@ class _AddSourceState extends State<AddSourceSheet> {
                 _card(
                   Symbols.error_rounded,
                   shokoDanger,
-                  'Não deu para usar este endereço',
+                  t('Could not use this address'),
                   _error!,
                 )
               else if (_busy)
                 _card(
                   Symbols.pending_rounded,
                   palette.muted,
-                  'Conferindo o repositório…',
-                  'Baixando e validando o formato.',
+                  t('Checking the repository…'),
+                  t('Downloading and validating the format.'),
                 ),
               if (repo != null || _error != null || _busy)
                 const SizedBox(height: 16),
@@ -799,15 +838,19 @@ class _AddSourceState extends State<AddSourceSheet> {
                 onPressed: repo == null || _busy ? null : _install,
                 child: Text(
                   repo == null
-                      ? 'Adicionar'
+                      ? t('Add')
                       : _busy
-                      ? 'Instalando…'
-                      : 'Adicionar $n $plural',
+                      ? t('Installing…')
+                      : n == 1
+                      ? t('Add 1 source')
+                      : t('Add {n} sources', {'n': n}),
                 ),
               ),
               const SizedBox(height: 12),
               Text(
-                'Uma fonte é código de terceiros que roda no site dela. Ela recebe o que você busca e as obras que abre nela — nada mais do app. O código e o conteúdo são de quem mantém o repositório: só adicione o que você confia.',
+                t(
+                  'A source is third-party code that runs on its own site. It receives what you search for and the novels you open in it — nothing else from the app. The code and the content belong to whoever maintains the repository: only add what you trust.',
+                ),
                 style: TextStyle(fontSize: 12, height: 1.45, color: shokoDim),
               ),
             ],

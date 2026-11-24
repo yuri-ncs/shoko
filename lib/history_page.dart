@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'db.dart';
 import 'inbox_page.dart' show dayLabel;
+import 'l10n.dart';
 import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
 import 'reader_page.dart';
@@ -36,16 +37,16 @@ class _HistoryPageState extends State<HistoryPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Limpar o histórico?'),
-        content: const Text('O progresso de leitura das obras não muda.'),
+        title: Text(t('Clear the history?')),
+        content: Text(t('The reading progress of the novels does not change.')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
+            child: Text(t('Cancel')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Limpar'),
+            child: Text(t('Clear')),
           ),
         ],
       ),
@@ -113,7 +114,8 @@ class _HistoryPageState extends State<HistoryPage> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Cap. ${h.ord}${h.progress.isEmpty ? '' : ' · ${h.progress}'} · ${h.readAt.hour.toString().padLeft(2, '0')}:${h.readAt.minute.toString().padLeft(2, '0')}',
+                        // The query answers 'finished' for a chapter read to the end.
+                        '${t('Ch. {n}', {'n': h.ord})}${h.progress.isEmpty ? '' : ' · ${h.progress == 'finished' ? t('finished') : h.progress}'} · ${h.readAt.hour.toString().padLeft(2, '0')}:${h.readAt.minute.toString().padLeft(2, '0')}',
                         style: TextStyle(fontSize: 12.5, color: palette.muted),
                       ),
                     ],
@@ -121,7 +123,7 @@ class _HistoryPageState extends State<HistoryPage> {
                 ),
                 IconButton(
                   icon: Icon(Symbols.close_rounded, size: 20, color: shokoDim),
-                  tooltip: 'Remover do histórico',
+                  tooltip: t('Remove from history'),
                   onPressed: () async {
                     await db.deleteHistory(h.id);
                     await _load();
@@ -139,11 +141,11 @@ class _HistoryPageState extends State<HistoryPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             PageHeader(
-              'Histórico',
+              t('History'),
               actions: [
                 IconButton(
                   icon: const Icon(Symbols.delete_sweep_rounded),
-                  tooltip: 'Limpar histórico',
+                  tooltip: t('Clear history'),
                   onPressed: _rows.isEmpty ? null : _clear,
                 ),
               ],
@@ -166,12 +168,12 @@ class _HistoryPageState extends State<HistoryPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Modo anônimo',
-                          style: TextStyle(fontSize: 15),
+                        Text(
+                          t('Anonymous mode'),
+                          style: const TextStyle(fontSize: 15),
                         ),
                         Text(
-                          'Não salva histórico nem progresso',
+                          t('Saves neither history nor progress'),
                           style: TextStyle(
                             fontSize: 12.5,
                             color: palette.muted,
@@ -191,7 +193,9 @@ class _HistoryPageState extends State<HistoryPage> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(22, 10, 22, 0),
                 child: Text(
-                  'Ativo — o que você ler agora não entra aqui. Desliga sozinho ao fechar o app.',
+                  t(
+                    'On — what you read now does not go in here. It turns itself off when the app closes.',
+                  ),
                   style: TextStyle(
                     fontSize: 12.5,
                     height: 1.45,
@@ -215,7 +219,7 @@ class _HistoryPageState extends State<HistoryPage> {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              'Histórico limpo',
+                              t('History is clear'),
                               style: GoogleFonts.instrumentSerif(fontSize: 24),
                             ),
                           ],

@@ -9,6 +9,7 @@ import 'banner.dart';
 import 'battery_prompt.dart';
 import 'checker.dart';
 import 'db.dart';
+import 'l10n.dart';
 import 'sources.dart';
 import 'lock.dart' show confirmPin;
 import 'main.dart' show db;
@@ -67,7 +68,7 @@ Widget cover(String url, [Uint8List? saved]) => ClipRRect(
   child: SizedBox(width: 40, height: 60, child: coverImage(url, saved)),
 );
 
-/// Biblioteca tab (screens 03, 20 and 24): shelves, cover grid and multi-select.
+/// Library tab (screens 03, 20 and 24): shelves, cover grid and multi-select.
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key});
 
@@ -97,10 +98,10 @@ class _LibraryPageState extends State<LibraryPage> {
   String _query = '';
   Set<String> _filters = {};
   static const _filterOptions = [
-    'Com não lidos',
-    'Com capítulos baixados',
-    'Em andamento',
-    'Concluídas',
+    'With unread',
+    'With downloaded chapters',
+    'Ongoing',
+    'Completed',
   ];
 
   bool _matches(NovelRow n) {
@@ -112,8 +113,20 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _pickFilters() async {
-    final chosen = await pickMany(context, 'Filtrar', _filterOptions, _filters);
-    if (chosen != null && mounted) setState(() => _filters = chosen);
+    // The sheet works with the texts on screen; the set keeps the English ones.
+    final chosen = await pickMany(
+      context,
+      t('Filter'),
+      _filterOptions.map(t).toList(),
+      _filters.map(t).toSet(),
+    );
+    if (chosen != null && mounted) {
+      setState(
+        () => _filters = _filterOptions
+            .where((o) => chosen.contains(t(o)))
+            .toSet(),
+      );
+    }
   }
 
   @override
@@ -145,7 +158,7 @@ class _LibraryPageState extends State<LibraryPage> {
   int _layout =
       -1; // last layout from settings; the top button switches it for the session only
 
-  /// Sorts the shelf according to "Ordenar por" (the list arrives by title).
+  /// Sorts the shelf according to "Sort by" (the list arrives by title).
   List<NovelRow> _sorted(List<NovelRow> list) {
     double progress(NovelRow n) => n.total == 0 ? 0 : n.pointerOrd / n.total;
     switch (_sort) {
@@ -219,10 +232,12 @@ class _LibraryPageState extends State<LibraryPage> {
     if (result.failed > 0 && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Não foi possível checar ${result.failed} obra(s)'),
+          content: Text(
+            t('Could not check {n} novel(s)', {'n': result.failed}),
+          ),
           action: result.blocked
               ? SnackBarAction(
-                  label: 'Verificar',
+                  label: t('Verify'),
                   onPressed: () async {
                     if (await verifySite(
                       context,
@@ -271,21 +286,21 @@ class _LibraryPageState extends State<LibraryPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Nova categoria'),
+        title: Text(t('New category')),
         content: TextField(
           controller: text,
           autofocus: true,
           textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(labelText: 'Nome'),
+          decoration: InputDecoration(labelText: t('Name')),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
+            child: Text(t('Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Criar'),
+            child: Text(t('Create')),
           ),
         ],
       ),
@@ -294,7 +309,7 @@ class _LibraryPageState extends State<LibraryPage> {
     text.dispose();
     if (ok != true || name.isEmpty) return null;
     if (!await addShelf(db, name)) {
-      _say('Já existe uma categoria com esse nome');
+      _say(t('A category with that name already exists'));
       return null;
     }
     return name;
@@ -314,7 +329,7 @@ class _LibraryPageState extends State<LibraryPage> {
     await db.markNovelsRead(ids);
     _setSelection({});
     libraryChanged.value++;
-    _say('${ids.length} obra(s) marcada(s) como lida(s)');
+    _say(t('{n} novel(s) marked as read', {'n': ids.length}));
   }
 
   Future<void> _downloadSelected() async {
@@ -335,8 +350,8 @@ class _LibraryPageState extends State<LibraryPage> {
     if (mounted) setState(() => _working = false);
     _say(
       total == 0
-          ? 'Nenhum capítulo baixado'
-          : '$total capítulo(s) prontos para ler sem internet',
+          ? t('No chapters downloaded')
+          : t('{n} chapter(s) ready to read offline', {'n': total}),
     );
   }
 
@@ -365,7 +380,9 @@ class _LibraryPageState extends State<LibraryPage> {
               ),
               const SizedBox(height: 16),
               Text(
-                count == 1 ? 'Mover 1 obra para' : 'Mover $count obras para',
+                count == 1
+                    ? t('Move 1 novel to')
+                    : t('Move {n} novels to', {'n': count}),
                 style: GoogleFonts.instrumentSerif(fontSize: 28, height: 1.1),
               ),
               const SizedBox(height: 10),
@@ -389,7 +406,10 @@ class _LibraryPageState extends State<LibraryPage> {
                           color: s == _shelf ? accentText : shokoFaint,
                         ),
                         const SizedBox(width: 14),
-                        Text(s, style: const TextStyle(fontSize: 15)),
+                        Text(
+                          storedLabel(s),
+                          style: const TextStyle(fontSize: 15),
+                        ),
                       ],
                     ),
                   ),
@@ -403,7 +423,7 @@ class _LibraryPageState extends State<LibraryPage> {
                       Icon(Symbols.add_rounded, color: accentText),
                       const SizedBox(width: 14),
                       Text(
-                        'Nova categoria',
+                        t('New category'),
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
@@ -425,7 +445,7 @@ class _LibraryPageState extends State<LibraryPage> {
     await db.setShelf(_selected.toList(), shelf);
     _setSelection({});
     await _load();
-    _say('Movido para $shelf');
+    _say(t('Moved to {shelf}', {'shelf': storedLabel(shelf)}));
   }
 
   Future<void> _removeSelected() async {
@@ -433,18 +453,22 @@ class _LibraryPageState extends State<LibraryPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(count == 1 ? 'Remover 1 obra?' : 'Remover $count obras?'),
-        content: const Text(
-          'O progresso e os capítulos baixados serão apagados.',
+        title: Text(
+          count == 1
+              ? t('Remove 1 novel?')
+              : t('Remove {n} novels?', {'n': count}),
+        ),
+        content: Text(
+          t('The progress and the downloaded chapters will be deleted.'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
+            child: Text(t('Cancel')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Remover'),
+            child: Text(t('Remove')),
           ),
         ],
       ),
@@ -465,7 +489,7 @@ class _LibraryPageState extends State<LibraryPage> {
       button: true,
       selected: _selecting ? picked : null,
       label:
-          '${n.title}${n.unread > 0 ? ', ${n.unread} capítulos não lidos' : ''}',
+          '${n.title}${n.unread > 0 ? ', ${t('{n} unread chapters', {'n': n.unread})}' : ''}',
       child: Press(
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -615,7 +639,7 @@ class _LibraryPageState extends State<LibraryPage> {
       ),
       subtitle: Text(
         stale ??
-            'Cap. ${n.pointerOrd} de ${n.total}${n.stoppedAt.isEmpty ? '' : ' · ${n.stoppedAt}'}',
+            '${t('Ch. {n} of {total}', {'n': n.pointerOrd, 'total': n.total})}${n.stoppedAt.isEmpty ? '' : ' · ${n.stoppedAt}'}',
         style: TextStyle(
           fontSize: 12.5,
           color: stale == null ? scheme.onSurfaceVariant : scheme.error,
@@ -679,14 +703,14 @@ class _LibraryPageState extends State<LibraryPage> {
         ),
         const SizedBox(height: 14),
         Text(
-          'Sua estante está vazia',
+          t('Your shelf is empty'),
           style: GoogleFonts.instrumentSerif(fontSize: 30, height: 1.05),
         ),
         const SizedBox(height: 14),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 34),
           child: Text(
-            'Adicione obras pela busca, com o título ou o link da página.',
+            t('Add novels through search, with the title or the page link.'),
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 14,
@@ -711,12 +735,12 @@ class _LibraryPageState extends State<LibraryPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Buscar uma obra',
-                            style: TextStyle(fontSize: 15),
+                          Text(
+                            t('Search for a novel'),
+                            style: const TextStyle(fontSize: 15),
                           ),
                           Text(
-                            'Na aba Explorar',
+                            t('In the Explore tab'),
                             style: TextStyle(
                               fontSize: 12.5,
                               color: scheme.onSurfaceVariant,
@@ -747,10 +771,13 @@ class _LibraryPageState extends State<LibraryPage> {
       children: [
         Icon(Symbols.book_5_rounded, size: 36, color: shokoFaint),
         const SizedBox(height: 10),
-        Text('Nada por aqui', style: GoogleFonts.instrumentSerif(fontSize: 24)),
+        Text(
+          t('Nothing here'),
+          style: GoogleFonts.instrumentSerif(fontSize: 24),
+        ),
         const SizedBox(height: 10),
         Text(
-          'Nenhuma obra nesta estante. Segure uma capa para mover.',
+          t('No novels on this shelf. Hold a cover to move it.'),
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 13.5, height: 1.5, color: palette.muted),
         ),
@@ -789,7 +816,7 @@ class _LibraryPageState extends State<LibraryPage> {
                       ),
                       child: Text.rich(
                         TextSpan(
-                          text: s,
+                          text: storedLabel(s),
                           children: [
                             TextSpan(
                               text:
@@ -821,7 +848,7 @@ class _LibraryPageState extends State<LibraryPage> {
               padding: const EdgeInsets.only(bottom: 6),
               child: IconButton(
                 icon: Icon(Symbols.lock_rounded, size: 20, color: shokoDim),
-                tooltip: 'Mostrar categorias ocultas',
+                tooltip: t('Show hidden categories'),
                 visualDensity: VisualDensity.compact,
                 onPressed: () async {
                   if (await confirmPin(context)) hiddenUnlocked.value = true;
@@ -832,7 +859,7 @@ class _LibraryPageState extends State<LibraryPage> {
             padding: const EdgeInsets.only(bottom: 6),
             child: IconButton(
               icon: Icon(Symbols.add_rounded, size: 20, color: shokoDim),
-              tooltip: 'Nova categoria',
+              tooltip: t('New category'),
               visualDensity: VisualDensity.compact,
               onPressed: _newShelf,
             ),
@@ -889,17 +916,17 @@ class _LibraryPageState extends State<LibraryPage> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
-            _action(Symbols.done_all_rounded, 'Lido', _markRead),
-            _action(Symbols.download_rounded, 'Baixar', _downloadSelected),
+            _action(Symbols.done_all_rounded, t('Read'), _markRead),
+            _action(Symbols.download_rounded, t('Download'), _downloadSelected),
             _action(
               Symbols.drive_file_move_rounded,
-              'Mover',
+              t('Move'),
               _moveSelected,
               color: accentText,
             ),
             _action(
               Symbols.delete_rounded,
-              'Remover',
+              t('Remove'),
               _removeSelected,
               color: shokoDanger,
             ),
@@ -950,15 +977,15 @@ class _LibraryPageState extends State<LibraryPage> {
                       children: [
                         IconButton(
                           icon: const Icon(Symbols.close_rounded),
-                          tooltip: 'Sair da seleção',
+                          tooltip: t('Leave selection'),
                           onPressed: () => _setSelection({}),
                         ),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
                             _selected.length == 1
-                                ? '1 selecionada'
-                                : '${_selected.length} selecionadas',
+                                ? t('1 selected')
+                                : t('{n} selected', {'n': _selected.length}),
                             style: const TextStyle(
                               fontSize: 19,
                               fontWeight: FontWeight.w600,
@@ -967,7 +994,7 @@ class _LibraryPageState extends State<LibraryPage> {
                         ),
                         IconButton(
                           icon: const Icon(Symbols.select_all_rounded),
-                          tooltip: 'Selecionar tudo',
+                          tooltip: t('Select all'),
                           onPressed: () =>
                               _setSelection(shown.map((n) => n.id).toSet()),
                         ),
@@ -976,7 +1003,7 @@ class _LibraryPageState extends State<LibraryPage> {
                   )
                 else
                   ScreenTitle(
-                    'Biblioteca',
+                    t('Library'),
                     actions: [
                       IconButton(
                         icon: Icon(
@@ -984,7 +1011,7 @@ class _LibraryPageState extends State<LibraryPage> {
                               ? Symbols.search_off_rounded
                               : Symbols.search_rounded,
                         ),
-                        tooltip: _searching ? 'Fechar busca' : 'Buscar',
+                        tooltip: _searching ? t('Close search') : t('Search'),
                         onPressed: () => setState(() {
                           _searching = !_searching;
                           _query = '';
@@ -996,13 +1023,13 @@ class _LibraryPageState extends State<LibraryPage> {
                           color: _filters.isEmpty ? null : accentText,
                         ),
                         tooltip: _filters.isEmpty
-                            ? 'Filtrar'
-                            : 'Filtrar (${_filters.length} ligados)',
+                            ? t('Filter')
+                            : t('Filter ({n} on)', {'n': _filters.length}),
                         onPressed: _pickFilters,
                       ),
                       IconButton(
                         icon: const Icon(Symbols.update_rounded),
-                        tooltip: 'Atualizações',
+                        tooltip: t('Updates'),
                         onPressed: () async {
                           await Navigator.push(
                             context,
@@ -1019,7 +1046,7 @@ class _LibraryPageState extends State<LibraryPage> {
                               ? Symbols.grid_view_rounded
                               : Symbols.view_list_rounded,
                         ),
-                        tooltip: _grid ? 'Ver em lista' : 'Ver em grade',
+                        tooltip: _grid ? t('View as list') : t('View as grid'),
                         onPressed: () => setState(() => _grid = !_grid),
                       ),
                     ],
@@ -1033,7 +1060,7 @@ class _LibraryPageState extends State<LibraryPage> {
                       onChanged: (v) => setState(() => _query = v),
                       style: const TextStyle(fontSize: 15),
                       decoration: InputDecoration(
-                        hintText: 'Buscar na biblioteca…',
+                        hintText: t('Search the library…'),
                         hintStyle: TextStyle(color: shokoDim),
                         fillColor: scheme.surfaceContainer,
                         contentPadding: const EdgeInsets.symmetric(
@@ -1061,20 +1088,27 @@ class _LibraryPageState extends State<LibraryPage> {
                       children: [
                         Expanded(
                           child: Text(
-                            '${shown.length} ${shown.length == 1 ? 'obra' : 'obras'} · $unread capítulos novos',
+                            shown.length == 1
+                                ? t('1 novel · {unread} new chapters', {
+                                    'unread': unread,
+                                  })
+                                : t('{n} novels · {unread} new chapters', {
+                                    'n': shown.length,
+                                    'unread': unread,
+                                  }),
                             style: TextStyle(
                               fontSize: 12.5,
                               color: scheme.onSurfaceVariant,
                             ),
                           ),
                         ),
-                        // Current order; tapping opens the "Ordenar por" sheet.
+                        // Current order; tapping opens the "Sort by" sheet.
                         InkWell(
                           onTap: () async {
                             final i = await pickOption(
                               context,
-                              'Ordenar por',
-                              librarySorts,
+                              t('Sort by'),
+                              librarySorts.map(t).toList(),
                               _sort,
                             );
                             if (i == null) return;
@@ -1084,10 +1118,12 @@ class _LibraryPageState extends State<LibraryPage> {
                           child: Row(
                             children: [
                               Text(
-                                librarySorts[_sort.clamp(
-                                  0,
-                                  librarySorts.length - 1,
-                                )],
+                                t(
+                                  librarySorts[_sort.clamp(
+                                    0,
+                                    librarySorts.length - 1,
+                                  )],
+                                ),
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   color: scheme.onSurfaceVariant,

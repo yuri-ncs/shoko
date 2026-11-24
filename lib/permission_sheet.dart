@@ -3,6 +3,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'checker.dart' show notificationsEnabled, requestNotificationPermission;
+import 'l10n.dart';
 import 'main.dart' show db;
 import 'theme.dart';
 
@@ -58,14 +59,14 @@ Future<void> maybeAskNotifications(BuildContext context) async {
             ),
             SizedBox(height: 14),
             Text(
-              'Avisar quando sair capítulo novo?',
+              t('Notify when a new chapter comes out?'),
               style: GoogleFonts.instrumentSerif(fontSize: 31, height: 1.05),
             ),
             SizedBox(height: 18),
             for (final line in [
-              'Só das obras que você escolher',
-              'Uma checagem por dia, em segundo plano',
-              'Dá pra mudar quando quiser em Perfil',
+              t('Only for the novels you choose'),
+              t('One check a day, in the background'),
+              t('You can change it anytime in Profile'),
             ])
               Padding(
                 padding: EdgeInsets.only(bottom: 10),
@@ -85,7 +86,7 @@ Future<void> maybeAskNotifications(BuildContext context) async {
             SizedBox(height: 10),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: Text('Ativar notificações'),
+              child: Text(t('Turn on notifications')),
             ),
             SizedBox(height: 14),
             TextButton(
@@ -95,7 +96,7 @@ Future<void> maybeAskNotifications(BuildContext context) async {
                 textStyle: uiText(fontSize: 14.5, fontWeight: FontWeight.w600),
               ),
               onPressed: () => Navigator.pop(ctx, false),
-              child: Text('Agora não'),
+              child: Text(t('Not now')),
             ),
           ],
         ),
@@ -115,8 +116,8 @@ Future<void> maybeAskNotifications(BuildContext context) async {
           Expanded(
             child: Text(
               granted
-                  ? 'Notificações ativadas · ajuste quando quiser em Perfil'
-                  : 'Tudo bem — dá pra ativar depois em Perfil',
+                  ? t('Notifications on · adjust anytime in Profile')
+                  : t('All right — you can turn them on later in Profile'),
             ),
           ),
         ],

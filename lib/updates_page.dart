@@ -6,6 +6,7 @@ import 'banner.dart';
 import 'checker.dart';
 import 'sources.dart' show sourceOrigin, sourceRegistry;
 import 'db.dart';
+import 'l10n.dart';
 import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
 import 'novel_page.dart';
@@ -29,7 +30,9 @@ class _UpdatesPageState extends State<UpdatesPage> {
   /// The source's name, if there is only one; otherwise, how many there are.
   String get _sourcesLabel {
     final all = sourceRegistry.all;
-    return all.length == 1 ? all.first.name : '${all.length} fontes';
+    return all.length == 1
+        ? all.first.name
+        : t('{n} sources', {'n': all.length});
   }
 
   @override
@@ -84,12 +87,12 @@ class _UpdatesPageState extends State<UpdatesPage> {
                 children: [
                   IconButton(
                     icon: Icon(Symbols.arrow_back_rounded),
-                    tooltip: 'Voltar',
+                    tooltip: t('Back'),
                     onPressed: () => Navigator.pop(context),
                   ),
                   Expanded(
                     child: Text(
-                      'Atualizações',
+                      t('Updates'),
                       style: GoogleFonts.instrumentSerif(
                         fontSize: 32,
                         height: 1.1,
@@ -98,7 +101,7 @@ class _UpdatesPageState extends State<UpdatesPage> {
                   ),
                   IconButton(
                     icon: Icon(Symbols.refresh_rounded),
-                    tooltip: 'Atualizar agora',
+                    tooltip: t('Update now'),
                     onPressed: _running ? null : _run,
                   ),
                 ],
@@ -116,10 +119,13 @@ class _UpdatesPageState extends State<UpdatesPage> {
                 children: [
                   Text(
                     _running
-                        ? 'Verificando $_done de $_total obras…'
+                        ? t('Checking {done} of {total} novels…', {
+                            'done': _done,
+                            'total': _total,
+                          })
                         : _total == 0
-                        ? 'Nenhuma obra para verificar'
-                        : 'Verificação concluída',
+                        ? t('No novels to check')
+                        : t('Check finished'),
                     style: TextStyle(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w600,
@@ -163,10 +169,10 @@ class _UpdatesPageState extends State<UpdatesPage> {
                       ),
                       Text(
                         _running
-                            ? 'verificando'
+                            ? t('checking')
                             : (result?.failed ?? 0) > 0
-                            ? '${result!.failed} com falha'
-                            : 'tudo certo',
+                            ? t('{n} failed', {'n': result!.failed})
+                            : t('all good'),
                         style: TextStyle(fontSize: 12.5, color: muted),
                       ),
                     ],
@@ -192,15 +198,29 @@ class _UpdatesPageState extends State<UpdatesPage> {
                         children: [
                           Text(
                             result.blocked
-                                ? '${sourceRegistry.byId(result.blockedSources.first)?.name ?? 'Uma fonte'} pediu verificação'
-                                : '${sourceRegistry.all.length == 1 ? _sourcesLabel : 'Uma fonte'} não respondeu',
+                                ? t('{name} asked for verification', {
+                                    'name':
+                                        sourceRegistry
+                                            .byId(result.blockedSources.first)
+                                            ?.name ??
+                                        t('A source'),
+                                  })
+                                : t('{name} did not respond', {
+                                    'name': sourceRegistry.all.length == 1
+                                        ? _sourcesLabel
+                                        : t('A source'),
+                                  }),
                             style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
                           Text(
-                            '${result.failed} ${result.failed == 1 ? 'obra ficou' : 'obras ficaram'} sem atualizar',
+                            result.failed == 1
+                                ? t('1 novel was not updated')
+                                : t('{n} novels were not updated', {
+                                    'n': result.failed,
+                                  }),
                             style: TextStyle(fontSize: 12.5, color: shokoSoft),
                           ),
                         ],
@@ -224,7 +244,7 @@ class _UpdatesPageState extends State<UpdatesPage> {
                           await _run();
                         }
                       },
-                      child: Text(result.blocked ? 'Verificar' : 'Tentar'),
+                      child: Text(result.blocked ? t('Verify') : t('Retry')),
                     ),
                   ],
                 ),
@@ -237,12 +257,18 @@ class _UpdatesPageState extends State<UpdatesPage> {
                   textBaseline: TextBaseline.alphabetic,
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Kicker('NOVIDADES'),
+                    Kicker(t("WHAT'S NEW")),
                     Text(
                       added.isEmpty
-                          ? 'nada novo'
-                          : '$chapters ${chapters == 1 ? 'capítulo' : 'capítulos'} em '
-                                '${added.length} ${added.length == 1 ? 'obra' : 'obras'}',
+                          ? t('nothing new')
+                          : t('{chapters} in {novels}', {
+                              'chapters': chapters == 1
+                                  ? t('1 chapter')
+                                  : t('{n} chapters', {'n': chapters}),
+                              'novels': added.length == 1
+                                  ? t('1 novel')
+                                  : t('{n} novels', {'n': added.length}),
+                            }),
                       style: TextStyle(fontSize: 12, color: shokoDim),
                     ),
                   ],
@@ -290,7 +316,9 @@ class _UpdatesPageState extends State<UpdatesPage> {
                               ),
                               SizedBox(height: 2),
                               Text(
-                                '${e.value} ${e.value == 1 ? 'capítulo novo' : 'capítulos novos'}',
+                                e.value == 1
+                                    ? t('1 new chapter')
+                                    : t('{n} new chapters', {'n': e.value}),
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   color: accentText,
@@ -312,7 +340,9 @@ class _UpdatesPageState extends State<UpdatesPage> {
             Padding(
               padding: EdgeInsets.fromLTRB(22, 20, 22, 0),
               child: Text(
-                'Na Biblioteca, arraste para baixo para atualizar. A checagem automática roda sozinha; o intervalo fica em Configurações → Biblioteca.',
+                t(
+                  'In the Library, pull down to update. The automatic check runs on its own; the interval is in Settings → Library.',
+                ),
                 style: TextStyle(fontSize: 12.5, height: 1.5, color: shokoDim),
               ),
             ),

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import 'browser_client.dart';
 import 'db.dart';
+import 'l10n.dart';
 import 'models.dart';
 import 'source.dart';
 import 'source_repo.dart';
@@ -55,7 +56,10 @@ class ScriptSource implements Source, ListingSource {
 
   bool _dead = false;
   FetchException get _deadError => FetchException(
-    '$name travou o navegador interno e foi desligada. Feche e abra o app.',
+    t(
+      '{name} hung the internal browser and was turned off. Close and reopen the app.',
+      {'name': name},
+    ),
   );
 
   @override
@@ -92,7 +96,9 @@ class ScriptSource implements Source, ListingSource {
         await onStuck?.call();
         throw _deadError;
       }
-      throw FetchException('$name: a fonte não respondeu a tempo');
+      throw FetchException(
+        t('{name}: the source did not answer in time', {'name': name}),
+      );
     } on http.ClientException catch (e) {
       throw FetchException('$name: ${e.message}');
     } on SourceResultException catch (e) {
@@ -117,7 +123,9 @@ class ScriptSource implements Source, ListingSource {
       if (e.missing) return null;
       throw FetchException('$name: ${e.message}', blocked: e.blocked);
     } on TimeoutException {
-      throw FetchException('$name: a fonte não respondeu a tempo');
+      throw FetchException(
+        t('{name}: the source did not answer in time', {'name': name}),
+      );
     } on http.ClientException catch (e) {
       throw FetchException('$name: ${e.message}');
     } on SourceResultException catch (e) {
@@ -139,7 +147,9 @@ class ScriptSource implements Source, ListingSource {
   @override
   Future<ChapterContent> chapter(String url) async {
     if (!_mine(url)) {
-      throw ParseException('$name: capítulo fora dos sites da fonte');
+      throw ParseException(
+        t('{name}: chapter outside the sites of the source', {'name': name}),
+      );
     }
     return _run('chapter', [url], checkChapter);
   }
@@ -204,11 +214,13 @@ class WebScriptRunner extends ScriptRunner {
       final r = await _page.eval((id) => fetchJs(id, args.first as String));
       final body = r['body'];
       if (r['status'] != 200 || body is! String) {
-        throw ScriptError('capa: ${r['error'] ?? 'HTTP ${r['status']}'}');
+        throw ScriptError(
+          t('cover: {e}', {'e': r['error'] ?? 'HTTP ${r['status']}'}),
+        );
       }
       // base64 takes 4/3 of the image's size.
       if (body.length > _maxCoverBytes * 4 ~/ 3) {
-        throw const ScriptError('capa grande demais');
+        throw ScriptError(t('cover is too large'));
       }
       return body;
     }
@@ -222,16 +234,16 @@ class WebScriptRunner extends ScriptRunner {
   const st = window.__shoko;
   const send = (m) => Shoko.postMessage(JSON.stringify({id: $id, ...m}));
   try {
-    if (!st || !st.ops) throw new Error('o script não registrou a fonte');
+    if (!st || !st.ops) throw new Error(${jsonEncode(t('the script did not register the source'))});
     if (typeof st.ops[${jsonEncode(op)}] !== 'function') {
-      return send({ok: false, missing: true, error: 'a fonte não tem a operação ' + ${jsonEncode(op)}});
+      return send({ok: false, missing: true, error: ${jsonEncode(t('the source does not have the operation {op}', {'op': op}))}});
     }
     st.blocked = false;
     const data = await st.ops[${jsonEncode(op)}](...${jsonEncode(args)});
     send({ok: true, data: data === undefined ? null : data});
   } catch (e) {
-    // Bloqueio: o app viu um desafio do Cloudflare, ou o script avisou com
-    // um erro marcado `blocked = true` (verificação própria do site).
+    // Blocked: the app saw a Cloudflare challenge, or the script said so
+    // with an error marked `blocked = true` (the site's own check).
     send({ok: false, error: String(e), blocked: !!((st && st.blocked) || (e && e.blocked))});
   }
 })();''',

@@ -2,15 +2,16 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'l10n.dart';
 import 'main.dart' show db;
 import 'settings_page.dart';
 import 'theme.dart';
 
 const _nameKey = 'profile_name';
 
-/// Perfil tab (screen 10): who you are at the top and, right below, all the
+/// Profile tab (screen 10): who you are at the top and, right below, all the
 /// settings. It's the same screen 42, with no button in between: the design
-/// split the two with a "Todas as configurações" card and a row of shortcuts
+/// split the two with an "All settings" card and a row of shortcuts
 /// that repeated what the next screen already showed.
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -20,7 +21,8 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  String _name = 'Leitor';
+  String _name = ''; // empty = not set, shown as "Reader"
+  String get _shown => _name.isEmpty ? t('Reader') : _name;
 
   @override
   void initState() {
@@ -31,7 +33,7 @@ class _ProfilePageState extends State<ProfilePage> {
   Future<void> _loadPrefs() async {
     final name = await db.getSetting(_nameKey);
     if (!mounted) return;
-    setState(() => _name = name == null || name.isEmpty ? 'Leitor' : name);
+    setState(() => _name = name ?? '');
   }
 
   Future<void> _set(String key, String value) async {
@@ -61,11 +63,11 @@ class _ProfilePageState extends State<ProfilePage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text('Cancelar'),
+            child: Text(t('Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text('Salvar'),
+            child: Text(t('Save')),
           ),
         ],
       ),
@@ -76,18 +78,14 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _editName() async {
-    final name = await _ask(
-      'Seu nome',
-      _name == 'Leitor' ? '' : _name,
-      label: 'Nome',
-    );
+    final name = await _ask(t('Your name'), _name, label: t('Name'));
     if (name != null) await _set(_nameKey, name);
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    // Perfil is the settings screen itself, with who you are at the top:
+    // Profile is the settings screen itself, with who you are at the top:
     // no button in between and no shortcuts repeating what's right below.
     return SettingsPage(
       header: Padding(
@@ -104,7 +102,7 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
               child: ExcludeSemantics(
                 child: Text(
-                  _name.characters.first.toUpperCase(),
+                  _shown.characters.first.toUpperCase(),
                   style: GoogleFonts.instrumentSerif(fontSize: 32, height: 1),
                 ),
               ),
@@ -115,7 +113,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    _name,
+                    _shown,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.instrumentSerif(fontSize: 30, height: 1),
@@ -131,7 +129,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       SizedBox(width: 5),
                       Flexible(
                         child: Text(
-                          'Perfil local · só neste aparelho',
+                          t('Local profile · only on this device'),
                           style: TextStyle(
                             fontSize: 12.5,
                             color: scheme.onSurfaceVariant,
@@ -152,7 +150,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 textStyle: uiText(fontSize: 13.5, fontWeight: FontWeight.w600),
               ),
               onPressed: _editName,
-              child: Text('Editar'),
+              child: Text(t('Edit')),
             ),
           ],
         ),

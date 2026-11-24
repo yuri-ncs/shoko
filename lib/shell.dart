@@ -9,6 +9,7 @@ import 'checker.dart' show DownloadStatus, downloadStatus;
 import 'downloads_page.dart';
 import 'explore_page.dart';
 import 'home_page.dart';
+import 'l10n.dart';
 import 'library_page.dart';
 import 'profile_page.dart';
 import 'theme.dart';
@@ -17,7 +18,7 @@ import 'theme.dart';
 /// restored), so the tabs reload.
 final libraryChanged = ValueNotifier<int>(0);
 
-/// Current tab; screens switch tabs by writing here (e.g. "Ver tudo").
+/// Current tab; screens switch tabs by writing here (e.g. "See all").
 final shellTab = ValueNotifier<int>(1);
 
 /// Hides the island (the library shows the selection action bar instead).
@@ -29,11 +30,11 @@ final islandHidden = ValueNotifier<bool>(false);
 final islandBar = ValueNotifier<Widget?>(null);
 
 const _tabs = [
-  (Symbols.home_rounded, 'Início'),
-  (Symbols.book_5_rounded, 'Biblioteca'),
-  (Symbols.explore_rounded, 'Explorar'),
+  (Symbols.home_rounded, 'Home'),
+  (Symbols.book_5_rounded, 'Library'),
+  (Symbols.explore_rounded, 'Explore'),
   (Symbols.download_rounded, 'Downloads'),
-  (Symbols.person_rounded, 'Perfil'),
+  (Symbols.person_rounded, 'Profile'),
 ];
 
 /// The app's shell: the five tabs and the floating island at bottom center.
@@ -261,7 +262,7 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
     _labelWidths = [
       for (final (_, label) in _tabs)
         (TextPainter(
-          text: TextSpan(text: label, style: family.merge(labelStyle)),
+          text: TextSpan(text: t(label), style: family.merge(labelStyle)),
           textDirection: TextDirection.ltr,
           textScaler: scaler,
         )..layout()).width.ceilToDouble(),
@@ -298,15 +299,15 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
                 () {
                   final w = now.widths[i];
                   // 0 = icon only, 1 = whole name showing.
-                  final t =
+                  final f =
                       ((w - _itemSize) /
                               (_activeExtra + _labelWidths[i] - _itemSize))
                           .clamp(0.0, 1.0);
-                  final color = Color.lerp(idle, scheme.onPrimary, t)!;
+                  final color = Color.lerp(idle, scheme.onPrimary, f)!;
                   return Semantics(
                     button: true,
                     selected: i == widget.index,
-                    label: label,
+                    label: t(label),
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () => widget.onTap(i),
@@ -324,26 +325,26 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
                                 children: [
                                   // Inactive, the icon sits at the center of
                                   // the 50; active, 16 on each side.
-                                  SizedBox(width: 13 + 3 * t),
+                                  SizedBox(width: 13 + 3 * f),
                                   Icon(
                                     icon,
-                                    fill: t > .5 ? 1 : 0,
+                                    fill: f > .5 ? 1 : 0,
                                     color: color,
                                   ),
                                   const SizedBox(width: 6),
-                                  if (t > 0)
+                                  if (f > 0)
                                     Opacity(
-                                      opacity: t,
+                                      opacity: f,
                                       child: ImageFiltered(
                                         imageFilter: ImageFilter.blur(
-                                          sigmaX: 4 * (1 - t),
-                                          sigmaY: 4 * (1 - t),
+                                          sigmaX: 4 * (1 - f),
+                                          sigmaY: 4 * (1 - f),
                                         ),
                                         child: Transform.scale(
-                                          scale: .8 + .2 * t,
+                                          scale: .8 + .2 * f,
                                           alignment: Alignment.centerLeft,
                                           child: Text(
-                                            label,
+                                            t(label),
                                             style: labelStyle.copyWith(
                                               color: color,
                                             ),
@@ -398,7 +399,10 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Baixando ${done + 1 > total ? total : done + 1} de $total',
+                  t('Downloading {n} of {total}', {
+                    'n': done + 1 > total ? total : done + 1,
+                    'total': total,
+                  }),
                   maxLines: 1,
                   style: const TextStyle(
                     fontSize: 13.5,

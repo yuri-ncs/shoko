@@ -7,6 +7,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'l10n.dart';
+
 const shokoSuccess = Color(0xFF82D2A8);
 
 /// Text and icons over the accent color, in any theme.
@@ -84,29 +86,29 @@ const _light = ShokoPalette(
 );
 
 /// App themes (screen 11): stored id, name, short description, icon and the
-/// note shown.
+/// note shown. The texts are in English: show them through [t].
 const appThemes = [
   (
     'system',
-    'Sistema',
-    'Automático',
+    'System',
+    'Automatic',
     Symbols.brightness_auto_rounded,
-    'Segue o aparelho',
+    'Follows the device',
   ),
   (
     'light',
-    'Claro',
-    'Papel',
+    'Light',
+    'Paper',
     Symbols.light_mode_rounded,
-    'Melhor de dia e sob luz forte',
+    'Best by day and under strong light',
   ),
-  ('dark', 'Escuro', 'Padrão', Symbols.dark_mode_rounded, 'O padrão do Shoko'),
+  ('dark', 'Dark', 'Default', Symbols.dark_mode_rounded, 'The Shoko default'),
   (
     'amoled',
     'AMOLED',
-    'Preto puro',
+    'Pure black',
     Symbols.contrast_rounded,
-    'Economiza bateria em telas OLED',
+    'Saves battery on OLED screens',
   ),
 ];
 
@@ -212,7 +214,7 @@ ThemeData buildShokoTheme() {
       base.textTheme,
     ).apply(bodyColor: p.fg, displayColor: p.fg),
     iconTheme: IconThemeData(color: p.fg),
-    // Screen titles in Instrument Serif (guide: "título seção · 25–32").
+    // Screen titles in Instrument Serif (guide: "section title · 25–32").
     appBarTheme: AppBarTheme(
       backgroundColor: p.bg,
       foregroundColor: p.fg,
@@ -330,13 +332,23 @@ TextStyle sectionTitle() =>
 
 /// Palette of a novel reader theme (screen 08).
 class ReaderPalette {
+  /// Stored in the settings ('Claro', 'Sépia', 'Escuro'): an identifier now;
+  /// show [name] instead.
   final String label;
+
+  /// The theme's name in the app language.
+  String get name => switch (label) {
+    'Claro' => t('Light'),
+    'Sépia' => t('Sepia'),
+    'Escuro' => t('Dark'),
+    _ => label,
+  };
   final Color bg, fg, mute, line, sheet, chip;
 
   /// This theme's accent when the chosen color is Coral (the design's value).
   final Color coralAcc;
 
-  /// Accent inside the reader: follows the color chosen in Aparência. In the
+  /// Accent inside the reader: follows the color chosen in Appearance. In the
   /// light themes it is darkened so text and icons have contrast.
   Color get acc => accent == _coral
       ? coralAcc
@@ -719,7 +731,7 @@ class _SkeletonState extends State<Skeleton>
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: 'Carregando',
+    label: t('Loading'),
     child: FadeTransition(
       opacity: Tween(begin: .45, end: 1.0).animate(_pulse),
       child: Column(
@@ -777,7 +789,7 @@ class PageHeader extends StatelessWidget {
       children: [
         IconButton(
           icon: const Icon(Symbols.arrow_back_rounded),
-          tooltip: 'Voltar',
+          tooltip: t('Back'),
           onPressed: () => Navigator.pop(context),
         ),
         Expanded(

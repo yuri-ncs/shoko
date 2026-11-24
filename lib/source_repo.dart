@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 
+import 'l10n.dart';
 import 'models.dart';
 import 'sources.dart' show builtinSourceId;
 
@@ -46,36 +47,49 @@ bool _https(Uri? u) => u != null && u.scheme == 'https' && u.host.isNotEmpty;
 /// the reason, anything that isn't exactly the expected format.
 Repo parseRepo(String json, Uri from) {
   if (!_https(from)) {
-    throw const RepoException('o endereço do repositório precisa ser HTTPS');
+    throw RepoException(t('the repository address must be HTTPS'));
   }
   final Object? root;
   try {
     root = jsonDecode(json);
   } on FormatException {
-    throw const RepoException('o endereço não devolveu um JSON de repositório');
+    throw RepoException(t('the address did not return a repository JSON'));
   }
   try {
     final map = root as Map;
     final list = (map['sources'] as List).cast<Map>();
     if (list.isEmpty) {
-      throw const RepoException('o repositório não tem nenhuma fonte');
+      throw RepoException(t('the repository has no sources'));
     }
     final seen = <String>{};
     final sources = <RepoSource>[];
     for (final s in list) {
       final id = (s['id'] as String).trim();
-      if (id.isEmpty) throw const RepoException('fonte sem id');
+      if (id.isEmpty) throw RepoException(t('source without an id'));
       if (id == builtinSourceId) {
-        throw RepoException('o id "$id" é reservado ao app');
+        throw RepoException(
+          t('the id "{id}" is reserved for the app', {'id': id}),
+        );
       }
-      if (!seen.add(id)) throw RepoException('id repetido no repositório: $id');
+      if (!seen.add(id)) {
+        throw RepoException(
+          t('repeated id in the repository: {id}', {'id': id}),
+        );
+      }
       final origins = (s['origins'] as List).cast<String>();
       if (origins.isEmpty) {
-        throw RepoException('fonte $id sem origins (os sites que ela usa)');
+        throw RepoException(
+          t('source {id} has no origins (the sites it uses)', {'id': id}),
+        );
       }
       for (final o in origins) {
         if (!_https(Uri.tryParse(o))) {
-          throw RepoException('fonte $id: a origem $o precisa ser HTTPS');
+          throw RepoException(
+            t('source {id}: the origin {origin} must be HTTPS', {
+              'id': id,
+              'origin': o,
+            }),
+          );
         }
       }
       // May be relative to the repository's address (the script next to the
@@ -84,14 +98,18 @@ Repo parseRepo(String json, Uri from) {
       try {
         script = from.resolve(s['script'] as String);
       } on FormatException {
-        throw RepoException('fonte $id: endereço do script inválido');
+        throw RepoException(
+          t('source {id}: invalid script address', {'id': id}),
+        );
       }
       if (!_https(script)) {
-        throw RepoException('fonte $id: o script precisa vir por HTTPS');
+        throw RepoException(
+          t('source {id}: the script must come over HTTPS', {'id': id}),
+        );
       }
       final sha = (s['sha256'] as String).toLowerCase();
       if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(sha)) {
-        throw RepoException('fonte $id: sha256 fora do formato');
+        throw RepoException(t('source {id}: malformed sha256', {'id': id}));
       }
       sources.add(
         RepoSource(
@@ -108,7 +126,7 @@ Repo parseRepo(String json, Uri from) {
     }
     return Repo((map['name'] as String?)?.trim() ?? from.host, sources);
   } on TypeError {
-    throw const RepoException('repositório com formato inesperado');
+    throw RepoException(t('repository has an unexpected format'));
   }
 }
 
@@ -139,17 +157,20 @@ String _text(Map m, String field, {bool required = true}) {
   final v = m[field];
   if (v is String && v.trim().isNotEmpty) return v.trim();
   if (!required && (v == null || v is String)) return '';
-  throw SourceResultException('campo "$field" ausente ou não é texto');
+  throw SourceResultException(
+    t('field "{field}" is missing or is not text', {'field': field}),
+  );
 }
 
-Map _object(Object? raw) => raw is Map
-    ? raw
-    : (throw const SourceResultException('esperava um objeto'));
+Map _object(Object? raw) =>
+    raw is Map ? raw : (throw SourceResultException(t('expected an object')));
 
 List<Map> _list(Object? raw, int max) {
-  if (raw is! List) throw const SourceResultException('esperava uma lista');
+  if (raw is! List) throw SourceResultException(t('expected a list'));
   if (raw.length > max) {
-    throw SourceResultException('lista com mais de $max itens');
+    throw SourceResultException(
+      t('list with more than {max} items', {'max': max}),
+    );
   }
   return [for (final item in raw) _object(item)];
 }
@@ -180,8 +201,8 @@ NovelInfo checkNovelInfo(Object? raw, String key, List<String> origins) {
   final title = _text(m, 'title');
   final latest = _text(m, 'latestChapterUrl');
   if (!_inOrigins(latest, origins)) {
-    throw const SourceResultException(
-      'latestChapterUrl fora das origens da fonte',
+    throw SourceResultException(
+      t('latestChapterUrl outside the origins of the source'),
     );
   }
   final url = _text(m, 'url', required: false);
@@ -206,10 +227,14 @@ List<ChapterRef> checkChapters(Object? raw, List<String> origins) {
       () {
         final url = _text(m, 'url');
         if (!_inOrigins(url, origins)) {
-          throw SourceResultException('url de capítulo fora das origens: $url');
+          throw SourceResultException(
+            t('chapter url outside the origins: {url}', {'url': url}),
+          );
         }
         if (!seen.add(url)) {
-          throw SourceResultException('url de capítulo repetida: $url');
+          throw SourceResultException(
+            t('repeated chapter url: {url}', {'url': url}),
+          );
         }
         return ChapterRef(_text(m, 'title'), url, date: _date(m['date']));
       }(),
@@ -230,13 +255,15 @@ ChapterContent checkChapter(Object? raw) {
   final m = _object(raw);
   final text = m['text'];
   if (text is! String) {
-    throw const SourceResultException('campo "text" ausente ou não é texto');
+    throw SourceResultException(
+      t('field "{field}" is missing or is not text', {'field': 'text'}),
+    );
   }
   if (text.trim().isEmpty) {
-    throw const SourceResultException('capítulo veio vazio');
+    throw SourceResultException(t('chapter came empty'));
   }
   if (utf8.encode(text).length > maxChapterBytes) {
-    throw const SourceResultException('capítulo grande demais (mais de 2 MB)');
+    throw SourceResultException(t('chapter is too large (over 2 MB)'));
   }
   return ChapterContent(
     _text(m, 'title', required: false),

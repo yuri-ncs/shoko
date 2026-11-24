@@ -43,16 +43,16 @@ void main() {
     }
     await old.insert('novels', {
       'id': 7,
-      'slug': 'obra-antiga',
-      'title': 'Obra Antiga',
+      'slug': 'old-novel',
+      'title': 'Old Novel',
       'cover_url': 'https://freewebnovel.com/c.jpg',
-      'latest_url': 'https://freewebnovel.com/novel/obra-antiga/chapter-3',
+      'latest_url': 'https://freewebnovel.com/novel/old-novel/chapter-3',
       'pointer_ord': 2,
       'pointer_offset': .38,
       'pointer_done': 0,
       'notify': 2,
-      'shelf': 'Favoritos',
-      'author': 'Autora',
+      'shelf': 'Favorites',
+      'author': 'Author',
       'cover': Uint8List.fromList([1, 2, 3]),
     });
     for (var n = 1; n <= 3; n++) {
@@ -60,9 +60,9 @@ void main() {
         'novel_id': 7,
         'ord': n,
         'title': 'C$n',
-        'url': 'https://freewebnovel.com/novel/obra-antiga/chapter-$n',
-        'content': n == 2 ? 'texto guardado' : null,
-        'translated': n == 2 ? 'tradução guardada' : null,
+        'url': 'https://freewebnovel.com/novel/old-novel/chapter-$n',
+        'content': n == 2 ? 'stored text' : null,
+        'translated': n == 2 ? 'stored translation' : null,
       });
     }
     await old.insert('settings', {'key': 'app_theme', 'value': 'light'});
@@ -88,22 +88,19 @@ void main() {
     ); // v12: everything that already existed is in the library // v11: old novels do not have the address stored yet
     expect(
       [n.slug, n.title, n.pointerOrd, n.pointerOffset, n.pointerDone],
-      ['obra-antiga', 'Obra Antiga', 2, .38, false],
+      ['old-novel', 'Old Novel', 2, .38, false],
     );
-    expect([n.notifyLevel, n.shelf, n.author], [2, 'Favoritos', 'Autora']);
+    expect([n.notifyLevel, n.shelf, n.author], [2, 'Favorites', 'Author']);
     expect(n.cover, [1, 2, 3]);
     expect([n.total, n.downloaded, n.unread], [3, 1, 2]);
     final c2 = (await db.chapter(7, 2))!;
-    expect(
-      [c2.content, c2.translated],
-      ['texto guardado', 'tradução guardada'],
-    );
+    expect([c2.content, c2.translated], ['stored text', 'stored translation']);
     // v15: the text left the database for one compressed file per
     // chapter; still readable, and the file is smaller than the raw text.
     final file = File('${db.files.path}/7/${c2.id}.gz');
     final translated = File('${db.files.path}/7/${c2.id}.pt.gz');
     expect([file.existsSync(), translated.existsSync()], [true, true]);
-    expect(utf8.decode(gzip.decode(file.readAsBytesSync())), 'texto guardado');
+    expect(utf8.decode(gzip.decode(file.readAsBytesSync())), 'stored text');
     expect(await db.textStillInDatabase(), 0);
     expect(await db.getSetting('app_theme'), 'light');
     expect((await db.history()).single.ord, 2);
@@ -115,17 +112,12 @@ void main() {
     expect(sources.single.builtin, isTrue);
 
     // Same slug can exist in another source; repeating it in one is a no-op.
-    const info = NovelInfo(
-      'obra-antiga',
-      'Homônima',
-      '',
-      'https://x.example/c1',
-    );
+    const info = NovelInfo('old-novel', 'Namesake', '', 'https://x.example/c1');
     final other = await db.addNovel(
       info,
       const [ChapterRef('C1', 'https://x.example/c1')],
       DateTime(2026),
-      source: 'fulano/site-x',
+      source: 'someone/site-x',
     );
     expect(other, isNot(7));
     expect(
@@ -133,7 +125,7 @@ void main() {
         info,
         const [],
         DateTime(2026),
-        source: 'fulano/site-x',
+        source: 'someone/site-x',
       ),
       other,
     );

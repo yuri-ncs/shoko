@@ -1,6 +1,7 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'l10n.dart';
 import 'lock.dart';
 import 'main.dart' show db;
 import 'shelves.dart';
@@ -8,7 +9,7 @@ import 'settings_page.dart';
 import 'theme.dart';
 
 /// Screen 37: lock, hidden categories and history.
-/// "Enviar relatórios de erro" doesn't exist: the app sends nothing to anyone.
+/// "Send error reports" doesn't exist: the app sends nothing to anyone.
 class PrivacyPage extends StatefulWidget {
   const PrivacyPage({super.key});
 
@@ -71,7 +72,7 @@ class _PrivacyPageState extends State<PrivacyPage> {
       if (pin == null) return;
       await writePin(pin);
       await _set(lockEnabledKey, '1');
-      _say('Bloqueio ligado');
+      _say(t('Lock turned on'));
     } else {
       // Turning it off requires the current PIN.
       if (!await confirmPin(context)) return;
@@ -95,7 +96,7 @@ class _PrivacyPageState extends State<PrivacyPage> {
 
   Future<void> _toggleHidden(String shelf) async {
     if (!_lock) {
-      _say('Ligue o bloqueio do app para ocultar categorias');
+      _say(t('Turn on the app lock to hide categories'));
       return;
     }
     await setShelfHidden(db, shelf, !_hidden.contains(shelf));
@@ -109,14 +110,14 @@ class _PrivacyPageState extends State<PrivacyPage> {
       child: ListView(
         padding: const EdgeInsets.only(bottom: 40),
         children: [
-          const PageHeader('Privacidade'),
-          const GroupTitle('BLOQUEIO'),
+          PageHeader(t('Privacy')),
+          GroupTitle(t('LOCK')),
           GroupCard(
             children: [
               SettingRow(
                 Symbols.lock_rounded,
-                'Bloquear o app',
-                subtitle: 'PIN de 4 dígitos',
+                t('Lock the app'),
+                subtitle: t('4-digit PIN'),
                 toggle: _lock,
                 onToggle: _toggleLock,
               ),
@@ -129,13 +130,13 @@ class _PrivacyPageState extends State<PrivacyPage> {
                     children: [
                       SettingRow(
                         Symbols.pin_rounded,
-                        'Alterar PIN',
+                        t('Change PIN'),
                         onTap: _changePin,
                       ),
                       if (_bioAvailable)
                         SettingRow(
                           Symbols.fingerprint_rounded,
-                          'Digital ou rosto',
+                          t('Fingerprint or face'),
                           toggle: _bio,
                           onToggle: (v) => _set(lockBioKey, v ? '1' : '0'),
                         ),
@@ -150,10 +151,10 @@ class _PrivacyPageState extends State<PrivacyPage> {
                           children: [
                             Icon(Symbols.timer_rounded, color: shokoSoft),
                             const SizedBox(width: 12),
-                            const SizedBox(
+                            SizedBox(
                               width: 104,
                               child: Text(
-                                'Bloquear após',
+                                t('Lock after'),
                                 maxLines: 1,
                                 softWrap: false,
                                 style: TextStyle(fontSize: 14.5),
@@ -194,7 +195,7 @@ class _PrivacyPageState extends State<PrivacyPage> {
                                                       BorderRadius.circular(10),
                                                 ),
                                                 child: Text(
-                                                  label,
+                                                  t(label),
                                                   style: TextStyle(
                                                     fontSize: 12.5,
                                                     fontWeight: FontWeight.w600,
@@ -221,8 +222,8 @@ class _PrivacyPageState extends State<PrivacyPage> {
               ),
               SettingRow(
                 Symbols.visibility_off_rounded,
-                'Esconder na troca de apps',
-                subtitle: 'Sem prévia no multitarefa nem capturas de tela',
+                t('Hide in the app switcher'),
+                subtitle: t('No preview in recents and no screenshots'),
                 toggle: _hide,
                 onToggle: (v) async {
                   await _set(hideInRecentsKey, v ? '1' : '0');
@@ -231,9 +232,9 @@ class _PrivacyPageState extends State<PrivacyPage> {
               ),
             ],
           ),
-          const GroupTitle(
-            'CATEGORIAS OCULTAS',
-            trailing: 'só aparecem após o PIN',
+          GroupTitle(
+            t('HIDDEN CATEGORIES'),
+            trailing: t('only show up after the PIN'),
           ),
           GroupCard(
             children: [
@@ -258,10 +259,13 @@ class _PrivacyPageState extends State<PrivacyPage> {
                         ),
                         const SizedBox(width: 14),
                         Expanded(
-                          child: Text(s, style: const TextStyle(fontSize: 15)),
+                          child: Text(
+                            storedLabel(s),
+                            style: const TextStyle(fontSize: 15),
+                          ),
                         ),
                         Text(
-                          _hidden.contains(s) ? 'Oculta' : 'Visível',
+                          _hidden.contains(s) ? t('Hidden') : t('Visible'),
                           style: TextStyle(fontSize: 13, color: palette.muted),
                         ),
                       ],
@@ -270,13 +274,13 @@ class _PrivacyPageState extends State<PrivacyPage> {
                 ),
             ],
           ),
-          const GroupTitle('HISTÓRICO E DADOS'),
+          GroupTitle(t('HISTORY AND DATA')),
           GroupCard(
             children: [
               SettingRow(
                 Symbols.visibility_off_rounded,
-                'Abrir sempre em modo anônimo',
-                subtitle: 'Nada entra no histórico',
+                t('Always open in anonymous mode'),
+                subtitle: t('Nothing goes into the history'),
                 toggle: _alwaysAnon,
                 onToggle: (v) async {
                   await _set(alwaysAnonymousKey, v ? '1' : '0');

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'freewebnovel.dart';
 import 'source.dart';
 import 'sources.dart';
+import 'l10n.dart';
 import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
 import 'models.dart';
@@ -19,7 +20,7 @@ import 'verify_page.dart';
 
 const _recentKey = 'recent_searches';
 
-/// Explorar tab (screens 04 and 05): search by name or link, recent searches.
+/// Explore tab (screens 04 and 05): search by name or link, recent searches.
 /// Search runs on every enabled source and shows the results per source.
 /// Catalog, genres, popular and filters don't exist: the app has no catalog.
 class ExplorePage extends StatefulWidget {
@@ -49,7 +50,7 @@ class _ExplorePageState extends State<ExplorePage> {
     _onTab();
   }
 
-  /// Only fetches the lists when Explorar is in front: no request at app
+  /// Only fetches the lists when Explore is in front: no request at app
   /// startup for a tab that might never be seen.
   void _onTab() {
     if (shellTab.value == 2) _loadList(_kind);
@@ -127,9 +128,9 @@ class _ExplorePageState extends State<ExplorePage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Não deu para carregar.'),
+          content: Text(t('Could not load.')),
           action: SnackBarAction(
-            label: 'Tentar de novo',
+            label: t('Try again'),
             onPressed: () => _run(action, source: source),
           ),
         ),
@@ -152,7 +153,11 @@ class _ExplorePageState extends State<ExplorePage> {
         // A failing source becomes an error row in its group; it doesn't throw.
         final results = await searchAll(input);
         for (final g in results.where((g) => g.error != null)) {
-          await db.addLog('ERRO', g.source.name, 'busca: ${g.error}');
+          await db.addLog(
+            logError,
+            g.source.name,
+            t('search: {error}', {'error': g.error}),
+          );
         }
         await _remember(input);
         if (mounted) {
@@ -235,8 +240,10 @@ class _ExplorePageState extends State<ExplorePage> {
         Expanded(
           child: Text(
             g.blocked
-                ? '${g.source.name} pediu verificação de navegador'
-                : '${g.source.name} não respondeu',
+                ? t('{source} asked for browser verification', {
+                    'source': g.source.name,
+                  })
+                : t('{source} did not respond', {'source': g.source.name}),
             style: TextStyle(fontSize: 13.5, color: shokoSoft),
           ),
         ),
@@ -250,7 +257,7 @@ class _ExplorePageState extends State<ExplorePage> {
                 _submit(_query);
               }
             },
-            child: Text('Verificar'),
+            child: Text(t('Verify')),
           )
         else
           SizedBox(height: 40),
@@ -313,7 +320,7 @@ class _ExplorePageState extends State<ExplorePage> {
             IconButton(
               constraints: BoxConstraints.tightFor(width: 40, height: 40),
               padding: EdgeInsets.zero,
-              tooltip: 'Adicionar à biblioteca',
+              tooltip: t('Add to library'),
               icon: Icon(
                 Symbols.bookmark_add_rounded,
                 color: scheme.onSurfaceVariant,
@@ -337,7 +344,7 @@ class _ExplorePageState extends State<ExplorePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ScreenTitle('Explorar'),
+          ScreenTitle(t('Explore')),
           Padding(
             padding: EdgeInsets.fromLTRB(18, 14, 18, 0),
             child: TextField(
@@ -347,7 +354,7 @@ class _ExplorePageState extends State<ExplorePage> {
               onSubmitted: _submit,
               style: TextStyle(fontSize: 15),
               decoration: InputDecoration(
-                hintText: 'Título ou link da obra…',
+                hintText: t('Novel title or link…'),
                 hintStyle: TextStyle(color: shokoDim),
                 fillColor: scheme.surfaceContainer,
                 contentPadding: EdgeInsets.symmetric(vertical: 15),
@@ -367,7 +374,7 @@ class _ExplorePageState extends State<ExplorePage> {
                           size: 20,
                           color: scheme.onSurfaceVariant,
                         ),
-                        tooltip: 'Limpar busca',
+                        tooltip: t('Clear search'),
                         onPressed: _clear,
                       ),
               ),
@@ -384,7 +391,7 @@ class _ExplorePageState extends State<ExplorePage> {
                   if (_recent.isNotEmpty) ...[
                     Padding(
                       padding: EdgeInsets.fromLTRB(22, 22, 22, 10),
-                      child: Kicker('BUSCAS RECENTES'),
+                      child: Kicker(t('RECENT SEARCHES')),
                     ),
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
@@ -418,7 +425,9 @@ class _ExplorePageState extends State<ExplorePage> {
                   Padding(
                     padding: EdgeInsets.fromLTRB(22, 26, 22, 0),
                     child: Text(
-                      'Busque uma obra pelo título, ou cole o link da página dela para adicionar direto.',
+                      t(
+                        'Search for a novel by title, or paste the link to its page to add it directly.',
+                      ),
                       style: TextStyle(
                         fontSize: 13.5,
                         height: 1.5,
@@ -430,7 +439,7 @@ class _ExplorePageState extends State<ExplorePage> {
                   Padding(
                     padding: EdgeInsets.fromLTRB(22, 26, 22, 4),
                     child: SegBar(
-                      [for (final label in sourceLists.values) label],
+                      [for (final label in sourceLists.values) t(label)],
                       sourceLists.keys.toList().indexOf(_kind),
                       (i) {
                         setState(() => _kind = sourceLists.keys.elementAt(i));
@@ -444,7 +453,7 @@ class _ExplorePageState extends State<ExplorePage> {
                     Padding(
                       padding: EdgeInsets.fromLTRB(22, 16, 22, 0),
                       child: Text(
-                        'Nenhuma fonte ligada oferece esta lista.',
+                        t('No enabled source offers this list.'),
                         style: TextStyle(fontSize: 13.5, color: shokoSoft),
                       ),
                     )
@@ -459,7 +468,9 @@ class _ExplorePageState extends State<ExplorePage> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  '${g.source.name} não respondeu',
+                                  t('{source} did not respond', {
+                                    'source': g.source.name,
+                                  }),
                                   style: TextStyle(
                                     fontSize: 13.5,
                                     color: shokoSoft,
@@ -468,7 +479,7 @@ class _ExplorePageState extends State<ExplorePage> {
                               ),
                               TextButton(
                                 onPressed: () => _loadList(_kind, again: true),
-                                child: Text('Tentar de novo'),
+                                child: Text(t('Try again')),
                               ),
                             ],
                           ),
@@ -480,8 +491,18 @@ class _ExplorePageState extends State<ExplorePage> {
                   Padding(
                     padding: EdgeInsets.fromLTRB(22, 16, 22, 4),
                     child: Text(
-                      '$total ${total == 1 ? 'resultado' : 'resultados'}'
-                      '${results.length > 1 ? ' em ${results.length} fontes' : ''}',
+                      results.length > 1
+                          ? (total == 1
+                                ? t('1 result in {n} sources', {
+                                    'n': results.length,
+                                  })
+                                : t('{total} results in {n} sources', {
+                                    'total': total,
+                                    'n': results.length,
+                                  }))
+                          : (total == 1
+                                ? t('1 result')
+                                : t('{total} results', {'total': total})),
                       style: TextStyle(
                         fontSize: 12.5,
                         color: scheme.onSurfaceVariant,
@@ -494,7 +515,7 @@ class _ExplorePageState extends State<ExplorePage> {
                       child: Column(
                         children: [
                           Text(
-                            'Nenhuma fonte ligada para buscar.',
+                            t('No enabled source to search.'),
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 14,
@@ -509,7 +530,7 @@ class _ExplorePageState extends State<ExplorePage> {
                                 builder: (_) => const SourcesPage(),
                               ),
                             ),
-                            child: Text('Abrir Fontes'),
+                            child: Text(t('Open Sources')),
                           ),
                         ],
                       ),
@@ -520,7 +541,7 @@ class _ExplorePageState extends State<ExplorePage> {
                       child: Column(
                         children: [
                           Text(
-                            'Nenhum resultado para “$_query”.',
+                            t('No results for “{query}”.', {'query': _query}),
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 14,
@@ -530,7 +551,7 @@ class _ExplorePageState extends State<ExplorePage> {
                           ),
                           TextButton(
                             onPressed: _clear,
-                            child: Text('Limpar busca'),
+                            child: Text(t('Clear search')),
                           ),
                         ],
                       ),

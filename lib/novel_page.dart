@@ -10,6 +10,7 @@ import 'db.dart';
 import 'freewebnovel.dart' show baseUrl;
 import 'sources.dart' show builtinSourceId, sourceRegistry;
 import 'gaps.dart';
+import 'l10n.dart';
 import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
 import 'migrate_page.dart';
@@ -24,8 +25,8 @@ import 'translator.dart' show autoTranslator;
 import 'verify_page.dart' show openInBrowser;
 
 /// Novel details (screen 06): cover, continue, gaps right in the list.
-/// Puts novel [id] in the library, in the category from the "Ao adicionar uma
-/// obra" setting (fixed, or asking each time).
+/// Puts novel [id] in the library, in the category from the "When adding a
+/// novel" setting (fixed, or asking each time).
 ///
 /// If the library already has a novel with the same title (from another
 /// source), warns and asks first. Returns false if the user backed out.
@@ -33,43 +34,52 @@ Future<bool> addToLibrary(BuildContext context, int id) async {
   final twin = await db.duplicateOf(id);
   if (twin != null) {
     if (!context.mounted) return false;
-    final from = sourceRegistry.byId(twin.source)?.name ?? 'uma fonte removida';
+    final from =
+        sourceRegistry.byId(twin.source)?.name ?? t('a removed source');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Já está na biblioteca'),
+        title: Text(t('Already in the library')),
         content: Text(
-          '“${twin.title}” já está na sua biblioteca, vinda de $from. '
-          'Adicionar esta também?',
+          t(
+            '“{title}” is already in your library, from {source}. '
+            'Add this one too?',
+            {'title': twin.title, 'source': from},
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
+            child: Text(t('Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Adicionar'),
+            child: Text(t('Add')),
           ),
         ],
       ),
     );
     if (ok != true) return false;
   }
-  var shelf = await db.getSetting(addShelfKey) ?? 'Lendo';
+  var shelf = await db.getSetting(addShelfKey) ?? readingShelf;
   if (shelf == 'ask' && context.mounted) {
     final shelves = await loadShelves(db);
     if (!context.mounted) return false;
-    final i = await pickOption(context, 'Adicionar em', shelves, 0);
+    final i = await pickOption(
+      context,
+      t('Add to'),
+      shelves.map(storedLabel).toList(),
+      0,
+    );
     shelf = shelves[i ?? 0];
   }
   await db.addToLibrary(id);
-  if (shelf != 'Lendo' && shelf != 'ask') await db.setShelf([id], shelf);
+  if (shelf != readingShelf && shelf != 'ask') await db.setShelf([id], shelf);
   libraryChanged.value++;
   return true;
 }
 
-/// "hoje", "ontem" or "22 nov": when the chapter arrived.
+/// "today", "yesterday" or "22 Nov": when the chapter arrived.
 String _when(DateTime at) {
   final now = DateTime.now();
   final days = DateTime(
@@ -77,23 +87,23 @@ String _when(DateTime at) {
     now.month,
     now.day,
   ).difference(DateTime(at.year, at.month, at.day)).inDays;
-  if (days == 0) return 'hoje';
-  if (days == 1) return 'ontem';
+  if (days == 0) return t('today');
+  if (days == 1) return t('yesterday');
   const months = [
-    'jan',
-    'fev',
-    'mar',
-    'abr',
-    'mai',
-    'jun',
-    'jul',
-    'ago',
-    'set',
-    'out',
-    'nov',
-    'dez',
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
   ];
-  return '${at.day} ${months[at.month - 1]}';
+  return '${at.day} ${t(months[at.month - 1])}';
 }
 
 class NovelPage extends StatefulWidget {
@@ -168,7 +178,9 @@ class _NovelPageState extends State<NovelPage> {
     if (novel == null || _downloading) return;
     if (sourceRegistry.byId(novel.source) == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Obra sem fonte: não há de onde baixar')),
+        SnackBar(
+          content: Text(t('Novel without a source: nowhere to download from')),
+        ),
       );
       return;
     }
@@ -199,10 +211,10 @@ class _NovelPageState extends State<NovelPage> {
             Expanded(
               child: Text(
                 !allowed
-                    ? 'Sem Wi-Fi: o ajuste "Baixar só no Wi-Fi" está ligado'
+                    ? t('No Wi-Fi: the "Download only on Wi-Fi" setting is on')
                     : n == 0
-                    ? 'Nenhum capítulo baixado'
-                    : '${novel.title} · $n ${n == 1 ? 'capítulo baixado' : 'capítulos baixados'}',
+                    ? t('No chapters downloaded')
+                    : '${novel.title} · ${n == 1 ? t('1 chapter downloaded') : t('{n} chapters downloaded', {'n': n})}',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -213,7 +225,7 @@ class _NovelPageState extends State<NovelPage> {
     );
   }
 
-  /// The preview becomes a library novel, in the "Ao adicionar uma obra" category.
+  /// The preview becomes a library novel, in the "When adding a novel" category.
   Future<void> _addToLibrary() async {
     final novel = _novel;
     if (novel == null || novel.inLibrary) return;
@@ -222,7 +234,7 @@ class _NovelPageState extends State<NovelPage> {
     if (!mounted) return;
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(SnackBar(content: Text('Adicionada à biblioteca')));
+    ).showSnackBar(SnackBar(content: Text(t('Added to the library'))));
     await maybeAskNotifications(context);
   }
 
@@ -232,18 +244,20 @@ class _NovelPageState extends State<NovelPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Remover ${novel.title}?'),
+        title: Text(t('Remove {title}?', {'title': novel.title})),
         content: Text(
-          'O progresso e os capítulos baixados desta obra serão apagados.',
+          t(
+            'The progress and the downloaded chapters of this novel will be deleted.',
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text('Cancelar'),
+            child: Text(t('Cancel')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text('Remover'),
+            child: Text(t('Remove')),
           ),
         ],
       ),
@@ -289,7 +303,7 @@ class _NovelPageState extends State<NovelPage> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  /// "Lido até aqui": the reading point moves to the checked chapter; earlier
+  /// "Read to here": the reading point moves to the checked chapter; earlier
   /// ones count as read, later ones go back to unread.
   Future<void> _readUpTo() async {
     await db.setPointer(widget.novelId, _picked.single);
@@ -312,7 +326,7 @@ class _NovelPageState extends State<NovelPage> {
     final novel = _novel;
     if (novel == null || _downloading) return;
     if (sourceRegistry.byId(novel.source) == null) {
-      return _say('Obra sem fonte: não há de onde baixar');
+      return _say(t('Novel without a source: nowhere to download from'));
     }
     final ords = _picked.toSet();
     _clearPicked();
@@ -330,8 +344,10 @@ class _NovelPageState extends State<NovelPage> {
     setState(() => _downloading = false);
     _say(
       !allowed
-          ? 'Downloads só no Wi-Fi (ajuste em Configurações → Downloads)'
-          : '$n ${n == 1 ? 'capítulo baixado' : 'capítulos baixados'}',
+          ? t('Downloads only on Wi-Fi (setting in Settings → Downloads)')
+          : n == 1
+          ? t('1 chapter downloaded')
+          : t('{n} chapters downloaded', {'n': n}),
     );
   }
 
@@ -341,8 +357,10 @@ class _NovelPageState extends State<NovelPage> {
     await _load();
     _say(
       n == 0
-          ? 'Nenhum dos escolhidos estava baixado'
-          : '$n ${n == 1 ? 'download apagado' : 'downloads apagados'}',
+          ? t('None of the chosen ones was downloaded')
+          : n == 1
+          ? t('1 download deleted')
+          : t('{n} downloads deleted', {'n': n}),
     );
   }
 
@@ -399,14 +417,16 @@ class _NovelPageState extends State<NovelPage> {
               children: [
                 IconButton(
                   icon: const Icon(Symbols.close_rounded, size: 20),
-                  tooltip: 'Sair da seleção',
+                  tooltip: t('Leave selection'),
                   onPressed: _clearPicked,
                 ),
                 Expanded(
                   child: Text(
                     _picked.length == 1
-                        ? 'Cap. ${_picked.single} · segure outro para marcar o intervalo'
-                        : '${_picked.length} capítulos',
+                        ? t('Ch. {n} · hold another to select the range', {
+                            'n': _picked.single,
+                          })
+                        : t('{n} chapters', {'n': _picked.length}),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 13, color: shokoSoft),
@@ -419,23 +439,23 @@ class _NovelPageState extends State<NovelPage> {
               children: [
                 _pickAction(
                   Symbols.done_all_rounded,
-                  'Lido até aqui',
+                  t('Read to here'),
                   _picked.length == 1 ? _readUpTo : null,
                 ),
                 _pickAction(
                   Symbols.download_rounded,
-                  'Baixar',
+                  t('Download'),
                   _downloading ? null : _downloadPicked,
                 ),
                 _pickAction(
                   Symbols.star_rounded,
-                  'Favoritar',
+                  t('Favorite'),
                   _bookmarkPicked,
                   color: accentText,
                 ),
                 _pickAction(
                   Symbols.delete_rounded,
-                  'Apagar',
+                  t('Delete'),
                   _deletePicked,
                   color: shokoDanger,
                 ),
@@ -447,8 +467,9 @@ class _NovelPageState extends State<NovelPage> {
     ),
   );
 
-  static String _range(Gap g) =>
-      g.count == 1 ? 'Cap. ${g.from}' : 'Caps. ${g.from}–${g.to}';
+  static String _range(Gap g) => g.count == 1
+      ? t('Ch. {n}', {'n': g.from})
+      : t('Chs. {from}–{to}', {'from': g.from, 'to': g.to});
 
   Widget _round(IconData icon, String tooltip, VoidCallback onTap) => Tooltip(
     message: tooltip,
@@ -541,7 +562,7 @@ class _NovelPageState extends State<NovelPage> {
                   children: [
                     _round(
                       Symbols.arrow_back_rounded,
-                      'Voltar',
+                      t('Back'),
                       () => Navigator.pop(context),
                     ),
                     Row(
@@ -550,28 +571,28 @@ class _NovelPageState extends State<NovelPage> {
                         if (link.isNotEmpty)
                           _round(
                             Symbols.share_rounded,
-                            'Copiar link da obra',
+                            t('Copy the novel link'),
                             () async {
                               await Clipboard.setData(
                                 ClipboardData(text: link),
                               );
                               if (!mounted) return;
                               ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('Link copiado')),
+                                SnackBar(content: Text(t('Link copied'))),
                               );
                             },
                           ),
                         if (link.isNotEmpty)
                           _round(
                             Symbols.open_in_browser_rounded,
-                            'Abrir no navegador',
+                            t('Open in browser'),
                             () => openInBrowser(context, link),
                           ),
                         // A preview has nothing to remove: it's gone when the page closes.
                         if (novel.inLibrary)
                           _round(
                             Symbols.delete_rounded,
-                            'Remover da biblioteca',
+                            t('Remove from the library'),
                             _remove,
                           ),
                       ],
@@ -608,7 +629,11 @@ class _NovelPageState extends State<NovelPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'NOVEL${const {'ongoing': ' · EM ANDAMENTO', 'completed': ' · COMPLETO'}[novel.status.toLowerCase()] ?? ''}',
+                            'NOVEL${switch (novel.status.toLowerCase()) {
+                              'ongoing' => ' · ${t('ONGOING')}',
+                              'completed' => ' · ${t('COMPLETED')}',
+                              _ => '',
+                            }}',
                             style: TextStyle(
                               fontSize: 10.5,
                               fontWeight: FontWeight.w700,
@@ -650,11 +675,11 @@ class _NovelPageState extends State<NovelPage> {
                 ),
                 child: Row(
                   children: [
-                    _stat('${novel.total}', 'capítulos'),
+                    _stat('${novel.total}', t('chapters')),
                     Container(width: 1, height: 34, color: shokoLine),
-                    _stat('${novel.unread}', 'não lidos'),
+                    _stat('${novel.unread}', t('unread')),
                     Container(width: 1, height: 34, color: shokoLine),
-                    _stat('${novel.downloaded}', 'baixados'),
+                    _stat('${novel.downloaded}', t('downloaded')),
                   ],
                 ),
               ),
@@ -678,8 +703,8 @@ class _NovelPageState extends State<NovelPage> {
                         ),
                         label: Text(
                           current == null
-                              ? 'Começar'
-                              : 'Continuar · cap. ${current.ord}',
+                              ? t('Start')
+                              : t('Continue · ch. {n}', {'n': current.ord}),
                           overflow: TextOverflow.ellipsis,
                         ),
                         onPressed: _chapters.isEmpty
@@ -691,8 +716,8 @@ class _NovelPageState extends State<NovelPage> {
                     // Bookmark (screen 06): filled = it's in the library.
                     Tooltip(
                       message: novel.inLibrary
-                          ? 'Na biblioteca'
-                          : 'Adicionar à biblioteca',
+                          ? t('In the library')
+                          : t('Add to the library'),
                       child: Press(
                         child: Material(
                           color: scheme.surfaceContainer,
@@ -717,7 +742,7 @@ class _NovelPageState extends State<NovelPage> {
                     ),
                     SizedBox(width: 10),
                     Tooltip(
-                      message: 'Baixar os próximos 20 capítulos',
+                      message: t('Download the next 20 chapters'),
                       child: Material(
                         color: scheme.surfaceContainer,
                         shape: CircleBorder(),
@@ -742,7 +767,7 @@ class _NovelPageState extends State<NovelPage> {
                   ],
                 ),
               ),
-              // Synopsis: three lines, with "Ler mais" to open the rest.
+              // Synopsis: three lines, with "Read more" to open the rest.
               if (novel.synopsis.isNotEmpty)
                 Padding(
                   padding: EdgeInsets.fromLTRB(22, 16, 22, 0),
@@ -765,7 +790,7 @@ class _NovelPageState extends State<NovelPage> {
                           child: Padding(
                             padding: EdgeInsets.only(top: 6, bottom: 2),
                             child: Text(
-                              _more ? 'Ler menos' : 'Ler mais',
+                              _more ? t('Read less') : t('Read more'),
                               style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w600,
@@ -804,14 +829,14 @@ class _NovelPageState extends State<NovelPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Fonte',
+                            t('Source'),
                             style: TextStyle(
                               fontSize: 12,
                               color: scheme.onSurfaceVariant,
                             ),
                           ),
                           Text(
-                            source?.name ?? 'Sem fonte',
+                            source?.name ?? t('No source'),
                             style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w600,
@@ -821,7 +846,9 @@ class _NovelPageState extends State<NovelPage> {
                             Padding(
                               padding: EdgeInsets.only(top: 4, right: 4),
                               child: Text(
-                                'A fonte desta obra foi removida ou desligada por travar o app. O que já foi baixado continua abrindo; ela volta a atualizar e baixar quando a fonte voltar em Configurações → Fontes.',
+                                t(
+                                  'The source of this novel was removed or turned off for freezing the app. What was already downloaded still opens; it updates and downloads again when the source is back in Settings → Sources.',
+                                ),
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   height: 1.45,
@@ -835,7 +862,7 @@ class _NovelPageState extends State<NovelPage> {
                     if (novel.inLibrary)
                       IconButton(
                         icon: Icon(Symbols.swap_horiz_rounded),
-                        tooltip: 'Trocar de fonte',
+                        tooltip: t('Switch source'),
                         onPressed: () async {
                           await Navigator.push(
                             context,
@@ -866,7 +893,9 @@ class _NovelPageState extends State<NovelPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '$missing ${missing == 1 ? 'capítulo faltando' : 'capítulos faltando'}',
+                              missing == 1
+                                  ? t('1 chapter missing')
+                                  : t('{n} chapters missing', {'n': missing}),
                               style: TextStyle(
                                 fontSize: 14.5,
                                 fontWeight: FontWeight.w600,
@@ -874,7 +903,7 @@ class _NovelPageState extends State<NovelPage> {
                             ),
                             Text(
                               '${_gaps.values.take(3).map(_range).join(', ')}'
-                              '${_gaps.length > 3 ? '…' : ''} · detectado ao atualizar',
+                              '${_gaps.length > 3 ? '…' : ''} · ${t('detected when updating')}',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 color: shokoSoft,
@@ -892,7 +921,9 @@ class _NovelPageState extends State<NovelPage> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      '${novel.total} ${novel.total == 1 ? 'capítulo' : 'capítulos'}',
+                      novel.total == 1
+                          ? t('1 chapter')
+                          : t('{n} chapters', {'n': novel.total}),
                       style: sectionTitle(),
                     ),
                     TextButton.icon(
@@ -910,7 +941,7 @@ class _NovelPageState extends State<NovelPage> {
                             : Symbols.arrow_upward_rounded,
                         size: 16,
                       ),
-                      label: Text(_desc ? 'Mais recentes' : 'Mais antigos'),
+                      label: Text(_desc ? t('Newest') : t('Oldest')),
                       onPressed: () => setState(() => _desc = !_desc),
                     ),
                   ],
@@ -919,7 +950,7 @@ class _NovelPageState extends State<NovelPage> {
               Padding(
                 padding: EdgeInsets.fromLTRB(22, 0, 22, 8),
                 child: SegBar(
-                  const ['Todos', 'Não lidos', 'Baixados', 'Favoritos'],
+                  [t('All'), t('Unread'), t('Downloaded'), t('Favorites')],
                   _filter,
                   (i) => setState(() => _filter = i),
                 ),
@@ -948,7 +979,7 @@ class _NovelPageState extends State<NovelPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${_range(g)} faltando',
+                      t('{range} missing', {'range': _range(g)}),
                       style: TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w600,
@@ -957,7 +988,7 @@ class _NovelPageState extends State<NovelPage> {
                     ),
                     SizedBox(height: 2),
                     Text(
-                      'Nenhuma fonte tem ainda',
+                      t('No source has it yet'),
                       style: TextStyle(
                         fontSize: 12.5,
                         color: scheme.onSurfaceVariant,
@@ -995,7 +1026,7 @@ class _NovelPageState extends State<NovelPage> {
                   Row(
                     children: [
                       Text(
-                        'Cap. ${c.ord}',
+                        t('Ch. {n}', {'n': c.ord}),
                         style: TextStyle(
                           fontSize: 15,
                           // Unread = full color and bold; read = dimmed.
@@ -1010,10 +1041,10 @@ class _NovelPageState extends State<NovelPage> {
                           fill: 1,
                           size: 16,
                           color: accentText,
-                          semanticLabel: 'Favorito',
+                          semanticLabel: t('Favorite chapter'),
                         ),
                       ],
-                      // NOVO: arrived in a check and hasn't been read yet.
+                      // NEW: arrived in a check and hasn't been read yet.
                       if (c.addedAt != null && !read) ...[
                         SizedBox(width: 8),
                         Container(
@@ -1026,7 +1057,7 @@ class _NovelPageState extends State<NovelPage> {
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
-                            'NOVO',
+                            t('NEW'),
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
@@ -1062,18 +1093,18 @@ class _NovelPageState extends State<NovelPage> {
                   ? Icon(
                       Symbols.check_rounded,
                       color: shokoFaint,
-                      semanticLabel: 'Lido',
+                      semanticLabel: t('Read'),
                     )
                   : c.downloaded
                   ? Icon(
                       Symbols.download_done_rounded,
                       color: accentText,
-                      semanticLabel: 'Baixado',
+                      semanticLabel: t('Available offline'),
                     )
                   : Icon(
                       Symbols.download_rounded,
                       color: scheme.onSurfaceVariant,
-                      semanticLabel: 'Não baixado',
+                      semanticLabel: t('Not downloaded'),
                     ),
             ),
           ],
@@ -1101,7 +1132,7 @@ class _NovelPageState extends State<NovelPage> {
         Padding(
           padding: EdgeInsets.fromLTRB(40, 36, 40, 0),
           child: Text(
-            'Nenhum capítulo neste filtro.',
+            t('No chapters in this filter.'),
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 14, color: shokoSoft),
           ),

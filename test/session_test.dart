@@ -31,8 +31,8 @@ void main() {
   test('without an explicit client, uses the global httpClient', () async {
     final before = httpClient;
     addTearDown(() => httpClient = before);
-    httpClient = MockClient((_) async => http.Response('pelo global', 200));
-    expect(await fetchHtml(Uri.parse(baseUrl)), 'pelo global');
+    httpClient = MockClient((_) async => http.Response('via global', 200));
+    expect(await fetchHtml(Uri.parse(baseUrl)), 'via global');
   });
 
   test('announced browser: empty by default and persisted', () async {
@@ -42,7 +42,7 @@ void main() {
     );
     addTearDown(db.close);
     expect(await customUserAgent(db), '');
-    await setCustomUserAgent(db, 'MeuNavegador/1.0');
-    expect(await customUserAgent(db), 'MeuNavegador/1.0');
+    await setCustomUserAgent(db, 'MyBrowser/1.0');
+    expect(await customUserAgent(db), 'MyBrowser/1.0');
   });
 }
