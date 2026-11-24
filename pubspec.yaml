@@ -80,7 +80,7 @@ flutter:
   assets:
     - assets/icon/shoko-editorial-1024.png
     - assets/icon/shoko-coral-1024.png
-    - assets/icon/shoko-marcador-1024.png
+    - assets/icon/shoko-bookmark-1024.png
     - assets/icon/shoko-kanji-1024.png
     # Bundled design fonts: work offline and in the screen tests.
     - google_fonts/

@@ -555,7 +555,7 @@ class _AdvancedState extends State<AdvancedPage> {
     ].join('\n');
     // System share sheet, with the .txt (copy in Downloads/Shoko).
     final ok = await saveToDownloads(
-      'shoko-diagnostico.txt',
+      'shoko-diagnostics.txt',
       utf8.encode(text),
       mime: 'text/plain',
       share: true,
@@ -1095,7 +1095,7 @@ class _LogsState extends State<LogsPage> {
                                   ? null
                                   : () async {
                                       final ok = await saveToDownloads(
-                                        'shoko-registros.txt',
+                                        'shoko-logs.txt',
                                         utf8.encode(_text),
                                         mime: 'text/plain',
                                         share: true,

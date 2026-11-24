@@ -10,14 +10,6 @@ import 'translator.dart';
 
 const onboardedKey = 'onboarded';
 
-/// Reader theme labels are the stored setting: only what is shown is translated.
-String _themeLabel(String label) => switch (label) {
-  'Claro' => t('Light'),
-  'Sépia' => t('Sepia'),
-  'Escuro' => t('Dark'),
-  _ => label,
-};
-
 /// Screen 01, reduced to what the app does today: the intro and the novel
 /// reading preferences. The design's steps for types, genres and manga
 /// direction would have no effect yet.
@@ -246,9 +238,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                       child: Semantics(
                         button: true,
                         selected: i == _theme,
-                        label: t('{name} theme', {
-                          'name': _themeLabel(p.label),
-                        }),
+                        label: t('{name} theme', {'name': p.name}),
                         child: Press(
                           child: GestureDetector(
                             onTap: () => setState(() => _theme = i),
@@ -278,7 +268,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                                     ),
                                     const SizedBox(height: 1),
                                     Text(
-                                      _themeLabel(p.label),
+                                      p.name,
                                       style: TextStyle(
                                         fontSize: 11.5,
                                         fontWeight: FontWeight.w600,

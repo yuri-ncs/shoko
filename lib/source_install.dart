@@ -39,12 +39,12 @@ Future<String> _get(Uri url, http.Client? client, String what) async {
 }
 
 /// "Address" of the sources installed from files on the device.
-final fileRepo = Uri.parse('arquivo');
+final fileRepo = Uri.parse('file');
 
 /// Reads a repository `.json` picked on the device. The scripts are looked
 /// up by name among the files picked along with it.
 Repo parseRepoFile(String json) =>
-    parseRepo(json, Uri.parse('https://arquivo.invalid/shoko.json'));
+    parseRepo(json, Uri.parse('https://file.invalid/shoko.json'));
 
 /// Downloads and checks a repository's `.json`. Installs nothing.
 Future<Repo> fetchRepo(Uri url, {http.Client? client}) async =>

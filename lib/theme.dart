@@ -118,10 +118,10 @@ const _coral = Color(0xFFF0764F);
 /// of the guide's (the design defines them in OKLCH).
 const accents = [
   ('Coral', _coral),
-  ('Âmbar', Color(0xFFE8AA4E)),
+  ('Amber', Color(0xFFE8AA4E)),
   ('Jade', Color(0xFF54C398)),
-  ('Azul', Color(0xFF5EACEB)),
-  ('Lavanda', Color(0xFFB191EA)),
+  ('Blue', Color(0xFF5EACEB)),
+  ('Lavender', Color(0xFFB191EA)),
 ];
 
 const appThemeKey = 'app_theme', appAccentKey = 'app_accent';
@@ -332,17 +332,12 @@ TextStyle sectionTitle() =>
 
 /// Palette of a novel reader theme (screen 08).
 class ReaderPalette {
-  /// Stored in the settings ('Claro', 'Sépia', 'Escuro'): an identifier now;
-  /// show [name] instead.
+  /// Stored in the settings ('Light', 'Sepia', 'Dark'): an identifier; show
+  /// [name] instead.
   final String label;
 
   /// The theme's name in the app language.
-  String get name => switch (label) {
-    'Claro' => t('Light'),
-    'Sépia' => t('Sepia'),
-    'Escuro' => t('Dark'),
-    _ => label,
-  };
+  String get name => t(label);
   final Color bg, fg, mute, line, sheet, chip;
 
   /// This theme's accent when the chosen color is Coral (the design's value).
@@ -369,7 +364,7 @@ class ReaderPalette {
 
 const readerPalettes = [
   ReaderPalette(
-    'Claro',
+    'Light',
     bg: Color(0xFFF6F3ED),
     fg: Color(0xFF1F1B17),
     mute: Color(0xFF6E675D),
@@ -379,7 +374,7 @@ const readerPalettes = [
     acc: Color(0xFFB0451F),
   ),
   ReaderPalette(
-    'Sépia',
+    'Sepia',
     bg: Color(0xFFEFE3CB),
     fg: Color(0xFF3A2E21),
     mute: Color(0xFF76664F),
@@ -389,7 +384,7 @@ const readerPalettes = [
     acc: Color(0xFFA3401B),
   ),
   ReaderPalette(
-    'Escuro',
+    'Dark',
     bg: Color(0xFF141210),
     fg: Color(0xFFE6DFD3),
     mute: Color(0xFF9A9387),

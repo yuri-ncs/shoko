@@ -42,8 +42,8 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity-alias>
-        <activity-alias android:name=".IconMarcador" android:targetActivity=".MainActivity"
-            android:exported="true" android:enabled="false" android:icon="@mipmap/ic_launcher_marcador">
+        <activity-alias android:name=".IconBookmark" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false" android:icon="@mipmap/ic_launcher_bookmark">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

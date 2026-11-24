@@ -87,7 +87,7 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
   Widget build(BuildContext context) {
     final follow = isOn(readerFollowAppKey);
     var theme = readerPalettes.indexWhere(
-      (p) => p.label == pref(readerThemeKey, 'Escuro'),
+      (p) => p.label == pref(readerThemeKey, 'Dark'),
     );
     if (theme < 0) theme = 2;
     final shown = follow ? (palette.light ? 0 : 2) : theme;

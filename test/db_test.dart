@@ -225,7 +225,7 @@ void main() {
     await db.moveShelf(
       'Isekai',
       readingShelf,
-    ); // deleting the category sends it back to Lendo
+    ); // deleting the category sends it back to Reading
     expect((await db.novels()).single.shelf, readingShelf);
 
     await db.addLog(logError, 'Download', 'failed');
@@ -575,7 +575,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     expect((await db.novel(id))!.currentDownloaded, isTrue);
   });
 
-  test('shelves: Lendo by default, move and mark as read in bulk', () async {
+  test('shelves: Reading by default, move and mark as read in bulk', () async {
     final other = await db.addNovel(
       NovelInfo('y', 'Y', '', ch(2)),
       refs(1, 2),

@@ -15,7 +15,7 @@ const appIconKey = 'app_icon';
 const appIcons = [
   ('Editorial', 'Editorial', 'editorial'),
   ('Coral', 'Coral', 'coral'),
-  ('Bookmark', 'Marcador', 'marcador'),
+  ('Bookmark', 'Bookmark', 'bookmark'),
   ('書庫', 'Kanji', 'kanji'),
 ];
 

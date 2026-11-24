@@ -100,7 +100,7 @@ class MainActivity : FlutterFragmentActivity() {
                     result.success(filesDir.usableSpace) // free space on the device
                 } else if (call.method == "icon") {
                     // Icon switch: enables the chosen alias before disabling the others.
-                    val names = listOf("Editorial", "Coral", "Marcador", "Kanji")
+                    val names = listOf("Editorial", "Coral", "Bookmark", "Kanji")
                     val chosen = call.arguments as? String
                     if (chosen !in names) {
                         result.error("icon", "unknown icon", null)

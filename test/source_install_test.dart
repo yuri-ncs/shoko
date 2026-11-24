@@ -232,7 +232,7 @@ void main() {
         1,
       );
       final row = await installed();
-      expect([row.version, row.repoUrl], [4, 'arquivo']);
+      expect([row.version, row.repoUrl], [4, 'file']);
       expect(await db.sourceScript(row.id), _script);
       // A file source has nowhere to look for a new version.
       expect(await sourceUpdates(db, client: none), isEmpty);

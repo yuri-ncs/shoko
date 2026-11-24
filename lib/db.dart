@@ -34,7 +34,7 @@ class NovelRow {
   /// continue offline).
   final bool currentDownloaded;
 
-  /// Shelf (category) the novel is on: one of the fixed ones (stored as Lendo, Planejo, Concluídos) or a custom
+  /// Shelf (category) the novel is on: Reading, Planned, Finished or a custom
   /// one.
   final String shelf;
 
@@ -209,6 +209,108 @@ const _v14 =
 Future<void> _v15(DatabaseExecutor db) async {
   await db.execute('ALTER TABLE chapters ADD COLUMN size INTEGER');
   await db.execute('ALTER TABLE chapters ADD COLUMN tsize INTEGER');
+}
+
+/// Stored values that were Portuguese words until version 15, and their
+/// English replacements.
+const _renamedShelves = {
+  'Lendo': readingShelf,
+  'Planejo': plannedShelf,
+  'Concluídos': finishedShelf,
+};
+const _renamedSettings = {
+  'reader_theme': {'Claro': 'Light', 'Sépia': 'Sepia', 'Escuro': 'Dark'},
+  'app_accent': {'Âmbar': 'Amber', 'Azul': 'Blue', 'Lavanda': 'Lavender'},
+  'app_icon': {'Marcador': 'Bookmark'},
+  'add_shelf': _renamedShelves,
+};
+
+/// Version 16: the values stored in Portuguese (fixed shelves, log levels,
+/// theme, accent and icon names, the file "repository") become the English
+/// ones the code uses. Only updates rows that hold an old value, so it is
+/// also run after restoring a backup made before this version. No index
+/// serves `shelf`, `level` or `repo_url`: the three tables are small (the
+/// owner's library, 500 log rows, the installed sources) and this runs once.
+Future<void> _v16(DatabaseExecutor db) async {
+  for (final e in _renamedShelves.entries) {
+    await db.update(
+      'novels',
+      {'shelf': e.value},
+      where: 'shelf = ?',
+      whereArgs: [e.key],
+    );
+  }
+  for (final e in const {'ERRO': logError, 'AVISO': logWarning}.entries) {
+    await db.update(
+      'logs',
+      {'level': e.value},
+      where: 'level = ?',
+      whereArgs: [e.key],
+    );
+  }
+  await db.update(
+    'sources',
+    {'repo_url': 'file'},
+    where: 'repo_url = ?',
+    whereArgs: ['arquivo'],
+  );
+  for (final s in _renamedSettings.entries) {
+    for (final e in s.value.entries) {
+      final changed = await db.update(
+        'settings',
+        {'value': e.value},
+        where: 'key = ? AND value = ?',
+        whereArgs: [s.key, e.key],
+      );
+      // The launcher icon is an Android component with the old name: the app
+      // has to enable the renamed one (see reapplyIconKey in main.dart).
+      if (changed > 0 && s.key == 'app_icon') {
+        await db.insert('settings', {
+          'key': reapplyIconKey,
+          'value': '1',
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+    }
+  }
+  // Lists of shelf names stored as JSON.
+  final lists = await db.query(
+    'settings',
+    where: "key IN ('hidden_shelves', 'dl_new_shelves')",
+  );
+  for (final row in lists) {
+    final Object? names;
+    try {
+      names = jsonDecode(row['value'] as String);
+    } on FormatException {
+      continue; // corrupted setting: the reader of it already ignores it
+    }
+    if (names is! List) continue;
+    await db.update(
+      'settings',
+      {
+        'value': jsonEncode([for (final n in names) _renamedShelves[n] ?? n]),
+      },
+      where: 'key = ?',
+      whereArgs: [row['key']],
+    );
+  }
+}
+
+/// Set by version 16 when the chosen launcher icon was renamed.
+const reapplyIconKey = 'reapply_icon';
+
+/// The folder of the chapter files, next to the database. It was called
+/// `.capitulos` until version 15: the first open after that renames it.
+Future<Directory> _chaptersDir(String where) async {
+  final dir = Directory('$where.chapters'), old = Directory('$where.capitulos');
+  if (await old.exists() && !await dir.exists()) {
+    try {
+      await old.rename(dir.path);
+    } on FileSystemException {
+      // The other isolate (screen or background check) renamed it first.
+    }
+  }
+  return dir;
 }
 
 const _novelColumns =
@@ -435,12 +537,12 @@ class Db {
     final f = factory ?? databaseFactory;
     final where = path ?? p.join(await f.getDatabasesPath(), 'shoko.db');
     files ??= where == inMemoryDatabasePath
-        ? await Directory.systemTemp.createTemp('shoko-capitulos')
-        : Directory('$where.capitulos');
+        ? await Directory.systemTemp.createTemp('shoko-chapters')
+        : await _chaptersDir(where);
     final db = await f.openDatabase(
       where,
       options: OpenDatabaseOptions(
-        version: 15,
+        version: 16,
         // The UI and the daily task open the same file; with a single instance,
         // one's close() would close the other's connection.
         singleInstance: false,
@@ -480,6 +582,7 @@ class Db {
           if (from < 13) await db.execute(_v13);
           if (from < 14) await db.execute(_v14);
           if (from < 15) await _v15(db);
+          if (from < 16) await _v16(db);
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -507,6 +610,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
           await db.execute(_v13);
           await db.execute(_v14);
           await _v15(db);
+          await _v16(db);
         },
       ),
     );
@@ -563,6 +667,7 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
       'synopsis': info.synopsis,
       'url': info.url,
       'in_library': inLibrary ? 1 : 0,
+      'shelf': readingShelf, // explicit: old databases default to 'Lendo'
     });
     await _insertChapters(tx, id, chapters, 0);
     return id;
@@ -1087,6 +1192,7 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
           'value': e.value,
         }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
+      await _v16(tx); // a backup from before version 16 brings the old values
       return added;
     });
     for (final (novelId, url, text, translated) in pendingTexts) {
@@ -1577,7 +1683,7 @@ FROM sources ORDER BY position, id LIMIT 200''');
   /// How many errors since [since] (uses the logs_at index).
   Future<int> errorsSince(DateTime since) async {
     final rows = await _db.rawQuery(
-      "SELECT COUNT(*) AS n FROM logs WHERE at >= ? AND level = 'ERRO'",
+      "SELECT COUNT(*) AS n FROM logs WHERE at >= ? AND level = 'ERROR'",
       [since.millisecondsSinceEpoch],
     );
     return rows.first['n'] as int;

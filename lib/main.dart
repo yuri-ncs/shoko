@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'dart:async';
 
@@ -6,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'checker.dart';
 import 'backup_page.dart';
+import 'appearance_page.dart' show appIconKey;
 import 'banner.dart';
 import 'browser_client.dart';
 import 'db.dart';
@@ -64,6 +66,19 @@ Future<void> main() async {
   anonymous.value = await db.getSetting(alwaysAnonymousKey) == '1';
   watchConnectivity();
   await applyWindowSecure();
+  // Database version 16 renamed the chosen launcher icon: enable the new name.
+  if (await db.getSetting(reapplyIconKey) == '1') {
+    try {
+      await const MethodChannel(
+        'shoko/window',
+      ).invokeMethod('icon', await db.getSetting(appIconKey));
+      await db.setSetting(reapplyIconKey, '0');
+    } on PlatformException {
+      // tries again on the next open
+    } on MissingPluginException {
+      // not Android
+    }
+  }
   runApp(const ShokoApp());
   final firstRun =
       await db.getSetting(onboardedKey) != '1' && (await db.novels()).isEmpty;

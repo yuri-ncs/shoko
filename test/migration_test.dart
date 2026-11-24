@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shoko/db.dart';
+import 'package:shoko/l10n.dart';
 import 'package:shoko/models.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -131,5 +132,66 @@ void main() {
     );
     expect(await db.addNovel(info, const [], DateTime(2026)), 7);
     expect((await db.novels()).length, 2);
+  });
+
+  test('version 16 renames the values stored in Portuguese', () async {
+    final dir = await Directory.systemTemp.createTemp('shoko-mig16');
+    final path = '${dir.path}/shoko.db';
+    addTearDown(() => dir.delete(recursive: true));
+    await File('$path.capitulos/7/1.gz').create(recursive: true);
+
+    final old = await databaseFactoryFfi.openDatabase(path);
+    for (final sql in _v9) {
+      await old.execute(sql);
+    }
+    for (final (id, shelf) in [
+      (7, 'Lendo'),
+      (8, 'Concluídos'),
+      (9, 'Isekai'),
+    ]) {
+      await old.insert('novels', {
+        'id': id,
+        'slug': 'novel-$id',
+        'title': 'Novel $id',
+        'cover_url': '',
+        'latest_url': 'https://freewebnovel.com/novel/novel-$id/chapter-1',
+        'shelf': shelf,
+      });
+    }
+    await old.insert('logs', {
+      'at': 1,
+      'level': 'ERRO',
+      'source': 'Download',
+      'message': 'failed',
+    });
+    for (final e in {
+      'reader_theme': 'Sépia',
+      'app_accent': 'Âmbar',
+      'app_icon': 'Marcador',
+      'add_shelf': 'Planejo',
+      'hidden_shelves': '["Concluídos","Isekai"]',
+    }.entries) {
+      await old.insert('settings', {'key': e.key, 'value': e.value});
+    }
+    await old.setVersion(9);
+    await old.close();
+
+    final db = await Db.open(path: path, factory: databaseFactoryFfi);
+    addTearDown(db.close);
+
+    expect(
+      {for (final n in await db.novels()) n.id: n.shelf},
+      {7: readingShelf, 8: finishedShelf, 9: 'Isekai'},
+    );
+    expect((await db.logs(level: logError)).single.message, 'failed');
+    expect(await db.getSetting('reader_theme'), 'Sepia');
+    expect(await db.getSetting('app_accent'), 'Amber');
+    expect(await db.getSetting('app_icon'), 'Bookmark');
+    expect(await db.getSetting(reapplyIconKey), '1');
+    expect(await db.getSetting('add_shelf'), plannedShelf);
+    expect(await db.getSetting('hidden_shelves'), '["Finished","Isekai"]');
+    // The chapter files folder follows the new name, with what was in it.
+    expect(File('$path.chapters/7/1.gz').existsSync(), isTrue);
+    expect(Directory('$path.capitulos').existsSync(), isFalse);
   });
 }
