@@ -6,6 +6,7 @@ import 'models.dart';
 import 'script_source.dart';
 import 'session.dart' show customUserAgent;
 import 'source.dart';
+import 'source_repo.dart' show scriptKind;
 
 /// The installed sources. Loaded from the database when the app opens and in
 /// the background task.
@@ -41,8 +42,7 @@ Future<void> loadSources(Db db) async {
   final all = <Source>[];
   for (final row in rows) {
     try {
-      final source = await _build(db, row);
-      if (source != null) all.add(source);
+      all.addAll(await _build(db, row));
     } on Object catch (e) {
       await db.addLog(
         logError,
@@ -51,23 +51,45 @@ Future<void> loadSources(Db db) async {
       );
     }
   }
+  // A source is in search when its row is on and its language is one of the
+  // "novel languages" (no choice made = all of them). For a site in several
+  // languages that is what picks which of them show up.
   final langs = await contentLangs(db);
-  sourceRegistry.set(all, {
+  final on = {
     for (final row in rows)
-      if (row.enabled && (langs == null || langs.contains(langOf(row.lang))))
-        row.id,
-  });
+      if (row.enabled)
+        for (final l in row.langs)
+          if (langs == null || langs.contains(langOf(l))) row.sourceIdFor(l),
+  };
+  sourceRegistry.set(all, on);
 }
 
-Future<Source?> _build(Db db, SourceRow row) async {
-  if ((await stuckSources(db)).contains(row.id)) return null;
+/// The sources a row gives: one, or one per language when its script offers
+/// several. Each has its own page to run on; a page only opens when its
+/// source is first used.
+Future<List<Source>> _build(Db db, SourceRow row) async {
+  if ((await stuckSources(db)).contains(row.id)) return const [];
   final script = await db.sourceScript(row.id);
-  if (script == null || row.origins.isEmpty) return null;
-  return ScriptSource(
-    row,
-    WebScriptRunner(row.origins, script, await customUserAgent(db)),
-    onStuck: () => markStuck(db, row),
-  );
+  if (script == null || row.origins.isEmpty) return const [];
+  final userAgent = await customUserAgent(db);
+  final kind = scriptKind(script);
+  return [
+    for (final lang in row.langs)
+      ScriptSource(
+        row,
+        WebScriptRunner(row.origins, script, userAgent, lang: lang),
+        onStuck: () => markStuck(db, row),
+        kind: kind,
+        language: lang,
+      ),
+  ];
+}
+
+/// Are the works of source [id] read as pictures (manga) instead of text? A
+/// source that is gone can't say: its works count as text.
+bool readsPages(String? id, {SourceRegistry? registry}) {
+  final source = id == null ? null : (registry ?? sourceRegistry).byId(id);
+  return source is PagesSource && (source as PagesSource).readsPages;
 }
 
 const _stuckKey = 'sources_stuck';

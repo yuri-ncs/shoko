@@ -38,6 +38,18 @@ abstract interface class PagedSource {
   Stream<ChapterPage> chapterPages(String key, {int near = 1});
 }
 
+/// Source whose chapters can be pages of pictures instead of text.
+abstract interface class PagesSource {
+  /// Whether this source's chapters are pictures (a manga source).
+  bool get readsPages;
+
+  /// The pages of a chapter, in reading order.
+  Future<List<MangaPage>> pages(String chapterUrl);
+
+  /// The picture of a page that came without one ([MangaPage.url]).
+  Future<String> pageImage(String pageUrl);
+}
+
 /// Source that can tell which of its novels a page address is about: what
 /// lets a novel be added by pasting its link. It's optional.
 abstract interface class LinkSource {

@@ -42,8 +42,10 @@ class _ContentState extends State<ContentPage> {
   }
 
   Future<void> _load() async {
-    final langs = {for (final s in await db.sources()) langOf(s.lang)}.toList()
-      ..sort();
+    final langs = {
+      for (final s in await db.sources())
+        for (final l in s.langs) langOf(l),
+    }.toList()..sort();
     final on = await contentLangs(db);
     if (mounted) {
       setState(() {

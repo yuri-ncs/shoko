@@ -55,6 +55,39 @@ turn when the site limits how fast it is asked: pace the requests rather than
 run into the limit. `chapters` is still required: the app uses it to look for new
 chapters. See `tool/sources/ranobes/ranobes.js` for an example.
 
+### Manga: chapters made of pictures
+
+A source whose chapters are pictures says so in the header of its script, with
+`// @type manga` (inside the `==ShokoSource==` block, also when the source
+comes from a repository), and registers `pages` instead of reading text:
+
+```js
+async pages(chapterUrl) { return [{ image }, { url }, …] },
+async image(pageUrl)    { return 'https://…' },   // optional
+```
+
+`pages` returns the chapter's pages in reading order, up to 2,000. Each page
+carries one of two things:
+
+- `image`: the picture's address. Any HTTPS host is accepted (pictures usually
+  live on a CDN, not on the site), and the app fetches it itself with a plain
+  GET, without cookies.
+- `url`: the address of the page, on one of the source's `origins`, for sites
+  that only tell a picture's address on each page's own address. The app
+  calls `image(url)` to find the picture when that page is about to show —
+  so a chapter of 60 pages doesn't cost 60 requests to open.
+
+A site that gives everything at once returns every `image`; a site that goes
+page by page returns every `url` and implements `image`. Both can be mixed.
+
+Optional per page: `referer`, an address on one of the `origins`, sent with
+the request for the picture; some sites only hand their pictures to their own
+pages.
+
+`chapter` is still required by the contract, but a manga source's is never
+called: make it throw. Chapters of pictures are read online for now; the app
+does not download them yet.
+
 Optional: `fromUrl(url)`, which returns the `key` of the novel a page address
 is about, or `null`. With it the reader can add a novel by pasting its link
 in Explore. It is only called with addresses from the source's own `origins`.
@@ -109,8 +142,18 @@ doesn't register them simply doesn't appear there.
 - **`script`**: address of the `.js`. It can be relative to the `.json` (the
   most practical: both in the same folder).
 - **`sha256`**: of the exact `.js` file. `sha256sum site-x.js`.
-- **`lang`**: language of the content. `pt…` sources don't go through
-  automatic translation.
+- **`lang`**: language of the content. A source in the language the reader
+  translates into doesn't go through automatic translation.
+
+  A site in several languages lists them all: one `@lang` line each in the
+  script header, or a list (`"lang": ["en", "pt-BR"]`) in the `.json`. The app
+  then makes **one source per language** out of the same script ("Site · EN",
+  "Site · PT-BR"), each with its own id (the source's id plus the language,
+  like `your-name/site-x-pt`) and its own page to run on. The script learns
+  which one it is from the global `SOURCE_LANG` (`"pt-BR"`, as written in the
+  header). Which languages show up in search is the reader's choice, in
+  Content and filters. List only the languages worth offering: each one that
+  is on costs a page in the internal browser.
 
 The app accepts the repository by HTTPS address or by files chosen on the
 device (the `.json` and the `.js` files together). In both cases it checks the

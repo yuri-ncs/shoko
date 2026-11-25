@@ -57,6 +57,17 @@ class ChapterRef {
   const ChapterRef(this.title, this.url, {this.date});
 }
 
+/// One page of a chapter that is read as pictures (a manga). [image] is the
+/// picture's address. Some sites only give it on each page's own address:
+/// then [url] comes instead, and the picture is looked up when the page is
+/// about to show. [referer] goes with the request for sites that only hand
+/// their pictures to their own pages.
+class MangaPage {
+  final String url;
+  final String? image, referer;
+  const MangaPage({this.url = '', this.image, this.referer});
+}
+
 class ChapterContent {
   final String title, text;
 

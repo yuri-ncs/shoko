@@ -369,6 +369,27 @@ class SourceRow {
   final int version, position;
   final String? sha256, repoUrl;
   final bool enabled;
+
+  /// The languages the source offers. Usually one; a site in several
+  /// languages lists them all ([lang] holds them separated by commas) and
+  /// becomes one source per language, see [sourceIdFor].
+  List<String> get langs => [
+    for (final l in lang.split(','))
+      if (l.trim().isNotEmpty) l.trim(),
+  ];
+
+  /// The id of this source in language [l]: the row's own id when it has a
+  /// single language (so nothing changes for those), and the id plus the
+  /// language otherwise ("someone/site-en"). The short code is used
+  /// ("pt" for "pt-BR") unless two of the languages share it.
+  String sourceIdFor(String l) {
+    final all = langs;
+    if (all.length < 2) return id;
+    String short(String x) => x.split(RegExp('[-_]')).first.toLowerCase();
+    final shared = all.where((x) => short(x) == short(l)).length > 1;
+    return '$id-${shared ? l.toLowerCase() : short(l)}';
+  }
+
   const SourceRow({
     required this.id,
     required this.name,
@@ -1738,11 +1759,15 @@ FROM sources ORDER BY position, id LIMIT 200''');
   Future<bool> deleteSource(String id) async =>
       await _db.delete('sources', where: 'id = ?', whereArgs: [id]) > 0;
 
-  /// How many library novels come from each source.
-  Future<int> novelsOfSource(String id) async {
+  /// How many library novels come from a source: [ids] are its ids, one per
+  /// language it offers.
+  Future<int> novelsOfSource(List<String> ids) async {
+    if (ids.isEmpty) return 0;
     final rows = await _db.rawQuery(
-      'SELECT COUNT(*) AS n FROM novels WHERE source = ? AND in_library = 1',
-      [id],
+      'SELECT COUNT(*) AS n FROM novels '
+      'WHERE source IN (${List.filled(ids.length, '?').join(',')}) '
+      'AND in_library = 1',
+      ids,
     );
     return rows.first['n'] as int;
   }

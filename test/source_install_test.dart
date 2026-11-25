@@ -264,4 +264,79 @@ void main() {
       expect(sourceRegistry.byId('test/site-x'), isNotNull);
     },
   );
+
+  test('a site in several languages: one script, one source per language, '
+      'and the chosen languages say which are searched', () async {
+    const script = '''
+// ==ShokoSource==
+// @id      test/many
+// @name    Many Tongues
+// @lang    en
+// @lang    pt-BR
+// @type    manga
+// @version 1
+// @origin  https://many.example
+// ==/ShokoSource==
+registerSource({});''';
+    final repo = parseSourceFile(script, 'many.js');
+    expect(repo.sources.single.lang, 'en,pt-BR');
+    await installRepo(
+      db,
+      repo,
+      fileRepo,
+      client: MockClient((_) async => fail('must not use the network')),
+      files: {'many.js': script},
+    );
+    final row = (await db.sources()).single;
+    expect(row.langs, ['en', 'pt-BR']);
+    expect(
+      [for (final l in row.langs) row.sourceIdFor(l)],
+      ['test/many-en', 'test/many-pt'],
+    );
+
+    await loadSources(db);
+    expect(
+      [
+        for (final s in sourceRegistry.all)
+          [s.id, s.name, s.lang, readsPages(s.id)],
+      ],
+      [
+        ['test/many-en', 'Many Tongues · EN', 'en', true],
+        ['test/many-pt', 'Many Tongues · PT-BR', 'pt-BR', true],
+      ],
+    );
+    expect(sourceRegistry.enabled.length, 2);
+
+    // Only Portuguese chosen: the English one leaves search, but a manga
+    // already in the library from it still finds its source.
+    await db.setSetting(contentLangsKey, jsonEncode(['pt']));
+    await loadSources(db);
+    expect(sourceRegistry.enabled.map((s) => s.id), ['test/many-pt']);
+    expect(sourceRegistry.byId('test/many-en'), isNotNull);
+
+    // The novels of both languages count as this source's.
+    expect(await db.novelsOfSource(['test/many-en', 'test/many-pt']), 0);
+  });
+
+  test(
+    'one language: the id is the plain source id; two that share a short code '
+    'keep their full tags',
+    () {
+      SourceRow row(String lang) => SourceRow(
+        id: 'a/b',
+        name: 'B',
+        lang: lang,
+        origins: const ['https://b.example'],
+        version: 1,
+      );
+      expect(row('pt-BR').sourceIdFor('pt-BR'), 'a/b');
+      expect(
+        [
+          for (final l in row('pt-BR,pt-PT,en').langs)
+            row('pt-BR,pt-PT,en').sourceIdFor(l),
+        ],
+        ['a/b-pt-br', 'a/b-pt-pt', 'a/b-en'],
+      );
+    },
+  );
 }

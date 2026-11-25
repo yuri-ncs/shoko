@@ -8,6 +8,7 @@ import 'browser_client.dart';
 import 'db.dart';
 import 'l10n.dart';
 import 'models.dart';
+import 'page_images.dart';
 import 'source.dart';
 import 'source_repo.dart';
 
@@ -40,10 +41,18 @@ abstract class ScriptRunner {
 /// A source installed by the owner. The script only receives the search
 /// term, the novel's key and URLs; everything it returns goes through
 /// validation before being used, and is treated as text.
-class ScriptSource implements Source, ListingSource, PagedSource, LinkSource {
+class ScriptSource
+    implements Source, ListingSource, PagedSource, LinkSource, PagesSource {
   final SourceRow row;
   final ScriptRunner runner;
   final Duration timeout;
+
+  /// 'manga' or 'novel': what the script's header says it reads.
+  final String kind;
+
+  /// The language this source is in, for a script that offers several (one
+  /// source per language, see [SourceRow.sourceIdFor]). Null = the row's own.
+  final String? language;
 
   /// Notified once, when the source hangs the internal browser.
   final Future<void> Function()? onStuck;
@@ -52,6 +61,8 @@ class ScriptSource implements Source, ListingSource, PagedSource, LinkSource {
     this.runner, {
     this.timeout = const Duration(seconds: 60),
     this.onStuck,
+    this.kind = 'novel',
+    this.language,
   });
 
   bool _dead = false;
@@ -63,11 +74,14 @@ class ScriptSource implements Source, ListingSource, PagedSource, LinkSource {
   );
 
   @override
-  String get id => row.id;
+  String get id => row.sourceIdFor(lang);
+
+  /// With several languages, the name says which one this is.
   @override
-  String get name => row.name;
+  String get name =>
+      row.langs.length < 2 ? row.name : '${row.name} · ${lang.toUpperCase()}';
   @override
-  String get lang => row.lang;
+  String get lang => language ?? row.langs.firstOrNull ?? row.lang;
 
   /// The page the script runs on; it's where the site's check gets solved.
   String get origin => row.origins.first;
@@ -208,8 +222,37 @@ class ScriptSource implements Source, ListingSource, PagedSource, LinkSource {
   }
 
   @override
+  bool get readsPages => kind == 'manga';
+
+  /// Through the `pages(chapterUrl)` operation.
+  @override
+  Future<List<MangaPage>> pages(String chapterUrl) async {
+    if (!_mine(chapterUrl)) {
+      throw ParseException(
+        t('{name}: chapter outside the sites of the source', {'name': name}),
+      );
+    }
+    return _run('pages', [chapterUrl], (raw) => checkPages(raw, row.origins));
+  }
+
+  /// Through the optional `image(pageUrl)` operation.
+  @override
+  Future<String> pageImage(String pageUrl) =>
+      _run('image', [pageUrl], checkPageImage);
+
+  @override
   Future<Uint8List?> cover(String url) async {
     if (_dead || !_mine(url)) return null;
+    // A picture on another host than the page the script runs on can't be read
+    // from that page (the browser keeps one site's page from reading another
+    // site's answers), so the app fetches it itself.
+    if (Uri.parse(url).origin != origin) {
+      try {
+        return await pageImages.get(url);
+      } on Exception {
+        return null;
+      }
+    }
     try {
       final raw = await runner.call('cover', [url]).timeout(timeout);
       return raw is String ? base64Decode(raw) : null;
@@ -240,13 +283,20 @@ const _maxCoverBytes = 5 * 1024 * 1024;
 /// (the first declared origin), which only navigates within its origins.
 class WebScriptRunner extends ScriptRunner {
   final HiddenPage _page;
-  WebScriptRunner(List<String> origins, String script, String userAgent)
-    : _page = HiddenPage(
-        Uri.parse('${origins.first}/robots.txt'),
-        userAgent,
-        origins: origins,
-        setup: '$_prelude\n$script',
-      );
+
+  /// [lang] reaches the script as the global `SOURCE_LANG`: a script that
+  /// offers several languages runs once per language, each in its own page.
+  WebScriptRunner(
+    List<String> origins,
+    String script,
+    String userAgent, {
+    String lang = '',
+  }) : _page = HiddenPage(
+         Uri.parse('${origins.first}/robots.txt'),
+         userAgent,
+         origins: origins,
+         setup: '$_prelude\nconst SOURCE_LANG = ${jsonEncode(lang)};\n$script',
+       );
 
   @override
   Future<bool> stuck() async {

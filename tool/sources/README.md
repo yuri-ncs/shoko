@@ -9,6 +9,22 @@ a file from the device". The guide to writing one is in
 |---|---|---|---|
 | freewebnovel | [`../sources-example/freewebnovel.js`](../sources-example/freewebnovel.js) | freewebnovel.com | English |
 | Ranobes | `ranobes/ranobes.js` | ranobes.top | English |
+| MangaDex | `mangadex/mangadex.js` | mangadex.org | English and Portuguese (manga) |
+
+## MangaDex
+
+- A manga source: search, Popular, Latest, the manga's page, chapters with
+  dates, reading, and adding by pasting a link.
+- It uses MangaDex's public API, the one the site offers to other apps, under
+  its rules: no ads or paid features around its content, and credit to
+  MangaDex and to the groups that translate.
+- One file for every language: each `@lang` line in its header becomes a
+  source in the app ("MangaDex · EN", "MangaDex · PT-BR"). To offer another
+  language MangaDex has, add a line.
+- Some well-known titles have no chapters hosted on MangaDex in a language
+  (they point to the publisher's site instead): opening one says so.
+- When several groups translated the same chapter, the list keeps the first of
+  each number.
 
 ## freewebnovel
 

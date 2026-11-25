@@ -206,6 +206,9 @@ Future<int> downloadChapters(
   } on SourceMissing {
     return 0; // "no source" novel: nowhere to download from
   }
+  // shortcut: chapters made of pictures aren't downloaded yet (they are read
+  // online, through the page cache); storing them needs its own layout on disk.
+  if (src is PagesSource && (src as PagesSource).readsPages) return 0;
   if (!translatesSource(src, await translateTo(db))) translate = null;
   // With [ords], downloads only the chosen chapters (afterOrd and limit don't
   // apply).

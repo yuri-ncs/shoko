@@ -773,7 +773,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     expect((await db.chapters(previewId)).length, 2);
     expect((await db.novels()).map((n) => n.id), [id]);
     expect((await db.shelfCounts()).values.fold<int>(0, (a, b) => a + b), 1);
-    expect(await db.novelsOfSource('test/x'), 0);
+    expect(await db.novelsOfSource(['test/x']), 0);
     expect((await db.exportData())['novels'], hasLength(1));
 
     // Reading in the preview stores progress; on add, it is still there.

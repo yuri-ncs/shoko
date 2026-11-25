@@ -195,7 +195,8 @@ Repo parseSourceFile(String script, String fileName) {
         {
           'id': one('id'),
           'name': one('name'),
-          'lang': one('lang'),
+          // One `@lang` line per language the site offers; at least one.
+          'lang': one('lang').isEmpty ? null : fields['lang'],
           'version': version,
           'origins': fields['origin'] ?? const <String>[],
           'script': fileName,

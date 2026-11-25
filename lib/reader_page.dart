@@ -7,7 +7,8 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'checker.dart' show downloadAllowed, sourceOf, translatesSource;
 import 'source.dart' show SourceMissing;
-import 'sources.dart' show sourceOrigin, sourceRegistry;
+import 'manga_reader_page.dart';
+import 'sources.dart' show readsPages, sourceOrigin, sourceRegistry;
 import 'db.dart';
 import 'gaps.dart';
 import 'l10n.dart';
@@ -188,6 +189,22 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     // After a failure, the card stays and the button becomes "Trying…".
     setState(() => _retrying = _failed);
     try {
+      // A work read as pictures has its own reader. Everything that opens a
+      // chapter comes through here, so this is where the two part ways.
+      final work = await db.novel(widget.novelId);
+      if (work != null && readsPages(work.source)) {
+        if (!mounted || _leaving) return;
+        _leaving = true;
+        Navigator.pushReplacement(
+          context,
+          PageRouteBuilder<void>(
+            pageBuilder: (_, _, _) =>
+                MangaReaderPage(novelId: widget.novelId, ord: widget.ord),
+            transitionDuration: Duration.zero,
+          ),
+        );
+        return;
+      }
       final first = await db.chapter(widget.novelId, widget.ord);
       if (first == null) throw ParseException(t('chapter removed'));
       _chapterUrl = first.url;

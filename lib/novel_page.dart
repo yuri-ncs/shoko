@@ -17,7 +17,7 @@ import 'checker.dart'
         downloadChapters;
 import 'db.dart';
 import 'models.dart' show FetchException, ParseException;
-import 'sources.dart' show sourceOrigin, sourceRegistry;
+import 'sources.dart' show readsPages, sourceOrigin, sourceRegistry;
 import 'gaps.dart';
 import 'l10n.dart';
 import 'library_page.dart' show coverImage;
@@ -797,7 +797,7 @@ class _NovelPageState extends State<NovelPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'NOVEL${switch (novel.status.toLowerCase()) {
+                            '${readsPages(novel.source) ? 'MANGA' : 'NOVEL'}${switch (novel.status.toLowerCase()) {
                               'ongoing' => ' · ${t('ONGOING')}',
                               'completed' => ' · ${t('COMPLETED')}',
                               _ => '',
@@ -1638,7 +1638,7 @@ class _NovelOpeningState extends State<NovelOpening>
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'NOVEL',
+                                readsPages(widget.source) ? 'MANGA' : 'NOVEL',
                                 style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w700,

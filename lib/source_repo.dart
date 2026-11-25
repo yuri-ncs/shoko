@@ -40,6 +40,23 @@ class Repo {
   const Repo(this.name, this.sources);
 }
 
+/// The languages of a source as the app stores them: separated by commas,
+/// without repeats. At least one is required.
+String _langs(Object? raw) {
+  final seen = <String>{};
+  final all = [
+    for (final l
+        in raw is List
+            ? raw.whereType<String>()
+            : raw is String
+            ? raw.split(',')
+            : const <String>[])
+      if (l.trim().isNotEmpty && seen.add(l.trim().toLowerCase())) l.trim(),
+  ];
+  if (all.isEmpty) throw RepoException(t('source without a language'));
+  return all.join(',');
+}
+
 bool _https(Uri? u) => u != null && u.scheme == 'https' && u.host.isNotEmpty;
 
 /// Reads the `.json` of a repository downloaded from [from]. Rejects, stating
@@ -109,7 +126,8 @@ Repo parseRepo(String json, Uri from) {
         RepoSource(
           id: id,
           name: (s['name'] as String).trim(),
-          lang: (s['lang'] as String).trim(),
+          // One language, or several: a list, or text separated by commas.
+          lang: _langs(s['lang']),
           version: s['version'] as int,
           // Only the origin (scheme and domain), no path or trailing slash.
           origins: [for (final o in origins) Uri.parse(o).origin],
@@ -139,7 +157,69 @@ class SourceResultException implements Exception {
   String toString() => 'SourceResultException: $message';
 }
 
-const maxSearchResults = 200, maxChapters = 20000;
+const maxSearchResults = 200, maxChapters = 20000, maxPages = 2000;
+
+/// What kind of work a source's script says it reads, in its header
+/// (`// @type manga`): 'manga' (chapters are pictures) or 'novel' (text, and
+/// what a script that says nothing is).
+String scriptKind(String script) {
+  final header = RegExp(
+    r'==ShokoSource==(.*?)==/ShokoSource==',
+    dotAll: true,
+  ).firstMatch(script)?.group(1);
+  final kind = RegExp(
+    r'^\s*//\s*@type\s+(\w+)\s*$',
+    multiLine: true,
+  ).firstMatch(header ?? '')?.group(1);
+  return kind?.toLowerCase() == 'manga' ? 'manga' : 'novel';
+}
+
+bool _httpsUrl(String url) => _https(Uri.tryParse(url));
+
+/// The pages of a chapter, from the `pages` operation: each one with its
+/// picture (`image`, any HTTPS address) or with the page's own address (`url`,
+/// on the source's sites) for the picture to be looked up later.
+List<MangaPage> checkPages(Object? raw, List<String> origins) {
+  final pages = [
+    for (final m in _list(raw, maxPages))
+      () {
+        final image = _text(m, 'image', required: false);
+        final url = _text(m, 'url', required: false);
+        final referer = _text(m, 'referer', required: false);
+        if (image.isEmpty && url.isEmpty) {
+          throw SourceResultException(t('page without a picture or address'));
+        }
+        if (image.isNotEmpty && !_httpsUrl(image)) {
+          throw SourceResultException(
+            t('page picture outside HTTPS: {url}', {'url': image}),
+          );
+        }
+        // The page address and the referer are the source's own: the app
+        // asks the script about one and shows the other to the site.
+        for (final own in [url, referer]) {
+          if (own.isNotEmpty && !_inOrigins(own, origins)) {
+            throw SourceResultException(
+              t('page address outside the origins: {url}', {'url': own}),
+            );
+          }
+        }
+        return MangaPage(
+          url: url,
+          image: image.isEmpty ? null : image,
+          referer: referer.isEmpty ? null : referer,
+        );
+      }(),
+  ];
+  if (pages.isEmpty) throw SourceResultException(t('chapter without pages'));
+  return pages;
+}
+
+/// A page's picture, from the `image` operation: an HTTPS address.
+String checkPageImage(Object? raw) {
+  if (raw is String && _httpsUrl(raw.trim())) return raw.trim();
+  throw SourceResultException(t('page picture with an invalid address'));
+}
+
 const maxChapterBytes = 2 * 1024 * 1024;
 
 bool _inOrigins(String url, List<String> origins) {

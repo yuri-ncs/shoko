@@ -110,7 +110,9 @@ class _SourcesState extends State<SourcesPage> {
 
   /// The source's novels stay in the library, "without a source", until it comes back.
   Future<void> _remove(SourceRow row) async {
-    final n = await db.novelsOfSource(row.id);
+    final n = await db.novelsOfSource([
+      for (final l in row.langs) row.sourceIdFor(l),
+    ]);
     if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
@@ -193,7 +195,7 @@ class _SourcesState extends State<SourcesPage> {
               ),
               line(
                 t('VERSION'),
-                '${row.version} · ${row.lang.toUpperCase()} · ${row.id}',
+                '${row.version} · ${row.langs.join(', ').toUpperCase()} · ${row.id}',
               ),
               // The new version may change sites: shown to the user before accepting.
               if (update != null)
@@ -309,7 +311,7 @@ class _SourcesState extends State<SourcesPage> {
                             borderRadius: BorderRadius.circular(5),
                           ),
                           child: Text(
-                            row.lang.toUpperCase(),
+                            row.langs.join(', ').toUpperCase(),
                             style: TextStyle(
                               fontSize: 10.5,
                               fontWeight: FontWeight.w700,
@@ -779,7 +781,7 @@ class _AddSourceState extends State<AddSourceSheet> {
                   shokoSuccess,
                   _files == null ? t('Valid repository') : t('Files checked'),
                   [
-                    '$count · ${{for (final s in repo.sources) s.lang.toUpperCase()}.join(', ')}',
+                    '$count · ${{for (final s in repo.sources) ...s.lang.toUpperCase().split(',')}.join(', ')}',
                     for (final s in repo.sources)
                       '${s.name} — ${[for (final o in s.origins) Uri.parse(o).host].join(', ')}',
                   ].join('\n'),

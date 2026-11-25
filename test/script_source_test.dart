@@ -119,6 +119,47 @@ void main() {
     expect(await plain.keyFromUrl(url('/tale/2')), isNull);
   });
 
+  test('a manga source reads pages: every picture at once, or one address '
+      'per page looked up later', () async {
+    final runner = _Runner(
+      (op, args) async => switch (op) {
+        'pages' => [
+          {'image': 'https://cdn.elsewhere.example/1.jpg'},
+          {'url': url('/tale/1/2')},
+        ],
+        'image' => 'https://cdn.elsewhere.example/2.jpg',
+        _ => null,
+      },
+    );
+    final manga = ScriptSource(_row, runner, kind: 'manga');
+    expect(manga.readsPages, isTrue);
+    expect(ScriptSource(_row, runner).readsPages, isFalse);
+
+    final pages = await manga.pages(url('/tale/1'));
+    expect(pages.map((p) => p.image), [
+      'https://cdn.elsewhere.example/1.jpg',
+      null,
+    ]);
+    expect(
+      await manga.pageImage(pages.last.url),
+      'https://cdn.elsewhere.example/2.jpg',
+    );
+    // A chapter on a site the source doesn't answer for isn't even asked.
+    await expectLater(
+      manga.pages('https://other.example/tale/1'),
+      throwsA(isA<ParseException>()),
+    );
+    expect(
+      [
+        for (final (op, args) in runner.calls) [op, ...args],
+      ],
+      [
+        ['pages', url('/tale/1')],
+        ['image', url('/tale/1/2')],
+      ],
+    );
+  });
+
   test('chapterPage: a script without it gives the list whole; a piece '
       'without its place is refused', () async {
     final whole = _Runner(

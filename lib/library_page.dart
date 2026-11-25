@@ -591,8 +591,8 @@ class _LibraryPageState extends State<LibraryPage> {
                                 color: const Color(0xD1141210),
                                 borderRadius: BorderRadius.circular(4),
                               ),
-                              child: const Text(
-                                'NOVEL',
+                              child: Text(
+                                readsPages(n.source) ? 'MANGA' : 'NOVEL',
                                 style: TextStyle(
                                   fontSize: 9.5,
                                   fontWeight: FontWeight.w700,

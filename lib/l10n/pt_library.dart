@@ -270,6 +270,19 @@ const ptLibrary = <String, String>{
   'WHAT\'S NEW': 'NOVIDADES',
   'nothing new': 'nada novo',
   'No new chapters': 'Nenhum capítulo novo',
+  'Page {n}': 'Página {n}',
+  'Page {n} of {total}': 'Página {n} de {total}',
+  'Page {n} did not load': 'A página {n} não carregou',
+  'this page is not a picture the app can show':
+      'esta página não é uma imagem que o app consiga mostrar',
+  'this source does not read pages': 'esta fonte não lê páginas',
+  'page picture with an invalid address':
+      'imagem de página com endereço inválido',
+  'page without a picture or address': 'página sem imagem nem endereço',
+  'page picture outside HTTPS: {url}': 'imagem de página fora de HTTPS: {url}',
+  'page address outside the origins: {url}':
+      'endereço de página fora dos sites da fonte: {url}',
+  'chapter without pages': 'capítulo sem páginas',
   'Updating the chapter list…': 'Atualizando a lista de capítulos…',
   'The chapter list is incomplete. Pull down to load the rest.':
       'A lista de capítulos está incompleta. Puxe para baixo para carregar o resto.',
