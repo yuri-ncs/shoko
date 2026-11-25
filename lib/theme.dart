@@ -300,8 +300,22 @@ ThemeData buildShokoTheme() {
 }
 
 /// The guide's reading font: Literata; without serif, the interface font.
-TextStyle readerTextStyle({required bool serif}) =>
-    serif ? GoogleFonts.literata() : GoogleFonts.schibstedGrotesk();
+/// Reader fonts, by the value stored in [readerSerifKey]: '1' and '0' are the
+/// original serif / sans serif pair, the others came later.
+const readerFontIds = ['1', '0', '2', '3'];
+const readerFontNames = [
+  'Literata',
+  'Schibsted Grotesk',
+  'Atkinson',
+  'Crimson',
+];
+
+TextStyle readerTextStyle(String? id) => switch (id) {
+  '0' => GoogleFonts.schibstedGrotesk(),
+  '2' => GoogleFonts.atkinsonHyperlegible(),
+  '3' => GoogleFonts.crimsonText(),
+  _ => GoogleFonts.literata(),
+};
 
 /// Large title of the tabs (display · Instrument Serif 38).
 class ScreenTitle extends StatelessWidget {

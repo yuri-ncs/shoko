@@ -1,4 +1,5 @@
-/// Chapter translation (English -> Portuguese), in two ways:
+/// Chapter translation (from English into the language chosen in the
+/// settings, Portuguese by default), in two ways:
 /// on the device (ML Kit, offline) or by AI (endpoint in the
 /// "chat completions" format: Ollama, Gemini, OpenAI and compatible ones).
 library;
@@ -19,7 +20,31 @@ const translatorKey = 'translator'; // 'off' | 'device' | 'ai'
 const aiUrlKey = 'ai_url',
     aiModelKey = 'ai_model',
     autoTranslateKey = 'translate_auto';
+const translateToKey = 'translate_to'; // language code; 'pt' when not set
 const _aiSecretKey = 'ai_key';
+
+/// The languages a chapter can be translated into: every one the device
+/// translator has except English (the language of the original), by name.
+final translateLanguages = [
+  for (final l in [
+    ...TranslateLanguage.values,
+  ]..sort((a, b) => a.name.compareTo(b.name)))
+    if (l != TranslateLanguage.english) l.bcpCode,
+];
+
+TranslateLanguage _language(String code) =>
+    BCP47Code.fromRawValue(code) ?? TranslateLanguage.portuguese;
+
+/// English name of the language with [code] ("Portuguese"); show it through
+/// `t`.
+String languageName(String code) {
+  final name = _language(code).name;
+  return name[0].toUpperCase() + name.substring(1);
+}
+
+/// The language chapters are translated into.
+Future<String> translateTo(Db db) async =>
+    await db.getSetting(translateToKey) ?? 'pt';
 const _secrets = FlutterSecureStorage();
 
 Future<String> readAiKey() async =>
@@ -69,8 +94,26 @@ const _systemPrompt =
     'interjections by meaning, not literally; keep units, numbers and emphasis. Reply '
     'with the translation only, with no notes, headings or commentary.';
 
-/// Setting with the translator (and model) that produced the stored
-/// translations.
+/// The same instructions for any other language, without the conventions
+/// that only apply to Brazilian Portuguese.
+String _systemPromptFor(String to) {
+  if (to == 'pt') return _systemPrompt;
+  final language = languageName(to);
+  return 'You are a professional literary translator working from English into '
+      '$language. Translate the web novel excerpt the user sends so that it reads '
+      'like a novel originally written in $language: natural word order and idiom, '
+      'never word-for-word. Rules: keep every paragraph break exactly where it is '
+      'and translate every paragraph, without summarising or skipping; punctuate '
+      'dialogue the way novels in $language do; keep the narration tense and the '
+      'register of each character; do not translate personal names, and keep place '
+      'names, titles, skills, ranks and cultivation or game terms consistent '
+      'throughout; translate idioms and interjections by meaning, not literally; '
+      'keep units, numbers and emphasis. Reply with the translation only, with no '
+      'notes, headings or commentary.';
+}
+
+/// Setting with the translator (and model, and language when it isn't
+/// Portuguese) that produced the stored translations.
 const _translatedByKey = 'translated_by';
 
 /// If the translator changed since the stored translations, deletes them: the
@@ -79,14 +122,18 @@ const _translatedByKey = 'translated_by';
 Future<int> syncTranslationCache(Db db) async {
   final mode = await db.getSetting(translatorKey) ?? 'off';
   if (mode == 'off') return 0; // turning off keeps what's already translated
-  final now = mode == 'ai'
+  final by = mode == 'ai'
       ? 'ai:${await db.getSetting(aiModelKey) ?? ''}'
       : mode;
+  // Portuguese keeps the record as it was before the language could be chosen.
+  final to = await translateTo(db);
+  final now = to == 'pt' ? by : '$by>$to';
   final before = await db.getSetting(_translatedByKey);
   if (before == now) return 0;
   await db.setSetting(_translatedByKey, now);
-  // With no earlier record, the stored translations came from the device.
-  if (before == null && mode == 'device') return 0;
+  // With no earlier record, the stored translations came from the device, in
+  // Portuguese.
+  if (before == null && mode == 'device' && to == 'pt') return 0;
   return db.clearTranslations();
 }
 
@@ -156,6 +203,7 @@ Future<String> aiTranslate(
   AiConfig cfg,
   String text, {
   http.Client? client,
+  String to = 'pt',
   int maxChars = 6000,
   Duration timeout = const Duration(minutes: 10),
   void Function(String soFar)? onProgress,
@@ -202,7 +250,7 @@ Future<String> aiTranslate(
                   'stream': false,
                   'reasoning_effort': ?effort,
                   'messages': [
-                    {'role': 'system', 'content': _systemPrompt},
+                    {'role': 'system', 'content': _systemPromptFor(to)},
                     {'role': 'user', 'content': chunk},
                   ],
                 }),
@@ -298,30 +346,30 @@ Future<String> aiTranslate(
   }
 }
 
-final _ptModel = TranslateLanguage.portuguese.bcpCode;
-
-/// Downloads the device translator's Portuguese model, if not there yet.
-Future<void> ensureDeviceModel() async {
+/// Downloads the device translator's model for language [to], if not there
+/// yet.
+Future<void> ensureDeviceModel([String to = 'pt']) async {
   final models = OnDeviceTranslatorModelManager();
-  if (await models.isModelDownloaded(_ptModel)) return;
-  if (!await models.downloadModel(_ptModel, isWifiRequired: false)) {
+  final model = _language(to).bcpCode;
+  if (await models.isModelDownloaded(model)) return;
+  if (!await models.downloadModel(model, isWifiRequired: false)) {
     throw TranslateException(t('could not download the translation model'));
   }
 }
 
-/// Is the Portuguese model already on the device?
-Future<bool> deviceModelReady() =>
-    OnDeviceTranslatorModelManager().isModelDownloaded(_ptModel);
+/// Is the model for language [to] already on the device?
+Future<bool> deviceModelReady([String to = 'pt']) =>
+    OnDeviceTranslatorModelManager().isModelDownloaded(_language(to).bcpCode);
 
-/// Deletes the Portuguese model; it can be downloaded again.
-Future<void> deleteDeviceModel() =>
-    OnDeviceTranslatorModelManager().deleteModel(_ptModel);
+/// Deletes the model for language [to]; it can be downloaded again.
+Future<void> deleteDeviceModel([String to = 'pt']) =>
+    OnDeviceTranslatorModelManager().deleteModel(_language(to).bcpCode);
 
-Future<String> deviceTranslate(String text) async {
-  await ensureDeviceModel();
+Future<String> deviceTranslate(String text, {String to = 'pt'}) async {
+  await ensureDeviceModel(to);
   final translator = OnDeviceTranslator(
     sourceLanguage: TranslateLanguage.english,
-    targetLanguage: TranslateLanguage.portuguese,
+    targetLanguage: _language(to),
   );
   try {
     final out = <String>[];
@@ -342,9 +390,10 @@ Future<String> deviceTranslate(String text) async {
 
 /// Translator chosen in the settings, or null if it is off.
 Future<Future<String> Function(String text)?> currentTranslator(Db db) async {
+  final to = await translateTo(db);
   switch (await db.getSetting(translatorKey)) {
     case 'device':
-      return deviceTranslate;
+      return (text) => deviceTranslate(text, to: to);
     case 'ai':
       final cfg = AiConfig(
         url: await db.getSetting(aiUrlKey) ?? '',
@@ -354,6 +403,7 @@ Future<Future<String> Function(String text)?> currentTranslator(Db db) async {
       return (text) => aiTranslate(
         cfg,
         text,
+        to: to,
         onProgress: (s) => translationPartial.value = (text.hashCode, s),
       );
     default:

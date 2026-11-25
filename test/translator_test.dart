@@ -49,6 +49,24 @@ void main() {
       200,
     );
 
+    test('asks for the chosen language; Portuguese when none is given', () async {
+      final prompts = <String>[];
+      final client = MockClient((r) async {
+        final body = jsonDecode(r.body) as Map<String, dynamic>;
+        prompts.add((body['messages'] as List).first['content'] as String);
+        return reply('ok');
+      });
+      await aiTranslate(cfg, 'one', client: client);
+      await aiTranslate(cfg, 'one', client: client, to: 'es');
+      expect(prompts[0], contains('Brazilian Portuguese'));
+      expect(prompts[1], contains('into Spanish'));
+      expect(prompts[1], isNot(contains('Portuguese')));
+      // English is the original: it isn't offered as a language to translate to.
+      expect(translateLanguages, contains('es'));
+      expect(translateLanguages, isNot(contains('en')));
+      expect(languageName('ja'), 'Japanese');
+    });
+
     test(
       'sends each chunk to the chat endpoint and joins the replies',
       () async {

@@ -9,6 +9,15 @@ void main() {
     expect(isAggressiveOem('Google'), isFalse);
   });
 
+  test('"Not now" keeps the prompt away for a week', () {
+    final now = DateTime(2026, 11, 21, 12);
+    String at(Duration ago) => '${now.subtract(ago).millisecondsSinceEpoch}';
+    expect(batteryPromptSnoozed(null, now), isFalse);
+    expect(batteryPromptSnoozed('garbage', now), isFalse);
+    expect(batteryPromptSnoozed(at(const Duration(days: 6)), now), isTrue);
+    expect(batteryPromptSnoozed(at(const Duration(days: 8)), now), isFalse);
+  });
+
   test('staleLabel', () {
     final now = DateTime(2026, 11, 21, 12);
     expect(staleLabel(null, now), isNull);

@@ -584,6 +584,15 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     expect((await db.novel(id))!.shelf, readingShelf);
     await db.setShelf([id, other], finishedShelf);
     expect((await db.novels()).map((n) => n.shelf).toSet(), {finishedShelf});
+    final before = (await db.novel(id))!;
+    await db.markNovelsRead([id]);
+    expect((await db.novel(id))!.unread, 0);
+    // Undo puts the reading point back; marking again goes on as before.
+    await db.restorePointer(before);
+    final undone = (await db.novel(id))!;
+    expect(undone.unread, before.unread);
+    expect(undone.pointerOrd, before.pointerOrd);
+    expect(undone.pointerDone, before.pointerDone);
     await db.markNovelsRead([id]);
     expect((await db.novel(id))!.unread, 0);
     expect((await db.novel(other))!.unread, 2);

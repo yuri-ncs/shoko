@@ -679,16 +679,22 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
     List<ChapterRef> refs,
     int lastOrd,
   ) async {
+    // One read and one write for the whole list: a query and an insert per
+    // chapter took seconds on a novel with thousands of them.
+    final known = {
+      for (final row in await tx.query(
+        'chapters',
+        columns: ['url'],
+        where: 'novel_id = ?',
+        whereArgs: [novelId],
+      ))
+        row['url'] as String,
+    };
+    final batch = tx.batch();
     var ord = lastOrd, inserted = 0;
     for (final r in refs) {
-      final known = await tx.query(
-        'chapters',
-        columns: ['id'],
-        where: 'novel_id = ? AND url = ?',
-        whereArgs: [novelId, r.url],
-      );
-      if (known.isNotEmpty) continue;
-      await tx.insert('chapters', {
+      if (!known.add(r.url)) continue; // already stored, or repeated in refs
+      batch.insert('chapters', {
         'novel_id': novelId,
         'ord': ++ord,
         'title': r.title,
@@ -697,6 +703,7 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
       });
       inserted++;
     }
+    await batch.commit(noResult: true);
     return inserted;
   }
 
@@ -1244,6 +1251,18 @@ UPDATE novels SET pointer_offset = 0, pointer_done = 1,
 WHERE id IN (${_marks(novelIds)})''', novelIds);
   }
 
+  /// Puts a reading point back as it was: the undo of [markNovelsRead].
+  Future<void> restorePointer(NovelRow was) => _db.update(
+    'novels',
+    {
+      'pointer_ord': was.pointerOrd,
+      'pointer_offset': was.pointerOffset,
+      'pointer_done': was.pointerDone ? 1 : 0,
+    },
+    where: 'id = ?',
+    whereArgs: [was.id],
+  );
+
   Future<void> deleteNovels(List<int> novelIds) async {
     for (final id in novelIds) {
       await deleteNovel(id);
@@ -1459,6 +1478,35 @@ WHERE c.size IS NOT NULL AND c.ord < n.pointer_ord''');
       whereArgs: [chapterId],
     );
   }
+
+  /// Stores a piece of a novel's first chapter list, after what is already
+  /// there. Not news: no arrival date, so no "NEW" mark. Returns false if the
+  /// novel is gone (a preview closed while its list was arriving).
+  Future<bool> addChapterPage(int novelId, List<ChapterRef> refs) =>
+      _db.transaction((tx) async {
+        final alive = await tx.query(
+          'novels',
+          columns: ['id'],
+          where: 'id = ?',
+          whereArgs: [novelId],
+        );
+        if (alive.isEmpty) return false;
+        final max = await tx.rawQuery(
+          'SELECT MAX(ord) AS m FROM chapters WHERE novel_id = ?',
+          [novelId],
+        );
+        await _insertChapters(tx, novelId, refs, (max.first['m'] as int?) ?? 0);
+        return true;
+      });
+
+  /// The newest chapter the app knows the novel has. Empty while its first
+  /// chapter list hasn't finished arriving.
+  Future<void> setLatestUrl(int novelId, String url) => _db.update(
+    'novels',
+    {'latest_url': url},
+    where: 'id = ?',
+    whereArgs: [novelId],
+  );
 
   /// Appends chapters not known yet and returns how many went in.
   Future<int> appendChapters(

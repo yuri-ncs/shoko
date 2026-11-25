@@ -206,13 +206,22 @@ const ptSettings = <String, String>{
   'Pages': 'Páginas',
   'Keep screen on': 'Manter tela ligada',
   'Show progress': 'Mostrar progresso',
-  'In Pages, tapping the right side of the text moves one screen forward; the left side, back.':
-      'Em Páginas, tocar no lado direito do texto avança uma tela; no esquerdo, volta.',
+  'In Pages, tapping the right side of the text moves one screen forward; the left side, back. Tapping the middle hides or shows the bars.':
+      'Em Páginas, tocar no lado direito do texto avança uma tela; no esquerdo, volta. Tocar no meio esconde ou mostra as barras.',
+  'Words per minute': 'Palavras por minuto',
+  'Volume buttons turn pages': 'Botões de volume viram a página',
+  'In Pages mode': 'No modo Páginas',
+  'Chapters': 'Capítulos',
+  'Next chapter': 'Próximo capítulo',
+  'Read aloud': 'Ler em voz alta',
+  'Stop reading aloud': 'Parar a leitura em voz alta',
+  'From where you are in the chapter': 'A partir de onde você está no capítulo',
+  '{name} font': 'Fonte {name}',
   'TRANSLATION': 'TRADUÇÃO',
   'Translator': 'Tradutor',
   'Hold to see the original': 'Segurar para ver o original',
-  'Translates from English to Portuguese. The original is kept; you can switch in the reader.':
-      'Traduz do inglês para o português. O original fica guardado; no leitor dá para alternar.',
+  'Translates from English to {language}. The original is kept; you can switch in the reader.':
+      'Traduz do inglês para {language}. O original fica guardado; no leitor dá para alternar.',
   'UPDATING': 'ATUALIZAÇÃO',
   'Automatically': 'Automática',
   'No': 'Não',

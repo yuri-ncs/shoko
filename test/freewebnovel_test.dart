@@ -143,6 +143,30 @@ void main() {
       expect(fetchHtml(Uri.parse(baseUrl), client: c), throwsFetch);
     });
 
+    test(
+      '429 waits and asks again; gives up after the waits run out',
+      () async {
+        tooManyWaits = const [Duration.zero, Duration.zero];
+        var calls = 0;
+        final once = MockClient(
+          (_) async =>
+              ++calls == 1 ? http.Response('x', 429) : http.Response('ok', 200),
+        );
+        expect(await fetchHtml(Uri.parse(baseUrl), client: once), 'ok');
+        expect(calls, 2);
+        calls = 0;
+        final always = MockClient((_) async {
+          calls++;
+          return http.Response('x', 429);
+        });
+        await expectLater(
+          fetchHtml(Uri.parse(baseUrl), client: always),
+          throwsFetch,
+        );
+        expect(calls, 3);
+      },
+    );
+
     test('real pages are not mistaken for a challenge', () async {
       for (final f in [
         'novel.html',

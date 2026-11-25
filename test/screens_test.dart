@@ -464,7 +464,7 @@ $js
       '06-novel-selection',
       NovelPage(novelId: novelId),
       act: (t) async {
-        await t.drag(find.byType(ListView), const Offset(0, -520));
+        await t.drag(find.byType(CustomScrollView), const Offset(0, -520));
         await t.pump(const Duration(milliseconds: 300));
         await t.longPress(find.text('Ch. 41'));
         await t.pump(const Duration(milliseconds: 300));

@@ -55,7 +55,7 @@ Android is the only platform.
 ```sh
 flutter pub get
 flutter run                 # debug build on a connected device
-flutter build apk --release # signed with the debug key; add your own signing config to publish
+flutter build apk --release --split-per-abi # one small APK per CPU type; signed with the debug key, add your own signing config to publish
 ```
 
 ## Tests

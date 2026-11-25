@@ -276,6 +276,7 @@ Future<int?> pickOption(
   context: context,
   sheetAnimationStyle: shokoSheetMotion,
   isScrollControlled: true,
+  useSafeArea: true, // a long list stops below the status bar
   backgroundColor: palette.surface,
   shape: const RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(top: Radius.circular(28)),

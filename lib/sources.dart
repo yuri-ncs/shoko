@@ -15,7 +15,7 @@ import 'source.dart';
 const builtinSourceId = 'freewebnovel';
 
 /// The built-in source: the code the app always had, behind the contract.
-class FreewebnovelSource implements Source, ListingSource {
+class FreewebnovelSource implements Source, ListingSource, PagedSource {
   /// Only tests pass a client; in the app the global `httpClient` is used.
   final http.Client? client;
   const FreewebnovelSource({this.client});
@@ -43,6 +43,10 @@ class FreewebnovelSource implements Source, ListingSource {
       afterUrl == null
       ? fwn.fetchAllChapters(key, client: client)
       : fwn.fetchNewChapters(key, afterUrl, client: client);
+
+  @override
+  Stream<List<ChapterRef>> chapterPages(String key) =>
+      fwn.fetchChapterPages(key, client: client);
 
   @override
   Future<ChapterContent> chapter(String url) =>

@@ -385,6 +385,86 @@ void main() {
       expect(r.added.keys.map((n) => n.slug), ['c']);
     },
   );
+
+  test('the first chapter list arrives in pieces; one cut short is finished by '
+      'the check, and none of it counts as new', () async {
+    final src = _PagedFake(pages: 3);
+    final id = await db.addNovel(
+      NovelInfo('p', 'p', '', src.url(6)),
+      const [],
+      t0,
+      source: 'paged',
+    );
+    await db.setLatestUrl(id, '');
+    var novel = (await db.novel(id))!;
+    src.failAfter = 1;
+    await expectLater(
+      loadChapterList(db, novel, latestUrl: src.url(6), source: src),
+      throwsA(isA<FetchException>()),
+    );
+    novel = (await db.novel(id))!;
+    expect(novel.total, 2); // the piece that arrived can already be read
+    expect(novel.latestUrl, ''); // still marked as incomplete
+    expect(chaptersLoading.value, isEmpty);
+
+    src.failAfter = null;
+    expect(await checkNovel(db, novel, source: src, now: t1), 0);
+    novel = (await db.novel(id))!;
+    expect(novel.latestUrl, src.url(6));
+    final stored = await db.chapters(id);
+    expect(stored.map((c) => c.ord), [6, 5, 4, 3, 2, 1]);
+    expect(stored.every((c) => c.addedAt == null), isTrue);
+
+    // A preview closed while its list was arriving: nothing is left behind.
+    await db.deleteNovel(id);
+    expect(
+      await db.addChapterPage(id, [ChapterRef('C1', src.url(1))]),
+      isFalse,
+    );
+    expect(await db.chapters(id), isEmpty);
+  });
+}
+
+/// Source that hands the chapter list over two chapters at a time.
+class _PagedFake implements Source, PagedSource {
+  final int pages;
+
+  /// Pages delivered before the "site" stops answering; null = never stops.
+  int? failAfter;
+  _PagedFake({required this.pages});
+
+  String url(int n) => 'https://paged.example/p/$n';
+
+  @override
+  String get id => 'paged';
+  @override
+  String get name => 'paged';
+  @override
+  String get lang => 'en';
+
+  @override
+  Stream<List<ChapterRef>> chapterPages(String key) async* {
+    for (var p = 0; p < pages; p++) {
+      if (failAfter == p) throw const FetchException('down');
+      yield [
+        for (var n = p * 2 + 1; n <= p * 2 + 2; n++) ChapterRef('C$n', url(n)),
+      ];
+    }
+  }
+
+  @override
+  Future<NovelInfo> novel(String key) async =>
+      NovelInfo(key, key, '', url(pages * 2));
+  @override
+  Future<List<ChapterRef>> chapters(String key, {String? afterUrl}) =>
+      chapterPages(key).expand((page) => page).toList();
+  @override
+  Future<List<SearchResult>> search(String query) async => const [];
+  @override
+  Future<ChapterContent> chapter(String url) async =>
+      throw const FetchException('not used');
+  @override
+  Future<Uint8List?> cover(String url) async => null;
 }
 
 class _FakeSource implements Source {

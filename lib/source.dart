@@ -28,6 +28,14 @@ abstract class Source {
   Future<Uint8List?> cover(String url);
 }
 
+/// Source that can hand over a novel's chapter list in pieces, in order, as
+/// it reads them: a long novel opens with the first chapters while the rest
+/// arrives. It's optional; without it the list comes whole from
+/// [Source.chapters].
+abstract interface class PagedSource {
+  Stream<List<ChapterRef>> chapterPages(String key);
+}
+
 /// The novel is from a source that is no longer installed.
 class SourceMissing implements Exception {
   final String sourceId;

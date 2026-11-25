@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import android.provider.MediaStore
 import android.content.pm.PackageManager
+import android.view.KeyEvent
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -14,12 +15,34 @@ import io.flutter.plugin.common.MethodChannel
 
 // FlutterFragmentActivity: required by the biometrics plugin (local_auth).
 class MainActivity : FlutterFragmentActivity() {
+    private var channel: MethodChannel? = null
+
+    // The reader in Pages mode asks for the volume buttons: they turn the page.
+    private var volumeTurnsPages = false
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (volumeTurnsPages &&
+            (code == KeyEvent.KEYCODE_VOLUME_DOWN || code == KeyEvent.KEYCODE_VOLUME_UP)
+        ) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                channel?.invokeMethod("volume", code == KeyEvent.KEYCODE_VOLUME_DOWN)
+            }
+            return true // also swallows the release, so the volume panel stays away
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "shoko/window")
         // "Esconder na troca de apps": FLAG_SECURE keeps the content out of the app switcher and screenshots.
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "shoko/window")
+        channel!!
             .setMethodCallHandler { call, result ->
-                if (call.method == "secure") {
+                if (call.method == "volumeKeys") {
+                    volumeTurnsPages = call.arguments == true
+                    result.success(null)
+                } else if (call.method == "secure") {
                     if (call.arguments == true) {
                         window.setFlags(
                             WindowManager.LayoutParams.FLAG_SECURE,
@@ -94,6 +117,16 @@ class MainActivity : FlutterFragmentActivity() {
                     val asked = intent?.getBooleanExtra("tour", false) == true
                     intent?.removeExtra("tour")
                     result.success(asked)
+                } else if (call.method == "share") {
+                    // System share sheet with a piece of text (the novel's link).
+                    startActivity(
+                        Intent.createChooser(
+                            Intent(Intent.ACTION_SEND).setType("text/plain")
+                                .putExtra(Intent.EXTRA_TEXT, call.arguments as String),
+                            null
+                        )
+                    )
+                    result.success(null)
                 } else if (call.method == "total") {
                     result.success(filesDir.totalSpace)
                 } else if (call.method == "free") {

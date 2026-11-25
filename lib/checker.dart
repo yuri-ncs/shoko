@@ -35,10 +35,46 @@ Source sourceOf(
       (throw SourceMissing(novel.source));
 }
 
-/// Novels from a Portuguese source are already in the reading language:
-/// automatic translation doesn't run for them.
-bool translatesSource(Source source) =>
-    !source.lang.toLowerCase().startsWith('pt');
+/// Novels from a source already in the language chapters are translated
+/// into ([to]) need no translation: it doesn't run for them.
+bool translatesSource(Source source, [String to = 'pt']) =>
+    !source.lang.toLowerCase().startsWith(to.toLowerCase());
+
+/// Novels whose first chapter list is still arriving, by id.
+final chaptersLoading = ValueNotifier<Set<int>>(const {});
+
+/// Changes every time a piece of a chapter list is stored, and when one ends.
+final chaptersArrived = ValueNotifier<int>(0);
+
+/// Fetches a novel's first chapter list and stores it piece by piece, so the
+/// novel can be opened (and read) before a long list has come whole. The novel
+/// keeps an empty `latest_url` until it ends: that is what marks the list as
+/// incomplete, and [checkNovel] finishes it. [latestUrl] is the newest chapter
+/// the source announced.
+Future<void> loadChapterList(
+  Db db,
+  NovelRow novel, {
+  required String latestUrl,
+  Source? source,
+}) async {
+  if (chaptersLoading.value.contains(novel.id)) return;
+  chaptersLoading.value = {...chaptersLoading.value, novel.id};
+  try {
+    final src = source ?? sourceOf(novel);
+    final pages = src is PagedSource
+        ? (src as PagedSource).chapterPages(novel.slug)
+        : Stream.fromFuture(src.chapters(novel.slug));
+    await for (final page in pages) {
+      // Novel gone (a preview that was closed): stop asking the site.
+      if (!await db.addChapterPage(novel.id, page)) return;
+      chaptersArrived.value++;
+    }
+    await db.setLatestUrl(novel.id, latestUrl);
+  } finally {
+    chaptersLoading.value = {...chaptersLoading.value}..remove(novel.id);
+    chaptersArrived.value++;
+  }
+}
 
 /// Returns how many new chapters went in. On any failure, propagates the
 /// exception without having touched the database.
@@ -52,6 +88,18 @@ Future<int> checkNovel(
   final src = source ?? sourceOf(novel, client: client);
   final info = await src.novel(novel.slug);
   await db.saveMeta(novel.id, info);
+  // The first chapter list never finished arriving (no connection, app
+  // closed): finish it. Those chapters aren't news.
+  if (novel.latestUrl.isEmpty && info.latestChapterUrl.isNotEmpty) {
+    await loadChapterList(
+      db,
+      novel,
+      latestUrl: info.latestChapterUrl,
+      source: src,
+    );
+    await db.markChecked(novel.id, now ?? DateTime.now());
+    return 0;
+  }
   if (info.latestChapterUrl == novel.latestUrl) {
     await db.markChecked(novel.id, now ?? DateTime.now());
     return 0;
@@ -138,7 +186,7 @@ Future<int> downloadChapters(
   } on SourceMissing {
     return 0; // "no source" novel: nowhere to download from
   }
-  if (!translatesSource(src)) translate = null;
+  if (!translatesSource(src, await translateTo(db))) translate = null;
   // With [ords], downloads only the chosen chapters (afterOrd and limit don't
   // apply).
   final pending = ords == null

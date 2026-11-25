@@ -23,6 +23,8 @@ import 'translator.dart' show autoTranslator;
 import 'updates_page.dart';
 import 'verify_page.dart';
 
+const _sortReversedKey = 'lib_sort_reversed'; // '1' flips the "Sort by" order
+
 /// Search result covers, in memory only. Library covers live in the database.
 final _covers = <String, Future<Uint8List?>>{};
 
@@ -174,8 +176,10 @@ class _LibraryPageState extends State<LibraryPage> {
       case 4:
         list.sort((a, b) => progress(b).compareTo(progress(a)));
     }
-    return list;
+    return _sortReversed ? list.reversed.toList() : list;
   }
+
+  bool _sortReversed = false; // the arrow next to "Sort by" flips the order
 
   Future<void> _load() async {
     var novels = await db.novels();
@@ -188,6 +192,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final badge = await db.getSetting(libBadgeKey) != '0';
     final type = await db.getSetting(libTypeKey) != '0';
     final sort = int.tryParse(await db.getSetting(libSortKey) ?? '') ?? 0;
+    _sortReversed = await db.getSetting(_sortReversedKey) == '1';
     final recent = <int, int>{};
     for (final h in await db.history()) {
       recent.putIfAbsent(h.novelId, () => recent.length);
@@ -326,10 +331,33 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<void> _markRead() async {
     final ids = _selected.toList();
+    final before = _novels!.where((n) => _selected.contains(n.id)).toList();
     await db.markNovelsRead(ids);
     _setSelection({});
     libraryChanged.value++;
-    _say(t('{n} novel(s) marked as read', {'n': ids.length}));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(t('{n} novel(s) marked as read', {'n': ids.length})),
+        action: SnackBarAction(
+          label: t('Undo'),
+          onPressed: () async {
+            for (final n in before) {
+              await db.restorePointer(n);
+            }
+            libraryChanged.value++;
+          },
+        ),
+      ),
+    );
+  }
+
+  /// A sideways swipe on the list moves to the category next door.
+  void _swipeShelf(DragEndDetails d) {
+    final v = d.primaryVelocity ?? 0;
+    if (v.abs() < 300 || _selecting || _query.trim().isNotEmpty) return;
+    final i = _shelves.indexOf(_shelf) + (v < 0 ? 1 : -1);
+    if (i >= 0 && i < _shelves.length) setState(() => _shelf = _shelves[i]);
   }
 
   Future<void> _downloadSelected() async {
@@ -630,7 +658,9 @@ class _LibraryPageState extends State<LibraryPage> {
   Widget _row(NovelRow n) {
     final scheme = Theme.of(context).colorScheme;
     final stale = staleLabel(n.checkedAt, DateTime.now());
+    final picked = _selected.contains(n.id);
     return ListTile(
+      tileColor: picked ? accent.withValues(alpha: .13) : null,
       contentPadding: const EdgeInsets.symmetric(horizontal: 22),
       leading: cover(n.coverUrl, n.cover),
       title: Text(
@@ -645,15 +675,19 @@ class _LibraryPageState extends State<LibraryPage> {
           color: stale == null ? scheme.onSurfaceVariant : scheme.error,
         ),
       ),
-      trailing: _badge && n.unread > 0
+      trailing: _selecting
+          ? Icon(
+              picked
+                  ? Symbols.check_circle_rounded
+                  : Symbols.radio_button_unchecked_rounded,
+              fill: picked ? 1 : 0,
+              color: picked ? accent : shokoFaint,
+            )
+          : _badge && n.unread > 0
           ? Badge(label: Text('${n.unread}'))
           : null,
-      onTap: () => _open(n),
-      onLongPress: () {
-        // Selection happens in the grid.
-        setState(() => _grid = true);
-        _toggle(n.id);
-      },
+      onTap: () => _selecting ? _toggle(n.id) : _open(n),
+      onLongPress: () => _toggle(n.id),
     );
   }
 
@@ -785,89 +819,140 @@ class _LibraryPageState extends State<LibraryPage> {
     ),
   );
 
-  Widget _tabs(List<NovelRow> all) => Container(
-    decoration: BoxDecoration(
-      border: Border(bottom: BorderSide(color: shokoLine)),
-    ),
-    child: SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(22, 18, 22, 0),
-      child: Row(
-        children: [
-          for (final s in _shelves)
-            Padding(
-              padding: const EdgeInsets.only(right: 24),
-              child: Semantics(
-                button: true,
-                selected: s == _shelf,
-                child: Press(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => setState(() => _shelf = s),
-                    child: Container(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      decoration: BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(
-                            color: s == _shelf ? accent : Colors.transparent,
-                            width: 2,
-                          ),
-                        ),
-                      ),
-                      child: Text.rich(
-                        TextSpan(
-                          text: storedLabel(s),
-                          children: [
-                            TextSpan(
-                              text:
-                                  // In selection, only the active tab shows the count.
-                                  _selecting && s != _shelf
-                                  ? ''
-                                  : '  ${all.where((n) => n.shelf == s).length}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: shokoDim,
+  // The line under the open category slides to the next one, with the same
+  // spring as the app's other switches. Its place is measured after each
+  // frame: the tabs have the width of their names.
+  final _tabsKey = GlobalKey();
+  final _tabKeys = <String, GlobalKey>{};
+  (double, double)? _underline; // left and width, inside the row of tabs
+
+  void _placeUnderline() {
+    final ctx = _tabKeys[_shelf]?.currentContext;
+    final tab = ctx?.findRenderObject() as RenderBox?;
+    final row = _tabsKey.currentContext?.findRenderObject() as RenderBox?;
+    if (ctx == null || tab == null || row == null || !mounted) return;
+    final at = (
+      tab.localToGlobal(Offset.zero, ancestor: row).dx,
+      tab.size.width,
+    );
+    if (at == _underline) return;
+    setState(() => _underline = at);
+    // A category off to the side (reached by swiping) comes into view.
+    Scrollable.ensureVisible(
+      ctx,
+      alignment: .5,
+      duration: const Duration(milliseconds: 300),
+    );
+  }
+
+  Widget _tabs(List<NovelRow> all) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _placeUnderline());
+    final still = MediaQuery.disableAnimationsOf(context);
+    final line = _underline;
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: shokoLine)),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(22, 18, 22, 0),
+        child: Stack(
+          key: _tabsKey,
+          children: [
+            if (line != null)
+              AnimatedPositioned(
+                duration: Duration(milliseconds: still ? 150 : 450),
+                curve: still ? Curves.linear : shokoSpring,
+                left: line.$1,
+                width: line.$2,
+                bottom: 0,
+                height: 2,
+                child: ColoredBox(color: accent),
+              ),
+            Row(
+              children: [
+                for (final s in _shelves)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 24),
+                    child: Semantics(
+                      key: _tabKeys[s] ??= GlobalKey(),
+                      button: true,
+                      selected: s == _shelf,
+                      child: Press(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => setState(() => _shelf = s),
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 14),
+                            child: TweenAnimationBuilder<Color?>(
+                              tween: ColorTween(
+                                end: s == _shelf ? palette.fg : shokoDim,
+                              ),
+                              duration: const Duration(milliseconds: 200),
+                              builder: (_, color, _) => Text.rich(
+                                TextSpan(
+                                  text: storedLabel(s),
+                                  children: [
+                                    TextSpan(
+                                      text:
+                                          // In selection, only the active tab shows the count.
+                                          _selecting && s != _shelf
+                                          ? ''
+                                          : '  ${all.where((n) => n.shelf == s).length}',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                        color: shokoDim,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: color,
+                                ),
                               ),
                             ),
-                          ],
-                        ),
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: s == _shelf ? palette.fg : shokoDim,
+                          ),
                         ),
                       ),
                     ),
                   ),
+                if (_hidden.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: IconButton(
+                      icon: Icon(
+                        Symbols.lock_rounded,
+                        size: 20,
+                        color: shokoDim,
+                      ),
+                      tooltip: t('Show hidden categories'),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () async {
+                        if (await confirmPin(context)) {
+                          hiddenUnlocked.value = true;
+                        }
+                      },
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: IconButton(
+                    icon: Icon(Symbols.add_rounded, size: 20, color: shokoDim),
+                    tooltip: t('New category'),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: _newShelf,
+                  ),
                 ),
-              ),
+              ],
             ),
-          if (_hidden.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: IconButton(
-                icon: Icon(Symbols.lock_rounded, size: 20, color: shokoDim),
-                tooltip: t('Show hidden categories'),
-                visualDensity: VisualDensity.compact,
-                onPressed: () async {
-                  if (await confirmPin(context)) hiddenUnlocked.value = true;
-                },
-              ),
-            ),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: IconButton(
-              icon: Icon(Symbols.add_rounded, size: 20, color: shokoDim),
-              tooltip: t('New category'),
-              visualDensity: VisualDensity.compact,
-              onPressed: _newShelf,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _action(
     IconData icon,
@@ -951,7 +1036,8 @@ class _LibraryPageState extends State<LibraryPage> {
             (n) =>
                 (query.isEmpty
                     ? n.shelf == _shelf
-                    : n.title.toLowerCase().contains(query)) &&
+                    : n.title.toLowerCase().contains(query) ||
+                          n.author.toLowerCase().contains(query)) &&
                 _matches(n),
           )
           .toList(),
@@ -1129,14 +1215,27 @@ class _LibraryPageState extends State<LibraryPage> {
                                   color: scheme.onSurfaceVariant,
                                 ),
                               ),
-                              const SizedBox(width: 3),
-                              Icon(
-                                Symbols.arrow_downward_rounded,
-                                size: 15,
-                                color: scheme.onSurfaceVariant,
-                              ),
                             ],
                           ),
+                        ),
+                        // The arrow flips the order.
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          iconSize: 15,
+                          color: scheme.onSurfaceVariant,
+                          icon: Icon(
+                            _sortReversed
+                                ? Symbols.arrow_upward_rounded
+                                : Symbols.arrow_downward_rounded,
+                          ),
+                          tooltip: t('Reverse the order'),
+                          onPressed: () {
+                            setState(() => _sortReversed = !_sortReversed);
+                            db.setSetting(
+                              _sortReversedKey,
+                              _sortReversed ? '1' : '0',
+                            );
+                          },
                         ),
                       ],
                     ),
@@ -1155,35 +1254,40 @@ class _LibraryPageState extends State<LibraryPage> {
                             SkeletonRow(),
                           ],
                         )
-                      : RefreshIndicator(
-                          onRefresh: _refresh,
-                          child: shown.isEmpty
-                              // ListView so the pull gesture works even when empty.
-                              ? ListView(
-                                  padding: const EdgeInsets.only(bottom: 130),
-                                  children: [
-                                    visible.isEmpty ? _empty() : _emptyShelf(),
-                                  ],
-                                )
-                              : _grid
-                              ? GridView.count(
-                                  crossAxisCount: _cols + (_compact ? 1 : 0),
-                                  mainAxisSpacing: _compact ? 14 : 18,
-                                  crossAxisSpacing: 12,
-                                  // 2:3 cover plus two title lines and the check notice.
-                                  childAspectRatio: _cardRatio(context),
-                                  padding: const EdgeInsets.fromLTRB(
-                                    22,
-                                    0,
-                                    22,
-                                    130,
+                      : GestureDetector(
+                          onHorizontalDragEnd: _swipeShelf,
+                          child: RefreshIndicator(
+                            onRefresh: _refresh,
+                            child: shown.isEmpty
+                                // ListView so the pull gesture works even when empty.
+                                ? ListView(
+                                    padding: const EdgeInsets.only(bottom: 130),
+                                    children: [
+                                      visible.isEmpty
+                                          ? _empty()
+                                          : _emptyShelf(),
+                                    ],
+                                  )
+                                : _grid
+                                ? GridView.count(
+                                    crossAxisCount: _cols + (_compact ? 1 : 0),
+                                    mainAxisSpacing: _compact ? 14 : 18,
+                                    crossAxisSpacing: 12,
+                                    // 2:3 cover plus two title lines and the check notice.
+                                    childAspectRatio: _cardRatio(context),
+                                    padding: const EdgeInsets.fromLTRB(
+                                      22,
+                                      0,
+                                      22,
+                                      130,
+                                    ),
+                                    children: shown.map(_card).toList(),
+                                  )
+                                : ListView(
+                                    padding: const EdgeInsets.only(bottom: 130),
+                                    children: shown.map(_row).toList(),
                                   ),
-                                  children: shown.map(_card).toList(),
-                                )
-                              : ListView(
-                                  padding: const EdgeInsets.only(bottom: 130),
-                                  children: shown.map(_row).toList(),
-                                ),
+                          ),
                         ),
                 ),
               ],

@@ -16,16 +16,13 @@ import 'translation_settings.dart';
 import 'translator.dart';
 
 // Keys for the new reader and library settings.
-const readerFollowAppKey = 'reader_follow_app',
-    readerMarginKey =
-        'reader_margin', // 0 narrow, 1 medium, 2 wide
-    readerJustifyKey = 'reader_justify',
-    readerProgressKey =
-        'reader_progress', // on by default
-    readerLineKey = 'line_height',
-    readerModeKey =
-        'reader_mode', // '0' scroll, '1' pages
-    readerHoldOriginalKey = 'reader_hold_original'; // on by default
+const readerFollowAppKey = 'reader_follow_app', readerMarginKey = 'reader_margin', // 0 narrow, 1 medium, 2 wide
+readerJustifyKey = 'reader_justify', readerProgressKey = 'reader_progress', // on by default
+readerLineKey = 'line_height', readerModeKey = 'reader_mode', // '0' scroll, '1' pages
+readerHoldOriginalKey = 'reader_hold_original', // on by default
+readerVolumeKeysKey = 'reader_volume_keys', // on by default; only acts in Pages
+readerWpmKey = 'reader_wpm', // words per minute, for the time left
+chaptersDescKey = 'chapters_desc'; // chapter list order; newest first by default
 const libLayoutKey =
         'lib_layout', // 0 grid, 1 compact, 2 list
     libColsKey = 'lib_cols',
@@ -79,6 +76,9 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
     readerProgressKey,
     readerModeKey,
     readerHoldOriginalKey,
+    readerVolumeKeysKey,
+    readerWpmKey,
+    translateToKey,
     autoTranslateKey,
     translatorKey,
   ];
@@ -91,7 +91,13 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
     );
     if (theme < 0) theme = 2;
     final shown = follow ? (palette.light ? 0 : 2) : theme;
-    final serif = isOn(readerSerifKey, fallback: true);
+    final font = readerFontIds
+        .indexOf(pref(readerSerifKey, '1'))
+        .clamp(0, readerFontIds.length - 1);
+    const speeds = [150, 200, 250, 300];
+    final speed = speeds
+        .indexOf(int.tryParse(pref(readerWpmKey, '200')) ?? 200)
+        .clamp(0, speeds.length - 1);
     final size = (double.tryParse(pref(readerFontKey, '18')) ?? 18).clamp(
       14.0,
       26.0,
@@ -126,7 +132,7 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
               'The water had gone down during the night, and for the first time in weeks Ilse could see the marble floor of the North Wing.',
             ),
             textAlign: justify ? TextAlign.justify : TextAlign.start,
-            style: readerTextStyle(serif: serif).copyWith(
+            style: readerTextStyle(readerFontIds[font]).copyWith(
               fontSize: size,
               height: readerLineHeights[line],
               color: pv.fg,
@@ -209,12 +215,19 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
       GroupTitle(t('TEXT')),
       GroupCard(
         children: [
-          SegRow(
+          SettingRow(
             Symbols.text_fields_rounded,
             t('Font'),
-            [t('Serif'), t('Sans serif')],
-            serif ? 0 : 1,
-            (i) => setPref(readerSerifKey, i == 0 ? '1' : '0'),
+            value: readerFontNames[font],
+            onTap: () async {
+              final i = await pickOption(
+                context,
+                t('Font'),
+                readerFontNames,
+                font,
+              );
+              if (i != null) setPref(readerSerifKey, readerFontIds[i]);
+            },
           ),
           Container(
             constraints: const BoxConstraints(minHeight: 56),
@@ -240,7 +253,7 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
                         t('Make the text smaller'),
                         13,
                         size > 14,
-                        size - 2,
+                        size - 1,
                       ),
                       SizedBox(
                         width: 28,
@@ -253,7 +266,7 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
                           ),
                         ),
                       ),
-                      _step(t('Make the text larger'), 19, size < 26, size + 2),
+                      _step(t('Make the text larger'), 19, size < 26, size + 1),
                     ],
                   ),
                 ),
@@ -304,11 +317,25 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
             toggle: isOn(readerProgressKey, fallback: true),
             onToggle: (v) => setPref(readerProgressKey, v ? '1' : '0'),
           ),
+          SegRow(
+            Symbols.speed_rounded,
+            t('Words per minute'),
+            [for (final s in speeds) '$s'],
+            speed,
+            (i) => setPref(readerWpmKey, '${speeds[i]}'),
+          ),
+          SettingRow(
+            Symbols.volume_up_rounded,
+            t('Volume buttons turn pages'),
+            subtitle: t('In Pages mode'),
+            toggle: isOn(readerVolumeKeysKey, fallback: true),
+            onToggle: (v) => setPref(readerVolumeKeysKey, v ? '1' : '0'),
+          ),
         ],
       ),
       SettingNote(
         t(
-          'In Pages, tapping the right side of the text moves one screen forward; the left side, back.',
+          'In Pages, tapping the right side of the text moves one screen forward; the left side, back. Tapping the middle hides or shows the bars.',
         ),
       ),
       GroupTitle(t('TRANSLATION')),
@@ -337,7 +364,8 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
       ),
       SettingNote(
         t(
-          'Translates from English to Portuguese. The original is kept; you can switch in the reader.',
+          'Translates from English to {language}. The original is kept; you can switch in the reader.',
+          {'language': t(languageName(pref(translateToKey, 'pt')))},
         ),
       ),
     ]);

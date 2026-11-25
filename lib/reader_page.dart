@@ -1,11 +1,11 @@
-import 'dart:typed_data';
-
+import 'package:flutter/services.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-import 'checker.dart' show sourceOf, translatesSource;
+import 'checker.dart' show downloadAllowed, sourceOf, translatesSource;
 import 'source.dart' show SourceMissing;
 import 'sources.dart' show sourceOrigin, sourceRegistry;
 import 'db.dart';
@@ -31,7 +31,15 @@ const _pullToAdvance = 140.0;
 /// Novel reader (screen 08): "Aa" opens the settings, translation strip on top.
 class ReaderPage extends StatefulWidget {
   final int novelId, ord;
-  const ReaderPage({super.key, required this.novelId, required this.ord});
+
+  /// Opens already reading aloud (the previous chapter was being read aloud).
+  final bool speak;
+  const ReaderPage({
+    super.key,
+    required this.novelId,
+    required this.ord,
+    this.speak = false,
+  });
 
   @override
   State<ReaderPage> createState() => _ReaderPageState();
@@ -47,11 +55,21 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   ScrollController? _scroll;
   bool _finished = false; // already marked this chapter as read
   final _progress = ValueNotifier<double>(0); // 0..1 of the chapter
-  bool _failed = false,
-      _hasNext = false,
-      _leaving = false,
-      _serif = true,
-      _sheetOpen = false;
+  bool _failed = false, _hasNext = false, _leaving = false, _sheetOpen = false;
+  String _fontId = '1'; // one of readerFontIds
+  String _to = 'pt'; // language the chapter is translated into
+  int _wpm = 200; // reading speed, for the time left
+  bool _volumeKeys = true; // in Pages, the volume buttons turn the page
+
+  // Top bar and translation strip: a tap on the text hides or shows them.
+  bool _chrome = true;
+  final _chromeKey = GlobalKey();
+  double _chromeHeight = 0;
+
+  // Read aloud: the paragraph being spoken, null when silent.
+  FlutterTts? _tts;
+  int? _speaking;
+  final _spokenKey = GlobalKey();
   bool _translated = false,
       _translating = false; // showing the translation / translating right now
   double _font = 18, _pull = 0;
@@ -88,6 +106,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     WakelockPlus.disable();
+    _pages = false; // gives the volume buttons back
+    _captureVolume();
+    _tts?.stop();
     _scroll?.dispose();
     translationPartial.removeListener(_onPartial);
     _progress.dispose();
@@ -167,9 +188,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     // After a failure, the card stays and the button becomes "Trying…".
     setState(() => _retrying = _failed);
     try {
-      var chapter = await db.chapter(widget.novelId, widget.ord);
-      if (chapter == null) throw ParseException(t('chapter removed'));
-      _chapterUrl = chapter.url;
+      final first = await db.chapter(widget.novelId, widget.ord);
+      if (first == null) throw ParseException(t('chapter removed'));
+      _chapterUrl = first.url;
+      // The previous chapter may still be fetching this one: wait for it
+      // instead of fetching twice.
+      final pending = _prefetching[first.id];
+      if (pending != null) await pending;
+      ChapterRow? chapter = pending == null
+          ? first
+          : await db.chapter(widget.novelId, widget.ord) ?? first;
       if (chapter.content == null) {
         final owner = await db.novel(widget.novelId);
         if (owner == null) throw ParseException(t('novel removed'));
@@ -202,7 +230,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           double.tryParse(await db.getSetting(_lineKey) ?? '') ??
           readerLineHeights[1];
       final theme = await db.getSetting(_themeKey);
-      final serif = await db.getSetting(_serifKey) != '0';
+      final fontId = await db.getSetting(_serifKey) ?? '1';
+      _wpm = int.tryParse(await db.getSetting(readerWpmKey) ?? '') ?? 200;
+      _volumeKeys = await db.getSetting(readerVolumeKeysKey) != '0';
       _follow = await db.getSetting(readerFollowAppKey) == '1';
       _justify = await db.getSetting(readerJustifyKey) == '1';
       _pages = await db.getSetting(readerModeKey) == '1';
@@ -215,14 +245,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (await db.getSetting(autoDeleteReadKey) == '1') {
         await db.clearReadContent(widget.novelId);
       }
-      // A novel from a Portuguese source is already in the reading language.
+      _to = await translateTo(db);
+      // A novel from a source in that language is already in it.
       final from = sourceRegistry.byId(
         (await db.novel(widget.novelId))?.source ?? '',
       );
       final auto =
           await db.getSetting(autoTranslateKey) == '1' &&
           await db.getSetting(translatorKey) != 'off' &&
-          (from == null || translatesSource(from));
+          (from == null || translatesSource(from, _to));
       if (!mounted) return;
       final themeIndex = readerPalettes.indexWhere((p) => p.label == theme);
       setState(() {
@@ -246,7 +277,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               : b,
         );
         _theme = themeIndex < 0 ? 2 : themeIndex;
-        _serif = serif;
+        _fontId = fontId;
         _translated = auto && chapter?.translated != null;
         final saved = novel?.pointerOrd == widget.ord
             ? novel!.pointerOffset
@@ -258,6 +289,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       });
       _restore(_resumeAt);
       WidgetsBinding.instance.addPostFrameCallback((_) => _onScrolled());
+      _captureVolume();
+      _prefetchNext();
+      if (widget.speak) _speak(0);
       // Auto-translate on and this chapter not translated yet: do it now.
       if (auto && chapter?.translated == null) _toggleTranslation();
       if (auto && chapter?.translated != null) _warmNext();
@@ -303,6 +337,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Future<void> _toggleTranslation() async {
     final chapter = _chapter;
     if (chapter == null || _translating) return;
+    _stopSpeaking(); // the text and its language are about to change
     if (_translated || chapter.translated != null) {
       final at = _fraction;
       setState(() => _translated = !_translated);
@@ -387,6 +422,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   /// With auto-translate on, prefetches the next chapter's translation while
   /// you read this one: by the time you get there, it's ready.
   Future<void> _warmNext() async {
+    await _prefetchNext(); // shares the fetch instead of doing a second one
     final next = _next;
     if (next == null || _warming) return;
     if (await db.getSetting(autoTranslateKey) != '1') return;
@@ -420,22 +456,238 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _warming = false;
   }
 
-  void _go(int ord) {
+  /// Chapter fetches under way, by chapter id: the next reader waits for it.
+  static final _prefetching = <int, Future<void>>{};
+
+  /// Fetches the next chapter's text while you read this one, so advancing
+  /// doesn't wait for the network. Respects "Download only on Wi-Fi".
+  Future<void> _prefetchNext() async {
+    final next = _next;
+    if (next == null || next.content != null) return;
+    if (!await downloadAllowed(db)) return;
+    await (_prefetching[next.id] ??= () async {
+      try {
+        final owner = await db.novel(widget.novelId);
+        if (owner == null) return;
+        final fetched = await sourceOf(owner).chapter(next.url);
+        await db.saveContent(next.id, fetched.text, published: fetched.date);
+      } on Exception {
+        // Opening the chapter tries again and shows the error there.
+      } finally {
+        _prefetching.remove(next.id);
+      }
+    }());
+    final fresh = await db.chapter(widget.novelId, next.ord);
+    if (mounted && fresh != null) setState(() => _next = fresh);
+  }
+
+  void _go(int ord, {bool speak = false}) {
     if (_leaving) return;
     _leaving = true;
     Navigator.pushReplacement(
       context,
       MaterialPageRoute<void>(
-        builder: (_) => ReaderPage(novelId: widget.novelId, ord: ord),
+        builder: (_) =>
+            ReaderPage(novelId: widget.novelId, ord: ord, speak: speak),
       ),
     );
   }
 
-  /// Dragging further past the end of the chapter opens the next one.
-  void _turnPage(TapUpDetails d) {
+  /// The text on screen: the translation, its first part while it arrives, or
+  /// the original.
+  String get _text {
+    final chapter = _chapter;
+    if (chapter == null) return '';
+    return (_translating && _partial != null
+            ? '$_partial\n\n…'
+            : (_translated && !_peek ? chapter.translated : null)) ??
+        chapter.content ??
+        '';
+  }
+
+  /// Reads the chapter aloud from paragraph [i], one paragraph at a time, and
+  /// goes on to the next chapter at the end.
+  // shortcut: only while the app is open (no foreground service or lock-screen
+  // controls); upgrade to an audio service if it has to survive the background.
+  Future<void> _speak(int i) async {
+    final paragraphs = _text.split('\n\n');
+    while (i < paragraphs.length && paragraphs[i].trim().isEmpty) {
+      i++;
+    }
+    if (i >= paragraphs.length) {
+      _stopSpeaking();
+      if (!anonymous.value) db.finishChapter(widget.novelId, widget.ord);
+      if (_hasNext) _go(widget.ord + 1, speak: true);
+      return;
+    }
+    final tts = _tts ??= FlutterTts()
+      ..setCompletionHandler(() {
+        final at = _speaking;
+        if (at != null && mounted) _speak(at + 1);
+      });
+    setState(() => _speaking = i);
+    _captureVolume();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _spokenKey.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(
+          ctx,
+          alignment: .15,
+          duration: const Duration(milliseconds: 300),
+        );
+      }
+    });
+    try {
+      await tts.setLanguage(
+        !_translated
+            ? 'en-US'
+            : _to == 'pt'
+            ? 'pt-BR'
+            : _to,
+      );
+      await tts.speak(paragraphs[i]);
+    } on Exception catch (e) {
+      _stopSpeaking();
+      _say(t('Could not read aloud: {error}', {'error': e}));
+    }
+  }
+
+  void _stopSpeaking() {
+    if (_speaking == null) return;
+    _tts?.stop();
+    if (!mounted) return;
+    setState(() => _speaking = null);
+    _captureVolume();
+  }
+
+  /// Starts reading aloud at the paragraph closest to where you are.
+  void _speakFromHere() =>
+      _speak(((_fraction ?? 0) * _text.split('\n\n').length).floor());
+
+  /// Hides or shows the bars, keeping the text where it is on the screen.
+  void _toggleChrome() {
+    final s = _scroll;
+    final height = _chromeKey.currentContext?.size?.height ?? _chromeHeight;
+    if (_chrome) _chromeHeight = height;
+    if (s != null && s.hasClients) {
+      final shift = _chrome ? -_chromeHeight : _chromeHeight;
+      s.jumpTo((s.offset + shift).clamp(0.0, s.position.maxScrollExtent));
+    }
+    setState(() => _chrome = !_chrome);
+  }
+
+  /// A tap on the text. In Pages the sides turn the page; anywhere else it
+  /// hides or shows the bars.
+  void _onTap(Offset at) {
+    final x = at.dx / MediaQuery.sizeOf(context).width;
+    if (_pages && (x < .3 || x > .7)) return _turnPage(x > .7);
+    _toggleChrome();
+  }
+
+  // Taps are read from the raw touches: the text's selection takes the tap
+  // gesture for itself, so a GestureDetector around it never hears one.
+  Offset? _downAt;
+  DateTime _downTime = DateTime(0);
+  bool _downOnControls = false; // the touch began on the end-of-chapter card
+
+  void _pointerDown(PointerDownEvent e) {
+    // A touch that stops a scroll in motion is not a tap.
+    final moving = _scroll?.position.isScrollingNotifier.value ?? false;
+    _downAt = _downOnControls || moving ? null : e.position;
+    _downOnControls = false;
+    _downTime = DateTime.now();
+  }
+
+  void _pointerUp(PointerUpEvent e) {
+    final at = _downAt;
+    _downAt = null;
+    if (at == null ||
+        (e.position - at).distance > 18 ||
+        DateTime.now().difference(_downTime).inMilliseconds > 300) {
+      return;
+    }
+    _onTap(e.position);
+  }
+
+  static const _window = MethodChannel('shoko/window');
+
+  /// The reader the volume buttons belong to: going to the next chapter opens
+  /// a new reader before this one is disposed of.
+  static _ReaderPageState? _volumeOwner;
+
+  /// In Pages, the volume buttons turn the page (down = forward). The activity
+  /// (MainActivity.kt) hands them over while asked to; Flutter alone never
+  /// sees them. Not while reading aloud: then they are the volume.
+  void _captureVolume() {
+    final on = _pages && _volumeKeys && _speaking == null;
+    if (!on && _volumeOwner != this) return;
+    _volumeOwner = on ? this : null;
+    _window.setMethodCallHandler(
+      on
+          ? (call) async {
+              if (call.method == 'volume' && mounted) {
+                _turnPage(call.arguments == true);
+              }
+            }
+          : null,
+    );
+    // No activity to answer in the tests.
+    _window.invokeMethod<void>('volumeKeys', on).catchError((_) {});
+  }
+
+  /// Chapter list, opened by tapping the title: jumps to any chapter.
+  Future<void> _chapterList() async {
+    final all = (await db.chapters(widget.novelId)).reversed.toList();
+    if (!mounted) return;
+    final p = _p;
+    const extent = 52.0;
+    final at = all.indexWhere((c) => c.ord == widget.ord);
+    final list = ScrollController(
+      initialScrollOffset: at < 3 ? 0 : (at - 3) * extent,
+    );
+    final ord = await showModalBottomSheet<int>(
+      context: context,
+      sheetAnimationStyle: shokoSheetMotion,
+      backgroundColor: p.sheet,
+      builder: (ctx) => SafeArea(
+        child: ListView.builder(
+          controller: list,
+          itemExtent: extent,
+          itemCount: all.length,
+          itemBuilder: (_, i) {
+            final c = all[i];
+            final here = c.ord == widget.ord;
+            return InkWell(
+              onTap: () => Navigator.pop(ctx, c.ord),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 22),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '${t('Ch. {n}', {'n': c.ord})} · ${c.title}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: here ? FontWeight.w700 : FontWeight.w400,
+                      color: here ? p.acc : p.fg,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    list.dispose();
+    if (ord != null && ord != widget.ord) _go(ord);
+  }
+
+  /// Pages mode: moves one screen forward or back.
+  void _turnPage(bool forward) {
     final s = _scroll;
     if (s == null || !s.hasClients) return;
-    final forward = d.globalPosition.dx > MediaQuery.sizeOf(context).width * .4;
     // A bit less than the full screen: the last line becomes the first.
     final step = s.position.viewportDimension * .88 * (forward ? 1 : -1);
     final target = (s.offset + step).clamp(0.0, s.position.maxScrollExtent);
@@ -625,7 +877,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        sizeStep(t('Smaller text'), 14, -2),
+                        sizeStep(t('Smaller text'), 14, -1),
                         SizedBox(
                           width: 30,
                           child: Text(
@@ -639,7 +891,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             ),
                           ),
                         ),
-                        sizeStep(t('Larger text'), 21, 2),
+                        sizeStep(t('Larger text'), 21, 1),
                       ],
                     ),
                   ),
@@ -649,27 +901,29 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   t('Font'),
                   Row(
                     children: [
-                      for (final (serif, label) in [
-                        (true, t('Serif')),
-                        (false, t('Sans serif')),
-                      ]) ...[
-                        if (!serif) SizedBox(width: 8),
-                        GestureDetector(
-                          onTap: () => change(
-                            _serifKey,
-                            serif ? '1' : '0',
-                            () => _serif = serif,
-                          ),
-                          child: Container(
-                            height: 40,
-                            padding: EdgeInsets.symmetric(horizontal: 14),
-                            alignment: Alignment.center,
-                            decoration: pill(_serif == serif),
-                            child: Text(
-                              label,
-                              style: readerTextStyle(
-                                serif: serif,
-                              ).copyWith(fontSize: 15, color: p.fg),
+                      // Each pill shows "Aa" in its own font.
+                      for (final (i, id) in readerFontIds.indexed) ...[
+                        if (i > 0) SizedBox(width: 8),
+                        Semantics(
+                          button: true,
+                          selected: _fontId == id,
+                          label: t('{name} font', {'name': readerFontNames[i]}),
+                          child: GestureDetector(
+                            onTap: () =>
+                                change(_serifKey, id, () => _fontId = id),
+                            child: Container(
+                              width: 48,
+                              height: 40,
+                              alignment: Alignment.center,
+                              decoration: pill(_fontId == id),
+                              child: ExcludeSemantics(
+                                child: Text(
+                                  'Aa',
+                                  style: readerTextStyle(
+                                    id,
+                                  ).copyWith(fontSize: 16, color: p.fg),
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -725,7 +979,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              t('Translate to Portuguese'),
+                              t('Translate to {language}', {
+                                'language': t(languageName(_to)),
+                              }),
                               style: TextStyle(
                                 fontSize: 14.5,
                                 fontWeight: FontWeight.w500,
@@ -756,6 +1012,47 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     ],
                   ),
                 ),
+                SizedBox(height: 14),
+                InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _speaking == null ? _speakFromHere() : _stopSpeaking();
+                  },
+                  child: Row(
+                    children: [
+                      Icon(
+                        _speaking == null
+                            ? Symbols.text_to_speech_rounded
+                            : Symbols.stop_circle_rounded,
+                        color: p.acc,
+                      ),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _speaking == null
+                                  ? t('Read aloud')
+                                  : t('Stop reading aloud'),
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w500,
+                                color: p.fg,
+                              ),
+                            ),
+                            if (_speaking == null)
+                              Text(
+                                t('From where you are in the chapter'),
+                                style: TextStyle(fontSize: 12.5, color: p.mute),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           );
@@ -775,28 +1072,57 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           onPressed: () => Navigator.pop(context),
         ),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _novelTitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: p.mute),
+          child: Semantics(
+            button: true,
+            hint: t('Chapters'),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: chapter == null ? null : _chapterList,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _novelTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: p.mute),
+                  ),
+                  Text(
+                    '${t('Ch. {n}', {'n': widget.ord})}${chapter == null ? '' : ' · ${chapter.title}'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: p.fg,
+                    ),
+                  ),
+                ],
               ),
-              Text(
-                '${t('Ch. {n}', {'n': widget.ord})}${chapter == null ? '' : ' · ${chapter.title}'}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w600,
-                  color: p.fg,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
+        if (_speaking != null)
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            icon: Icon(Symbols.stop_circle_rounded, color: p.acc),
+            tooltip: t('Stop reading aloud'),
+            onPressed: _stopSpeaking,
+          ),
+        if (chapter != null && widget.ord > 1)
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            icon: Icon(Symbols.chevron_left_rounded, color: p.fg),
+            tooltip: t('Previous chapter'),
+            onPressed: () => _go(widget.ord - 1),
+          ),
+        if (_hasNext)
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            icon: Icon(Symbols.chevron_right_rounded, color: p.fg),
+            tooltip: t('Next chapter'),
+            onPressed: () => _go(widget.ord + 1),
+          ),
         Semantics(
           button: true,
           label: t('Reading settings'),
@@ -1192,15 +1518,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   Widget _body(ReaderPalette p, ChapterRow chapter) {
-    final text =
-        (_translating && _partial != null
-            ? '$_partial\n\n…'
-            : (_translated && !_peek ? chapter.translated : null)) ??
-        chapter.content ??
-        '';
+    final text = _text;
     final words = text.split(RegExp(r'\s+')).length;
     final style = readerTextStyle(
-      serif: _serif,
+      _fontId,
     ).copyWith(fontSize: _font, height: readerLineHeights[_line], color: p.fg);
     return Stack(
       children: [
@@ -1220,60 +1541,76 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               onLongPressCancel: _translated && _hold
                   ? () => setState(() => _peek = false)
                   : null,
-              // Pages mode: right side advances one screen, left side goes back.
-              onTapUp: _pages ? _turnPage : null,
-              child: SingleChildScrollView(
-                controller: _scroll,
-                // Scrollable even with a short chapter, so the advance gesture exists.
-                physics: AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(
-                  readerMargins[_margin],
-                  26,
-                  readerMargins[_margin],
-                  120,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      t('CHAPTER {n}', {'n': widget.ord}),
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.54,
-                        color: p.mute,
+              // Hides or shows the bars; in Pages mode the sides turn the page.
+              child: Listener(
+                onPointerDown: _pointerDown,
+                onPointerUp: _pointerUp,
+                child: SingleChildScrollView(
+                  controller: _scroll,
+                  // Scrollable even with a short chapter, so the advance gesture exists.
+                  physics: AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(
+                    readerMargins[_margin],
+                    26,
+                    readerMargins[_margin],
+                    120,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        t('CHAPTER {n}', {'n': widget.ord}),
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.54,
+                          color: p.mute,
+                        ),
                       ),
-                    ),
-                    SizedBox(height: 8),
-                    Text(
-                      chapter.title,
-                      style: GoogleFonts.instrumentSerif(
-                        fontSize: 38,
-                        height: 1,
-                        color: p.fg,
+                      SizedBox(height: 8),
+                      Text(
+                        chapter.title,
+                        style: GoogleFonts.instrumentSerif(
+                          fontSize: 38,
+                          height: 1,
+                          color: p.fg,
+                        ),
                       ),
-                    ),
-                    SizedBox(height: 22),
-                    SelectionArea(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final paragraph in text.split('\n\n'))
-                            Padding(
-                              padding: EdgeInsets.only(bottom: _font * .9),
-                              child: Text(
-                                paragraph,
-                                style: style,
-                                textAlign: _justify
-                                    ? TextAlign.justify
-                                    : TextAlign.start,
+                      SizedBox(height: 22),
+                      SelectionArea(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final (i, paragraph)
+                                in text.split('\n\n').indexed)
+                              Padding(
+                                padding: EdgeInsets.only(bottom: _font * .9),
+                                // The paragraph being read aloud is marked.
+                                child: DecoratedBox(
+                                  key: i == _speaking ? _spokenKey : null,
+                                  decoration: BoxDecoration(
+                                    color: i == _speaking ? p.chip : null,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    paragraph,
+                                    style: style,
+                                    textAlign: _justify
+                                        ? TextAlign.justify
+                                        : TextAlign.start,
+                                  ),
+                                ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    _chapterEnd(p, chapter),
-                  ],
+                      // The card's buttons are not taps on the text.
+                      Listener(
+                        onPointerDown: (_) => _downOnControls = true,
+                        child: _chapterEnd(p, chapter),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1304,8 +1641,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 valueListenable: _progress,
                 builder: (_, value, _) {
                   if (!_showProgress) return SizedBox.shrink();
-                  final minutes = (words * (1 - value) / 200)
-                      .ceil(); // ~200 words per minute
+                  final minutes = (words * (1 - value) / _wpm).ceil();
                   return Column(
                     children: [
                       Row(
@@ -1364,8 +1700,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _topBar(p, chapter),
-              if (chapter != null) _translationStrip(p),
+              // The bars always show while loading or on the error card.
+              if (_chrome || _failed || chapter == null)
+                Column(
+                  key: _chromeKey,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _topBar(p, chapter),
+                    if (chapter != null) _translationStrip(p),
+                  ],
+                ),
               Expanded(
                 child: _failed
                     ? _errorCard(p)

@@ -5,10 +5,17 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'checker.dart' show downloadAllowed, downloadChapters;
+import 'checker.dart'
+    show
+        chaptersArrived,
+        chaptersLoading,
+        checkNovel,
+        downloadAllowed,
+        downloadChapters;
 import 'db.dart';
 import 'freewebnovel.dart' show baseUrl;
-import 'sources.dart' show builtinSourceId, sourceRegistry;
+import 'models.dart' show FetchException;
+import 'sources.dart' show builtinSourceId, sourceOrigin, sourceRegistry;
 import 'gaps.dart';
 import 'l10n.dart';
 import 'library_page.dart' show coverImage;
@@ -16,13 +23,13 @@ import 'main.dart' show db;
 import 'migrate_page.dart';
 import 'permission_sheet.dart';
 import 'reader_page.dart';
-import 'settings_pages.dart' show addShelfKey;
+import 'settings_pages.dart' show addShelfKey, chaptersDescKey;
 import 'settings_widgets.dart' show SegBar, pickOption, shokoDanger;
 import 'shell.dart' show libraryChanged;
 import 'shelves.dart';
 import 'theme.dart';
 import 'translator.dart' show autoTranslator;
-import 'verify_page.dart' show openInBrowser;
+import 'verify_page.dart' show openInBrowser, verifySite;
 
 /// Novel details (screen 06): cover, continue, gaps right in the list.
 /// Puts novel [id] in the library, in the category from the "When adding a
@@ -122,8 +129,15 @@ class _NovelPageState extends State<NovelPage> {
   bool _downloading = false, _desc = true;
   final _scroll = ScrollController();
 
-  /// List filter: 0 all, 1 unread, 2 downloaded, 3 favorites.
-  int _filter = 0;
+  /// List filter: 0 all, 1 unread, 2 downloaded, 3 favorites. Remembered per
+  /// novel until the app closes.
+  static final _filters = <int, int>{};
+  late int _filter = _filters[widget.novelId] ?? 0;
+
+  /// What the list shows, in order: a [ChapterRow] or a [Gap] per row.
+  List<Object> _entries = const [];
+  final _headerKey = GlobalKey();
+  double _headerHeight = 0;
 
   /// Chapters checked in the selection (by number) and the last one tapped,
   /// which is where a range selection starts from.
@@ -134,10 +148,12 @@ class _NovelPageState extends State<NovelPage> {
   void initState() {
     super.initState();
     _load();
+    chaptersArrived.addListener(_load);
   }
 
   @override
   void dispose() {
+    chaptersArrived.removeListener(_load);
     _scroll.dispose();
     super.dispose();
   }
@@ -146,8 +162,10 @@ class _NovelPageState extends State<NovelPage> {
     final novel = await db.novel(widget.novelId);
     final chapters = await db.chapters(widget.novelId);
     final detect = await db.getSetting(detectGapsKey) == '1';
+    final desc = await db.getSetting(chaptersDescKey) != '0';
     if (!mounted) return;
     setState(() {
+      _desc = desc;
       _novel = novel;
       _chapters = chapters;
       // Detection reads in reading order.
@@ -162,6 +180,33 @@ class _NovelPageState extends State<NovelPage> {
     });
   }
 
+  /// Pull to refresh: checks this novel's source for new chapters.
+  Future<void> _refresh({bool retried = false}) async {
+    final novel = _novel;
+    if (novel == null) return;
+    try {
+      final n = await checkNovel(db, novel);
+      await _load();
+      if (n > 0) libraryChanged.value++;
+      _say(
+        n == 0
+            ? t('No new chapters')
+            : n == 1
+            ? t('1 new chapter')
+            : t('{n} new chapters', {'n': n}),
+      );
+    } on Exception catch (e) {
+      if (!mounted) return;
+      if (e is FetchException && e.blocked && !retried) {
+        if (await verifySite(context, origin: sourceOrigin(novel.source))) {
+          return _refresh(retried: true);
+        }
+      }
+      final name = sourceRegistry.byId(novel.source)?.name ?? t('The source');
+      _say(t('{name} did not respond', {'name': name}));
+    }
+  }
+
   Future<void> _read(int ord) async {
     await Navigator.push(
       context,
@@ -172,7 +217,7 @@ class _NovelPageState extends State<NovelPage> {
     await _load();
   }
 
-  /// Downloads the next 20 chapters starting from the reading point.
+  /// Downloads the next chapters from the reading point: asks how many.
   Future<void> _download() async {
     final novel = _novel;
     if (novel == null || _downloading) return;
@@ -184,12 +229,19 @@ class _NovelPageState extends State<NovelPage> {
       );
       return;
     }
+    const sizes = [5, 20, 50, 0]; // 0 = everything ahead
+    final choice = await pickOption(context, t('Download'), [
+      for (final n in sizes)
+        n == 0 ? t('All unread') : t('Next {n} chapters', {'n': n}),
+    ], 1);
+    if (choice == null || !mounted) return;
     setState(() => _downloading = true);
     final allowed = await downloadAllowed(db);
     final n = await downloadChapters(
       db,
       novel.id,
       afterOrd: novel.pointerOrd,
+      limit: sizes[choice] == 0 ? novel.total : sizes[choice],
       translate: await autoTranslator(db),
     );
     await _load();
@@ -352,6 +404,26 @@ class _NovelPageState extends State<NovelPage> {
   }
 
   Future<void> _deletePicked() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(t('Delete the downloads of the chosen chapters?')),
+        content: Text(
+          t('They can be downloaded again while the source has them.'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(t('Cancel')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(t('Delete')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
     final n = await db.clearContentOf(widget.novelId, _picked.toList());
     _clearPicked();
     await _load();
@@ -362,6 +434,77 @@ class _NovelPageState extends State<NovelPage> {
           ? t('1 download deleted')
           : t('{n} downloads deleted', {'n': n}),
     );
+  }
+
+  /// Scrolls the list to chapter [ord], or to the closest one showing.
+  void _jumpTo(int ord) {
+    var best = -1, distance = 1 << 30;
+    for (final (i, e) in _entries.indexed) {
+      if (e is ChapterRow && (e.ord - ord).abs() < distance) {
+        best = i;
+        distance = (e.ord - ord).abs();
+      }
+    }
+    if (best < 0 || !_scroll.hasClients) return;
+    final pos = _scroll.position;
+    // Every row has the same height (the list's prototype), so the total
+    // length gives it: header + rows + the 40 of space at the end.
+    final row =
+        (pos.maxScrollExtent + pos.viewportDimension - _headerHeight - 40) /
+        _entries.length;
+    _scroll.jumpTo(
+      (_headerHeight + best * row - pos.viewportDimension * .3).clamp(
+        0.0,
+        pos.maxScrollExtent,
+      ),
+    );
+  }
+
+  /// Asks for a chapter number (starts on the one you are reading) and scrolls
+  /// the list to it.
+  Future<void> _askJump() async {
+    final at = _novel?.pointerOrd ?? 0;
+    final text = TextEditingController(text: at > 0 ? '$at' : '');
+    text.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: text.text.length,
+    );
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(t('Go to chapter')),
+        content: TextField(
+          controller: text,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(labelText: t('Chapter number')),
+          onSubmitted: (_) => Navigator.pop(ctx, true),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(t('Cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(t('Go')),
+          ),
+        ],
+      ),
+    );
+    final ord = int.tryParse(text.text.trim());
+    if (ok == true && ord != null) _jumpTo(ord);
+  }
+
+  /// Opens the system share sheet with the novel's link; where there is none
+  /// (tests), copies it.
+  Future<void> _share(String link) async {
+    try {
+      await const MethodChannel('shoko/window').invokeMethod('share', link);
+    } on Exception {
+      await Clipboard.setData(ClipboardData(text: link));
+      _say(t('Link copied'));
+    }
   }
 
   Widget _pickAction(
@@ -542,7 +685,12 @@ class _NovelPageState extends State<NovelPage> {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Color(0x4D141210), scheme.surface],
+                    // Ends in the screen's own colour, or a band shows where
+                    // the blurred cover stops.
+                    colors: [
+                      Color(0x4D141210),
+                      Theme.of(context).scaffoldBackgroundColor,
+                    ],
                     stops: [0, .94],
                   ),
                 ),
@@ -571,29 +719,14 @@ class _NovelPageState extends State<NovelPage> {
                         if (link.isNotEmpty)
                           _round(
                             Symbols.share_rounded,
-                            t('Copy the novel link'),
-                            () async {
-                              await Clipboard.setData(
-                                ClipboardData(text: link),
-                              );
-                              if (!mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text(t('Link copied'))),
-                              );
-                            },
+                            t('Share the novel link'),
+                            () => _share(link),
                           ),
                         if (link.isNotEmpty)
                           _round(
                             Symbols.open_in_browser_rounded,
                             t('Open in browser'),
                             () => openInBrowser(context, link),
-                          ),
-                        // A preview has nothing to remove: it's gone when the page closes.
-                        if (novel.inLibrary)
-                          _round(
-                            Symbols.delete_rounded,
-                            t('Remove from the library'),
-                            _remove,
                           ),
                       ],
                     ),
@@ -716,7 +849,7 @@ class _NovelPageState extends State<NovelPage> {
                     // Bookmark (screen 06): filled = it's in the library.
                     Tooltip(
                       message: novel.inLibrary
-                          ? t('In the library')
+                          ? t('Remove from the library')
                           : t('Add to the library'),
                       child: Press(
                         child: Material(
@@ -742,7 +875,7 @@ class _NovelPageState extends State<NovelPage> {
                     ),
                     SizedBox(width: 10),
                     Tooltip(
-                      message: t('Download the next 20 chapters'),
+                      message: t('Download chapters'),
                       child: Material(
                         color: scheme.surfaceContainer,
                         shape: CircleBorder(),
@@ -926,6 +1059,13 @@ class _NovelPageState extends State<NovelPage> {
                           : t('{n} chapters', {'n': novel.total}),
                       style: sectionTitle(),
                     ),
+                    Spacer(),
+                    IconButton(
+                      icon: Icon(Symbols.manage_search_rounded, size: 20),
+                      color: shokoSoft,
+                      tooltip: t('Go to chapter'),
+                      onPressed: _askJump,
+                    ),
                     TextButton.icon(
                       style: TextButton.styleFrom(
                         foregroundColor: shokoSoft,
@@ -942,17 +1082,47 @@ class _NovelPageState extends State<NovelPage> {
                         size: 16,
                       ),
                       label: Text(_desc ? t('Newest') : t('Oldest')),
-                      onPressed: () => setState(() => _desc = !_desc),
+                      onPressed: () {
+                        setState(() => _desc = !_desc);
+                        db.setSetting(chaptersDescKey, _desc ? '1' : '0');
+                      },
                     ),
                   ],
                 ),
               ),
+              // The chapter list of a novel just opened arrives in pieces.
+              if (novel.latestUrl.isEmpty && source != null)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(22, 0, 22, 10),
+                  child: Row(
+                    children: [
+                      if (chaptersLoading.value.contains(novel.id)) ...[
+                        SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        SizedBox(width: 10),
+                      ],
+                      Expanded(
+                        child: Text(
+                          chaptersLoading.value.contains(novel.id)
+                              ? t('Loading the chapter list…')
+                              : t(
+                                  'The chapter list is incomplete. Pull down to load the rest.',
+                                ),
+                          style: TextStyle(fontSize: 12.5, color: shokoSoft),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               Padding(
                 padding: EdgeInsets.fromLTRB(22, 0, 22, 8),
                 child: SegBar(
                   [t('All'), t('Unread'), t('Downloaded'), t('Favorites')],
                   _filter,
-                  (i) => setState(() => _filter = i),
+                  (i) => setState(() => _filter = _filters[widget.novelId] = i),
                 ),
               ),
             ],
@@ -965,11 +1135,12 @@ class _NovelPageState extends State<NovelPage> {
   Widget _gapRow(Gap g) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      // Shorter than a chapter row: the list gives every row that height.
+      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: CustomPaint(
         painter: DashedBorder(scheme.primary.withValues(alpha: .5)),
         child: Padding(
-          padding: EdgeInsets.fromLTRB(14, 10, 10, 10),
+          padding: EdgeInsets.fromLTRB(14, 6, 10, 6),
           child: Row(
             children: [
               Icon(Symbols.report_rounded, size: 20, color: accentText),
@@ -1118,27 +1289,21 @@ class _NovelPageState extends State<NovelPage> {
     final novel = _novel;
     if (novel == null) return Scaffold(body: SizedBox.shrink());
     // Rows in the chosen order; the gap sits between the two chapters around it.
-    final rows = <Widget>[];
+    final entries = <Object>[];
     for (final c in _desc ? _chapters : _chapters.reversed) {
       if (!_shown(novel, c)) continue;
       // With a filter, the list already has holes on purpose: gaps don't apply.
       final gap = _filter == 0 ? _gaps[c.ord] : null;
-      if (gap != null && !_desc) rows.add(_gapRow(gap));
-      rows.add(_chapterRow(novel, c));
-      if (gap != null && _desc) rows.add(_gapRow(gap));
+      if (gap != null && !_desc) entries.add(gap);
+      entries.add(c);
+      if (gap != null && _desc) entries.add(gap);
     }
-    if (rows.isEmpty && _chapters.isNotEmpty) {
-      rows.add(
-        Padding(
-          padding: EdgeInsets.fromLTRB(40, 36, 40, 0),
-          child: Text(
-            t('No chapters in this filter.'),
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 14, color: shokoSoft),
-          ),
-        ),
-      );
-    }
+    _entries = entries;
+    // The header's height, kept for [_jumpTo] when it has scrolled away.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final h = _headerKey.currentContext?.size?.height;
+      if (h != null) _headerHeight = h;
+    });
     return PopScope(
       // Back with selection open only closes the selection.
       canPop: _picked.isEmpty,
@@ -1149,21 +1314,52 @@ class _NovelPageState extends State<NovelPage> {
         bottomNavigationBar: _picked.isEmpty ? null : _pickBar(),
         // Visible, draggable scrollbar: with hundreds of chapters, scrolling by
         // finger doesn't cut it.
-        body: RawScrollbar(
-          controller: _scroll,
-          interactive: true,
-          thumbVisibility: true,
-          thickness: 6,
-          minThumbLength: 64,
-          crossAxisMargin: 3,
-          mainAxisMargin: 8,
-          radius: Radius.circular(3),
-          thumbColor: palette.ink(.38),
-          child: ListView.builder(
+        body: RefreshIndicator(
+          onRefresh: _refresh,
+          child: RawScrollbar(
             controller: _scroll,
-            padding: EdgeInsets.only(bottom: 40),
-            itemCount: rows.length + 1,
-            itemBuilder: (_, i) => i == 0 ? _header(novel) : rows[i - 1],
+            interactive: true,
+            thumbVisibility: true,
+            thickness: 6,
+            minThumbLength: 64,
+            crossAxisMargin: 3,
+            mainAxisMargin: 8,
+            radius: Radius.circular(3),
+            thumbColor: palette.ink(.38),
+            child: CustomScrollView(
+              controller: _scroll,
+              // Pullable even when the list is shorter than the screen.
+              physics: AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: KeyedSubtree(key: _headerKey, child: _header(novel)),
+                ),
+                if (entries.isEmpty && _chapters.isNotEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(40, 36, 40, 0),
+                      child: Text(
+                        t('No chapters in this filter.'),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 14, color: shokoSoft),
+                      ),
+                    ),
+                  )
+                else if (entries.isNotEmpty)
+                  // Rows are built only as they come on screen (a novel can
+                  // have thousands), all with the height of a chapter row.
+                  SliverPrototypeExtentList.builder(
+                    prototypeItem: _chapterRow(novel, _chapters.first),
+                    itemCount: entries.length,
+                    itemBuilder: (_, i) => switch (entries[i]) {
+                      Gap g => _gapRow(g),
+                      ChapterRow c => _chapterRow(novel, c),
+                      _ => SizedBox.shrink(),
+                    },
+                  ),
+                SliverToBoxAdapter(child: SizedBox(height: 40)),
+              ],
+            ),
           ),
         ),
       ),

@@ -30,9 +30,25 @@ String? staleLabel(DateTime? checkedAt, DateTime now) {
 }
 
 const _offKey = 'battery_prompt_off';
+const _laterKey = 'battery_prompt_later'; // when "Not now" was tapped, in ms
+
+/// How long "Not now" keeps the prompt away.
+const batteryPromptSnooze = Duration(days: 7);
+
+/// Is the prompt still snoozed? [later] is the stored time of "Not now".
+bool batteryPromptSnoozed(String? later, DateTime now) {
+  final at = int.tryParse(later ?? '');
+  return at != null &&
+      now.millisecondsSinceEpoch - at < batteryPromptSnooze.inMilliseconds;
+}
 
 Future<void> maybeShowBatteryPrompt(BuildContext context, Db db) async {
   if (await db.getSetting(_offKey) == '1') return;
+  if (batteryPromptSnoozed(await db.getSetting(_laterKey), DateTime.now())) {
+    return;
+  }
+  // Nothing followed yet (first run included): no alert to miss.
+  if ((await db.novels()).isEmpty) return;
   final String maker;
   try {
     maker = (await DeviceInfoPlugin().androidInfo).manufacturer;
@@ -83,5 +99,8 @@ Future<void> maybeShowBatteryPrompt(BuildContext context, Db db) async {
     ),
   );
   if (dontShow) await db.setSetting(_offKey, '1');
+  if (allow != true) {
+    await db.setSetting(_laterKey, '${DateTime.now().millisecondsSinceEpoch}');
+  }
   if (allow == true) await Permission.ignoreBatteryOptimizations.request();
 }

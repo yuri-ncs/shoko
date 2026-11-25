@@ -30,7 +30,7 @@ class TranslationPage extends StatefulWidget {
 }
 
 class _TranslationState extends State<TranslationPage> {
-  String _mode = 'off';
+  String _mode = 'off', _to = 'pt';
   bool _auto = false, _showKey = false;
   _Dev _dev = _Dev.none;
   _Test _test = _Test.idle;
@@ -61,19 +61,21 @@ class _TranslationState extends State<TranslationPage> {
 
   Future<void> _load() async {
     final mode = await db.getSetting(translatorKey) ?? 'off';
+    final to = await translateTo(db);
     final auto = await db.getSetting(autoTranslateKey) == '1';
     _url.text = await db.getSetting(aiUrlKey) ?? '';
     _model.text = await db.getSetting(aiModelKey) ?? '';
     _key.text = await readAiKey();
     var ready = false;
     try {
-      ready = await deviceModelReady();
+      ready = await deviceModelReady(to);
     } on Exception {
       ready = false; // no translator service: treat as not downloaded
     }
     if (!mounted) return;
     setState(() {
       _mode = mode;
+      _to = to;
       _auto = auto;
       _dev = ready ? _Dev.ready : _Dev.none;
     });
@@ -90,10 +92,30 @@ class _TranslationState extends State<TranslationPage> {
     if (mode == 'device' && _dev == _Dev.ready) _previewOnDevice();
   }
 
+  /// Picks the language chapters are translated into. The translations
+  /// already stored are in the old one: [_syncCache] deletes them.
+  Future<void> _pickLanguage() async {
+    // In the order of the names as shown (they are translated).
+    final codes = [...translateLanguages]
+      ..sort((a, b) => t(languageName(a)).compareTo(t(languageName(b))));
+    final i = await pickOption(context, t('Translate to'), [
+      for (final code in codes) t(languageName(code)),
+    ], codes.indexOf(_to));
+    if (i == null || codes[i] == _to) return;
+    await db.setSetting(translateToKey, codes[i]);
+    await _syncCache();
+    if (!mounted) return;
+    setState(() {
+      _preview = '';
+      _test = _Test.idle;
+    });
+    await _load();
+  }
+
   /// The preview is the actual translation of the sample paragraph.
   Future<void> _previewOnDevice() async {
     try {
-      final text = await deviceTranslate(_sample);
+      final text = await deviceTranslate(_sample, to: _to);
       if (mounted && _mode == 'device') setState(() => _preview = text);
     } on Exception {
       // the preview stays empty; the model state already tells what happened
@@ -103,7 +125,7 @@ class _TranslationState extends State<TranslationPage> {
   Future<void> _download() async {
     setState(() => _dev = _Dev.downloading);
     try {
-      await ensureDeviceModel();
+      await ensureDeviceModel(_to);
       if (!mounted) return;
       setState(() => _dev = _Dev.ready);
       await _previewOnDevice();
@@ -117,7 +139,7 @@ class _TranslationState extends State<TranslationPage> {
   }
 
   Future<void> _deleteModel() async {
-    await deleteDeviceModel();
+    await deleteDeviceModel(_to);
     if (mounted) {
       setState(() {
         _dev = _Dev.none;
@@ -202,6 +224,7 @@ class _TranslationState extends State<TranslationPage> {
       final text = await aiTranslate(
         AiConfig(url: _url.text, model: _model.text, key: _key.text.trim()),
         _sample,
+        to: _to,
         // The test is one paragraph: if it isn't back in a minute, it failed.
         timeout: const Duration(seconds: 60),
         retryWaits: const [Duration(seconds: 3)],
@@ -235,7 +258,9 @@ class _TranslationState extends State<TranslationPage> {
       return switch (_dev) {
         _Dev.none => (
           Symbols.download_rounded,
-          t('Download the Portuguese model to see the preview.'),
+          t('Download the {language} model to see the preview.', {
+            'language': t(languageName(_to)),
+          }),
         ),
         _Dev.downloading => (
           Symbols.downloading_rounded,
@@ -425,7 +450,9 @@ class _TranslationState extends State<TranslationPage> {
                           spacing: 2,
                           children: [
                             Text(
-                              t('Portuguese model'),
+                              t('{language} model', {
+                                'language': t(languageName(_to)),
+                              }),
                               style: const TextStyle(fontSize: 15),
                             ),
                             Text(
@@ -774,7 +801,9 @@ class _TranslationState extends State<TranslationPage> {
                           ),
                         ),
                         Text(
-                          t('English → Portuguese · novels'),
+                          t('English → {language} · novels', {
+                            'language': t(languageName(_to)),
+                          }),
                           style: TextStyle(
                             fontSize: 12.5,
                             color: palette.muted,
@@ -850,7 +879,9 @@ class _TranslationState extends State<TranslationPage> {
                       spacing: 6,
                       children: [
                         Text(
-                          t('TRANSLATION · PORTUGUESE'),
+                          t('TRANSLATION · {language}', {
+                            'language': t(languageName(_to)).toUpperCase(),
+                          }),
                           style: small(accentText),
                         ),
                         if (_preview.isNotEmpty)
@@ -924,6 +955,19 @@ class _TranslationState extends State<TranslationPage> {
                 ],
               ),
             ),
+            if (_mode != 'off') ...[
+              GroupTitle(t('LANGUAGE')),
+              GroupCard(
+                children: [
+                  SettingRow(
+                    Symbols.language_rounded,
+                    t('Translate to'),
+                    value: t(languageName(_to)),
+                    onTap: _pickLanguage,
+                  ),
+                ],
+              ),
+            ],
             if (_mode == 'device')
               _In(key: const ValueKey('device'), child: _deviceSection()),
             if (_mode == 'ai')

@@ -134,6 +134,10 @@ ChapterContent parseChapter(String body) {
 
 // ----------------------------------------------------------------- network
 
+/// How long to wait before each new attempt after an HTTP 429. The tests
+/// empty it.
+var tooManyWaits = const [Duration(seconds: 2), Duration(seconds: 5)];
+
 /// GET (or search POST, with [formKeyword]). Throws [FetchException] on any
 /// network failure, status != 200 or Cloudflare challenge page.
 Future<String> fetchHtml(
@@ -148,11 +152,22 @@ Future<String> fetchHtml(
     if (ajax) 'X-Requested-With': 'XMLHttpRequest',
   };
   try {
-    final r =
-        await (formKeyword == null
-                ? c.get(url, headers: headers)
-                : c.post(url, headers: headers, body: {'keyword': formKeyword}))
-            .timeout(const Duration(seconds: 20));
+    http.Response r;
+    // The site answers 429 when requests come too close together (opening a
+    // novel right after a list and its covers): wait a little and ask again.
+    for (var attempt = 0; ; attempt++) {
+      r =
+          await (formKeyword == null
+                  ? c.get(url, headers: headers)
+                  : c.post(
+                      url,
+                      headers: headers,
+                      body: {'keyword': formKeyword},
+                    ))
+              .timeout(const Duration(seconds: 20));
+      if (r.statusCode != 429 || attempt >= tooManyWaits.length) break;
+      await Future<void>.delayed(tooManyWaits[attempt]);
+    }
     if (r.statusCode == 403 || r.statusCode == 503) {
       throw FetchException('HTTP ${r.statusCode}', blocked: true);
     }
@@ -233,6 +248,20 @@ Future<List<ChapterRef>> fetchAllChapters(
     for (var p = 2; p <= first.totalPage; p++)
       ...(await _fetchIndexPage(slug, p, client)).chapters,
   ];
+}
+
+/// The same list, one index page (200 chapters) at a time. The site limits how
+/// fast the pages can be asked for, so a novel with thousands of chapters takes
+/// a good while to come whole: this way the first ones can be used meanwhile.
+Stream<List<ChapterRef>> fetchChapterPages(
+  String slug, {
+  http.Client? client,
+}) async* {
+  final first = await _fetchIndexPage(slug, 1, client);
+  yield first.chapters;
+  for (var p = 2; p <= first.totalPage; p++) {
+    yield (await _fetchIndexPage(slug, p, client)).chapters;
+  }
 }
 
 /// Chapters after [lastKnownUrl], in order. Reads the index from the end to

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'checker.dart' show loadChapterList;
 import 'freewebnovel.dart';
 import 'source.dart';
 import 'sources.dart';
@@ -128,7 +129,15 @@ class _ExplorePageState extends State<ExplorePage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(t('Could not load.')),
+          // With the reason, so a failure isn't a dead end.
+          content: Text(
+            '${t('Could not load.')} ${switch (e) {
+                  FetchException(:final message) => message,
+                  ParseException(:final message) => message,
+                  _ => '',
+                }}'
+                .trim(),
+          ),
           action: SnackBarAction(
             label: t('Try again'),
             onPressed: () => _run(action, source: source),
@@ -185,14 +194,34 @@ class _ExplorePageState extends State<ExplorePage> {
     final src = sourceRegistry.byId(source);
     if (src == null) throw SourceMissing(source);
     final info = await src.novel(slug);
-    final chapters = await src.chapters(slug);
+    // The chapter list comes afterwards, piece by piece: a novel with
+    // thousands of chapters takes the site a good while to list, and the page
+    // opens meanwhile. A source that doesn't say which chapter is the newest
+    // can't have its list marked as incomplete: that one comes whole first.
+    final later = info.latestChapterUrl.isNotEmpty;
     final id = await db.addNovel(
       info,
-      chapters,
+      later ? const [] : await src.chapters(slug),
       DateTime.now(),
       source: source,
       inLibrary: inLibrary,
     );
+    final novel = await db.novel(id);
+    if (later && novel != null && novel.total == 0) {
+      await db.setLatestUrl(id, '');
+      loadChapterList(
+        db,
+        novel,
+        latestUrl: info.latestChapterUrl,
+        source: src,
+      ).catchError(
+        (Object e) => db.addLog(
+          logError,
+          src.name,
+          t('chapter list: {error}', {'error': e}),
+        ),
+      );
+    }
     final image = await src.cover(info.coverUrl);
     if (image != null) await db.saveCover(id, image);
     return id;

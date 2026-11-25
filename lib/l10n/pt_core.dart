@@ -148,8 +148,8 @@ const ptCore = <String, String>{
   'Server models': 'Modelos do servidor',
   'Translation off — the chapter shows only in the original.':
       'Tradução desligada — o capítulo aparece só no original.',
-  'Download the Portuguese model to see the preview.':
-      'Baixe o modelo de português para ver a prévia.',
+  'Download the {language} model to see the preview.':
+      'Baixe o modelo de {language} para ver a prévia.',
   'The preview shows up when the model finishes downloading.':
       'A prévia aparece quando o modelo terminar de baixar.',
   'No preview — the model download failed.':
@@ -170,7 +170,9 @@ const ptCore = <String, String>{
   'Failed: {e}': 'Falhou: {e}',
   'Try again': 'Tentar de novo',
   'ON DEVICE': 'NO APARELHO',
-  'Portuguese model': 'Modelo de português',
+  '{language} model': 'Modelo de {language}',
+  'Translate to': 'Traduzir para',
+  'LANGUAGE': 'IDIOMA',
   'Delete model': 'Apagar modelo',
   'Frees about 30 MB · can be downloaded again':
       'Libera cerca de 30 MB · dá para baixar de novo',
@@ -198,10 +200,10 @@ const ptCore = <String, String>{
   'By AI': 'Por IA',
   'Off': 'Desligado',
   'Back': 'Voltar',
-  'English → Portuguese · novels': 'Inglês → português · novels',
+  'English → {language} · novels': 'Inglês → {language} · novels',
   'PREVIEW': 'PRÉVIA',
   'ORIGINAL · ENGLISH': 'ORIGINAL · INGLÊS',
-  'TRANSLATION · PORTUGUESE': 'TRADUÇÃO · PORTUGUÊS',
+  'TRANSLATION · {language}': 'TRADUÇÃO · {language}',
   'MODE': 'MODO',
   'Offline translation, done on the phone itself.':
       'Tradução offline, feita no próprio telefone.',
