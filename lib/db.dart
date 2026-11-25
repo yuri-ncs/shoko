@@ -707,6 +707,61 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
     return inserted;
   }
 
+  /// Stores [refs] as chapters number [first] onwards, each in its own place.
+  /// It only reads the chapters in those places, not the whole novel: this
+  /// runs once per piece of a list that can have thousands of chapters.
+  ///
+  /// [correct]: [refs] is what the source really has, so it replaces a title or
+  /// a link stored from a guess. Without it, [refs] only fills empty places.
+  Future<void> _placeChapters(
+    Transaction tx,
+    int novelId,
+    List<ChapterRef> refs,
+    int first, {
+    required bool correct,
+  }) async {
+    final there = {
+      for (final row in await tx.query(
+        'chapters',
+        columns: ['ord', 'url', 'title'],
+        where: 'novel_id = ? AND ord >= ? AND ord < ?',
+        whereArgs: [novelId, first, first + refs.length],
+      ))
+        row['ord'] as int: (row['url'] as String, row['title'] as String),
+    };
+    final batch = tx.batch();
+    for (final (i, r) in refs.indexed) {
+      final ord = first + i;
+      final had = there[ord];
+      if (had == null || (correct && had.$1 != r.url)) {
+        // An empty place, or one holding a guessed link that was wrong. The
+        // same link stored under another number gives way to the real list;
+        // a guess leaves it alone.
+        batch.insert(
+          'chapters',
+          {
+            'novel_id': novelId,
+            'ord': ord,
+            'title': r.title,
+            'url': r.url,
+            'published_at': r.date?.millisecondsSinceEpoch,
+          },
+          conflictAlgorithm: correct
+              ? ConflictAlgorithm.replace
+              : ConflictAlgorithm.ignore,
+        );
+      } else if (correct && had.$2 != r.title) {
+        batch.update(
+          'chapters',
+          {'title': r.title},
+          where: 'novel_id = ? AND ord = ?',
+          whereArgs: [novelId, ord],
+        );
+      }
+    }
+    await batch.commit(noResult: true);
+  }
+
   Future<List<NovelRow>> novels() async {
     // A single user's whole library; LIMIT as a safety cap.
     // No index on in_library: the table has a few hundred rows at most and
@@ -1479,25 +1534,28 @@ WHERE c.size IS NOT NULL AND c.ord < n.pointer_ord''');
     );
   }
 
-  /// Stores a piece of a novel's first chapter list, after what is already
-  /// there. Not news: no arrival date, so no "NEW" mark. Returns false if the
-  /// novel is gone (a preview closed while its list was arriving).
-  Future<bool> addChapterPage(int novelId, List<ChapterRef> refs) =>
-      _db.transaction((tx) async {
-        final alive = await tx.query(
-          'novels',
-          columns: ['id'],
-          where: 'id = ?',
-          whereArgs: [novelId],
-        );
-        if (alive.isEmpty) return false;
-        final max = await tx.rawQuery(
-          'SELECT MAX(ord) AS m FROM chapters WHERE novel_id = ?',
-          [novelId],
-        );
-        await _insertChapters(tx, novelId, refs, (max.first['m'] as int?) ?? 0);
-        return true;
-      });
+  /// Stores a piece of a novel's first chapter list: [refs] in order, the first
+  /// being chapter number [first]. Pieces may come in any order. [guessed]
+  /// pieces (see [ChapterPage]) only fill what is missing; the others also
+  /// correct titles and links stored from a guess. Not news: no arrival date,
+  /// so no "NEW" mark. Returns false if the novel is gone (a preview closed
+  /// while its list was arriving).
+  Future<bool> addChapterPage(
+    int novelId,
+    List<ChapterRef> refs, {
+    int first = 1,
+    bool guessed = false,
+  }) => _db.transaction((tx) async {
+    final alive = await tx.query(
+      'novels',
+      columns: ['id'],
+      where: 'id = ?',
+      whereArgs: [novelId],
+    );
+    if (alive.isEmpty) return false;
+    await _placeChapters(tx, novelId, refs, first, correct: !guessed);
+    return true;
+  });
 
   /// The newest chapter the app knows the novel has. Empty while its first
   /// chapter list hasn't finished arriving.

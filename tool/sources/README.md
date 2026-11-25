@@ -13,6 +13,9 @@ a file from the device". The guide to writing one is in
 
 - Search, Popular (ranking), Latest, novel page, chapters with dates and
   reading.
+- The chapter list is handed over in pieces (`chapterPage`): the site lists
+  25 chapters per request, so a long novel opens with the oldest and the
+  newest ones while the rest arrives.
 - The site has one domain per language with the same structure. For Russian,
   change `@origin` in the header to `https://ranobes.com`, `@lang` to `ru`
   and the `@id` (for example `shoko/ranobes-ru`).

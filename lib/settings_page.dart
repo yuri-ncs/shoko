@@ -485,7 +485,7 @@ class _AdvancedState extends State<AdvancedPage> {
     if (ua == _defaultUa) ua = '';
     if (ua == _userAgent) return;
     await setCustomUserAgent(db, ua);
-    httpClient = BrowserClient(ua);
+    httpClient = SiteClient.forApp(ua);
     await loadSources(db); // script sources use the same browser
     await _load();
   }

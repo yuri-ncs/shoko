@@ -35,6 +35,84 @@ class _Runner extends ScriptRunner {
 void main() {
   String url(String path) => 'https://site-x.example$path';
 
+  test('chapterPage: the list comes in pieces, each with its place', () async {
+    final runner = _Runner(
+      (op, args) async => switch ((op, args[1])) {
+        // The oldest chapter first, then the two newest.
+        ('chapterPage', 1) => {
+          'steps': 2,
+          'first': 1,
+          'total': 3,
+          'chapters': [
+            {'title': 'C1', 'url': url('/tale/1')},
+          ],
+        },
+        ('chapterPage', 2) => {
+          'steps': 2,
+          'first': 2,
+          'chapters': [
+            {'title': 'C2', 'url': url('/tale/2')},
+            {'title': 'C3', 'url': url('/tale/3')},
+          ],
+        },
+        _ => throw StateError('asked for more than there is: $op $args'),
+      },
+    );
+    final pieces = await ScriptSource(
+      _row,
+      runner,
+    ).chapterPages('tale').toList();
+    expect(
+      [
+        for (final p in pieces)
+          [p.first, p.total, p.guessed, for (final c in p.chapters) c.title],
+      ],
+      [
+        [1, 3, false, 'C1'],
+        [2, null, false, 'C2', 'C3'],
+      ],
+    );
+    expect(
+      [
+        for (final (op, args) in runner.calls) [op, ...args],
+      ],
+      [
+        ['chapterPage', 'tale', 1, 1],
+        ['chapterPage', 'tale', 2, 1],
+      ],
+    );
+  });
+
+  test('chapterPage: a script without it gives the list whole; a piece '
+      'without its place is refused', () async {
+    final whole = _Runner(
+      (op, args) async => op == 'chapters'
+          ? [
+              {'title': 'C1', 'url': url('/tale/1')},
+            ]
+          : throw const ScriptError('no such operation', missing: true),
+    );
+    final pieces = await ScriptSource(
+      _row,
+      whole,
+    ).chapterPages('tale').toList();
+    expect(pieces.single.first, 1);
+    expect(pieces.single.chapters.single.title, 'C1');
+
+    final broken = _Runner(
+      (op, args) async => {
+        'steps': 1,
+        'chapters': [
+          {'title': 'C1', 'url': url('/tale/1')},
+        ],
+      },
+    );
+    await expectLater(
+      ScriptSource(_row, broken).chapterPages('tale').toList(),
+      throwsA(isA<ParseException>()),
+    );
+  });
+
   test('all four operations go through the script, return validated', () async {
     final runner = _Runner(
       (op, args) async => switch (op) {

@@ -27,6 +27,29 @@ registerSource({
 | `chapters` | the `key` and, sometimes, `afterUrl` | up to 20,000 chapters, **in ascending order** |
 | `chapter` | a chapter's URL | `text` with the paragraphs separated by a blank line (`\n\n`), up to 2 MB |
 
+Optional: `chapterPage(key, step, near)`, for sites where reading the whole
+list takes many requests. The app calls it with `step` 1, 2, 3… and shows
+each piece as it arrives, instead of waiting for `chapters` to finish. `near`
+is the chapter number the reader is at (1 when starting), the same in every
+step: hand over what is around it first. It returns
+
+```js
+{ steps, first, total, chapters: [{ title, url, date }] }
+```
+
+- `steps`: how many pieces there are (the app stops after that many calls);
+- `first`: the number of the first chapter of this piece, counting from 1 at
+  the oldest; `chapters` is in ascending order from it;
+- `total`: how many chapters the novel has, if you know it (optional; the app
+  shows it while the list arrives).
+
+The pieces can come in any order. A good one is the oldest chapters first (so
+reading can start), then the newest (the top of the list), then the pages
+around `near`. Each step has two minutes to answer, so a script can wait its
+turn when the site limits how fast it is asked: pace the requests rather than
+run into the limit. `chapters` is still required: the app uses it to look for new
+chapters. See `tool/sources/ranobes/ranobes.js` for an example.
+
 Optional, in `chapters` (per item) and in `chapter`: `date`, when the chapter
 came out — ISO 8601 text (`2026-03-04T10:00:00Z`) or milliseconds since 1970.
 The app shows the date in the chapter list. Provide it in the list if the site

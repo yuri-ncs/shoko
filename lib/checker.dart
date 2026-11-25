@@ -43,8 +43,20 @@ bool translatesSource(Source source, [String to = 'pt']) =>
 /// Novels whose first chapter list is still arriving, by id.
 final chaptersLoading = ValueNotifier<Set<int>>(const {});
 
-/// Changes every time a piece of a chapter list is stored, and when one ends.
-final chaptersArrived = ValueNotifier<int>(0);
+/// Changes every time a piece of a chapter list is stored, and when one ends:
+/// the novel it belongs to and a counter.
+final chaptersArrived = ValueNotifier<(int novelId, int count)>((0, 0));
+
+/// How many chapters a novel has, by id, when its source said so before the
+/// whole list came. Only while the list is arriving.
+final chaptersExpected = <int, int>{};
+
+/// Why a novel's chapter list stopped arriving, by id, as the source put it.
+/// Cleared when it is tried again.
+final chaptersFailed = <int, String>{};
+
+void _arrived(int novelId) =>
+    chaptersArrived.value = (novelId, chaptersArrived.value.$2 + 1);
 
 /// Fetches a novel's first chapter list and stores it piece by piece, so the
 /// novel can be opened (and read) before a long list has come whole. The novel
@@ -59,20 +71,43 @@ Future<void> loadChapterList(
 }) async {
   if (chaptersLoading.value.contains(novel.id)) return;
   chaptersLoading.value = {...chaptersLoading.value, novel.id};
+  chaptersFailed.remove(novel.id);
   try {
     final src = source ?? sourceOf(novel);
-    final pages = src is PagedSource
-        ? (src as PagedSource).chapterPages(novel.slug)
-        : Stream.fromFuture(src.chapters(novel.slug));
+    final Stream<ChapterPage> pages = src is PagedSource
+        ? (src as PagedSource).chapterPages(
+            novel.slug,
+            near: novel.pointerOrd < 1 ? 1 : novel.pointerOrd,
+          )
+        : Stream.fromFuture(src.chapters(novel.slug)).map(
+            (all) => (first: 1, chapters: all, guessed: false, total: null),
+          );
     await for (final page in pages) {
+      final total = page.total;
+      if (total != null) chaptersExpected[novel.id] = total;
       // Novel gone (a preview that was closed): stop asking the site.
-      if (!await db.addChapterPage(novel.id, page)) return;
-      chaptersArrived.value++;
+      if (!await db.addChapterPage(
+        novel.id,
+        page.chapters,
+        first: page.first,
+        guessed: page.guessed,
+      )) {
+        return;
+      }
+      _arrived(novel.id);
     }
     await db.setLatestUrl(novel.id, latestUrl);
+  } on Exception catch (e) {
+    chaptersFailed[novel.id] = switch (e) {
+      FetchException(:final message) => message,
+      ParseException(:final message) => message,
+      _ => '$e',
+    };
+    rethrow;
   } finally {
+    chaptersExpected.remove(novel.id);
     chaptersLoading.value = {...chaptersLoading.value}..remove(novel.id);
-    chaptersArrived.value++;
+    _arrived(novel.id);
   }
 }
 
@@ -463,7 +498,7 @@ Future<void> notificationAction(NotificationResponse r) async {
     } else if (r.actionId == 'download') {
       final novel = await db.novel(id);
       if (novel == null) return;
-      httpClient = BrowserClient(await customUserAgent(db));
+      httpClient = SiteClient.forApp(await customUserAgent(db));
       await downloadChapters(db, id, afterOrd: novel.pointerOrd);
     }
     await _plugin.cancel(id: id);
@@ -746,7 +781,7 @@ void callbackDispatcher() {
     await loadSources(db);
     try {
       await initNotifications();
-      httpClient = BrowserClient(await customUserAgent(db));
+      httpClient = SiteClient.forApp(await customUserAgent(db));
       final r = await checkAll(
         db,
         onNew: (n, c) => notifyIfAllowed(db, n, c),

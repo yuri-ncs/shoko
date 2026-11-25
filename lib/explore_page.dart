@@ -1,9 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'checker.dart' show loadChapterList;
+import 'checker.dart' show chaptersArrived, loadChapterList;
 import 'freewebnovel.dart';
 import 'source.dart';
 import 'sources.dart';
@@ -318,25 +319,6 @@ class _ExplorePageState extends State<ExplorePage> {
     ];
   }
 
-  /// Row shown in place of a list of a source that failed.
-  Widget _listFailure(SourceResults g) => Padding(
-    padding: EdgeInsets.fromLTRB(22, 12, 10, 0),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            t('{source} did not respond', {'source': g.source.name}),
-            style: TextStyle(fontSize: 13.5, color: shokoSoft),
-          ),
-        ),
-        TextButton(
-          onPressed: () => _loadList(_kind, again: true),
-          child: Text(t('Try again')),
-        ),
-      ],
-    ),
-  );
-
   /// Fetches the novel from the source and stores it; as a preview if
   /// [inLibrary] is false. An existing novel (library or preview) is reused.
   Future<int> _fetch(
@@ -362,6 +344,20 @@ class _ExplorePageState extends State<ExplorePage> {
     final novel = await db.novel(id);
     if (later && novel != null && novel.total == 0) {
       await db.setLatestUrl(id, '');
+      // The first piece usually comes at once (this source works the whole
+      // list out from the page just fetched): wait for it, briefly, so the
+      // novel opens with its chapters and their exact count.
+      final firstPiece = Completer<void>();
+      void arrived() {
+        if (chaptersArrived.value.$1 == id && !firstPiece.isCompleted) {
+          firstPiece.complete();
+        }
+      }
+
+      chaptersArrived.addListener(arrived);
+      firstPiece.future
+          .timeout(const Duration(milliseconds: 1500), onTimeout: () {})
+          .whenComplete(() => chaptersArrived.removeListener(arrived));
       loadChapterList(
         db,
         novel,
@@ -374,27 +370,54 @@ class _ExplorePageState extends State<ExplorePage> {
           t('chapter list: {error}', {'error': e}),
         ),
       );
+      await firstPiece.future.timeout(
+        const Duration(milliseconds: 1500),
+        onTimeout: () {},
+      );
     }
-    final image = await src.cover(info.coverUrl);
-    if (image != null) await db.saveCover(id, image);
+    // The cover is stored on its own time: the page doesn't wait for an image
+    // (it already shows the one the list fetched).
+    src.cover(info.coverUrl).then((image) async {
+      if (image != null) await db.saveCover(id, image);
+    }).ignore();
     return id;
   }
 
   /// Tapping a result only opens the novel: it can be viewed and read without
   /// entering the library. The bookmark adds it, here or on the novel's page.
-  void _open(String slug, {String source = builtinSourceId}) => _run(() async {
-    final id = await _fetch(slug, source, inLibrary: false);
-    if (!mounted) return;
-    setState(() => _busy = false);
+  ///
+  /// The novel's page opens at once, as a skeleton with the result's cover and
+  /// title, and fills in when the source answers.
+  Future<void> _open(SearchResult r) async {
+    int? id;
+    var closed = false;
+    // Closed without adding: the preview goes away, with what was read in it.
+    Future<void> drop() async {
+      final novel = id == null ? null : await db.novel(id!);
+      if (novel != null && !novel.inLibrary) await db.deleteNovel(novel.id);
+    }
+
     await Navigator.push(
       context,
-      MaterialPageRoute<void>(builder: (_) => NovelPage(novelId: id)),
+      MaterialPageRoute<void>(
+        builder: (_) => NovelOpening(
+          title: r.title,
+          coverUrl: r.coverUrl,
+          source: r.sourceId,
+          load: () async {
+            final got = await _fetch(r.slug, r.sourceId, inLibrary: false);
+            id = got;
+            // Closed before the source answered: nothing was left to drop then.
+            if (closed) await drop();
+            return got;
+          },
+        ),
+      ),
     );
-    // Closed without adding: the preview goes away, with what was read in it.
-    final novel = await db.novel(id);
-    if (novel != null && !novel.inLibrary) await db.deleteNovel(id);
+    closed = true;
+    await drop();
     libraryChanged.value++;
-  }, source: source);
+  }
 
   void _add(String slug, {String source = builtinSourceId}) => _run(() async {
     // Comes in as a preview and only becomes a library novel if the user
@@ -412,37 +435,52 @@ class _ExplorePageState extends State<ExplorePage> {
     await maybeAskNotifications(context);
   }, source: source);
 
-  /// Row shown in place of the results of a source that failed.
-  Widget _failure(SourceResults g) => Padding(
+  /// Row shown in place of the results (or the list) of a source that failed:
+  /// what it said, and the way out. A source the site wants verified in a
+  /// browser offers the verification; any other, trying again. [again] repeats
+  /// what failed.
+  Widget _failure(SourceResults g, VoidCallback again) => Padding(
     padding: EdgeInsets.fromLTRB(22, 10, 10, 2),
     child: Row(
       children: [
         Icon(Symbols.error_rounded, size: 20, color: accentText),
         SizedBox(width: 10),
         Expanded(
-          child: Text(
-            g.blocked
-                ? t('{source} asked for browser verification', {
-                    'source': g.source.name,
-                  })
-                : t('{source} did not respond', {'source': g.source.name}),
-            style: TextStyle(fontSize: 13.5, color: shokoSoft),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                g.blocked
+                    ? t('{source} asked for browser verification', {
+                        'source': g.source.name,
+                      })
+                    : t('{source} did not respond', {'source': g.source.name}),
+                style: TextStyle(fontSize: 13.5, color: shokoSoft),
+              ),
+              // The reason, as the source gave it.
+              if (!g.blocked && (g.error ?? '').isNotEmpty)
+                Text(
+                  g.error!,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: shokoDim),
+                ),
+            ],
           ),
         ),
-        if (g.blocked)
-          TextButton(
-            onPressed: () async {
-              if (await verifySite(
-                context,
-                origin: sourceOrigin(g.source.id),
-              )) {
-                _submit(_query);
-              }
-            },
-            child: Text(t('Verify')),
-          )
-        else
-          SizedBox(height: 40),
+        TextButton(
+          onPressed: !g.blocked
+              ? again
+              : () async {
+                  if (await verifySite(
+                    context,
+                    origin: sourceOrigin(g.source.id),
+                  )) {
+                    again();
+                  }
+                },
+          child: Text(g.blocked ? t('Verify') : t('Try again')),
+        ),
       ],
     ),
   );
@@ -450,7 +488,7 @@ class _ExplorePageState extends State<ExplorePage> {
   Widget _result(SearchResult r, String sourceName) {
     final scheme = Theme.of(context).colorScheme;
     return InkWell(
-      onTap: _busy ? null : () => _open(r.slug, source: r.sourceId),
+      onTap: _busy ? null : () => _open(r),
       child: Container(
         margin: EdgeInsets.symmetric(horizontal: 22),
         padding: EdgeInsets.symmetric(vertical: 12),
@@ -646,7 +684,8 @@ class _ExplorePageState extends State<ExplorePage> {
                     ..._groups(
                       lists,
                       view: _kind,
-                      failure: _listFailure,
+                      failure: (g) =>
+                          _failure(g, () => _loadList(_kind, again: true)),
                       cap: 15,
                     ),
                 ] else ...[
@@ -720,7 +759,11 @@ class _ExplorePageState extends State<ExplorePage> {
                         ],
                       ),
                     ),
-                  ..._groups(results, view: 'search', failure: _failure),
+                  ..._groups(
+                    results,
+                    view: 'search',
+                    failure: (g) => _failure(g, () => _submit(_query)),
+                  ),
                 ],
               ],
             ),

@@ -575,6 +575,52 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     expect((await db.novel(id))!.currentDownloaded, isTrue);
   });
 
+  test('a guessed chapter list fills in; the real one corrects it', () async {
+    final novel = await db.addNovel(
+      NovelInfo('g', 'G', '', ch(3)),
+      const [],
+      t0,
+    );
+    String link(int n) => 'https://x.example/g/$n';
+    Future<List<(int, String, String)>> stored() async => [
+      for (final c in (await db.chapters(novel)).reversed)
+        (c.ord, c.title, c.url),
+    ];
+    // Worked out from a pattern: links built, titles are placeholders.
+    await db.addChapterPage(novel, [
+      for (var n = 1; n <= 3; n++) ChapterRef('Chapter $n', link(n)),
+    ], guessed: true);
+    expect(await stored(), [
+      (1, 'Chapter 1', link(1)),
+      (2, 'Chapter 2', link(2)),
+      (3, 'Chapter 3', link(3)),
+    ]);
+    // The source's index, last piece first: real titles, and chapter 3 turns
+    // out to have another link.
+    await db.addChapterPage(novel, [
+      ChapterRef('The end', 'https://x.example/g/3-final'),
+    ], first: 3);
+    await db.addChapterPage(novel, [
+      ChapterRef('The start', link(1)),
+      ChapterRef('The middle', link(2)),
+    ]);
+    expect(await stored(), [
+      (1, 'The start', link(1)),
+      (2, 'The middle', link(2)),
+      (3, 'The end', 'https://x.example/g/3-final'),
+    ]);
+    // The guess coming again (the list being finished later) changes nothing.
+    await db.addChapterPage(novel, [
+      for (var n = 1; n <= 3; n++) ChapterRef('Chapter $n', link(n)),
+    ], guessed: true);
+    expect((await stored()).map((c) => c.$2), [
+      'The start',
+      'The middle',
+      'The end',
+    ]);
+    await db.deleteNovel(novel);
+  });
+
   test('shelves: Reading by default, move and mark as read in bulk', () async {
     final other = await db.addNovel(
       NovelInfo('y', 'Y', '', ch(2)),

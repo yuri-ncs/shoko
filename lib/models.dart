@@ -11,6 +11,23 @@ class SearchResult {
   });
 }
 
+/// A piece of a novel's chapter list: [chapters] in ascending order, the first
+/// of them being chapter number [first] of the novel (1 = the oldest).
+///
+/// [guessed]: the source worked these out instead of reading them from its
+/// index (links built from a pattern, titles that are placeholders). They fill
+/// what is missing and never replace what is already stored; a piece that is
+/// not guessed corrects them.
+///
+/// [total]: how many chapters the novel has, when the source already knows it
+/// before the whole list has come; the page shows that number meanwhile.
+typedef ChapterPage = ({
+  int first,
+  List<ChapterRef> chapters,
+  bool guessed,
+  int? total,
+});
+
 class NovelInfo {
   final String slug, title, coverUrl, latestChapterUrl;
 

@@ -28,12 +28,14 @@ abstract class Source {
   Future<Uint8List?> cover(String url);
 }
 
-/// Source that can hand over a novel's chapter list in pieces, in order, as
-/// it reads them: a long novel opens with the first chapters while the rest
-/// arrives. It's optional; without it the list comes whole from
-/// [Source.chapters].
+/// Source that can hand over a novel's chapter list in pieces as it reads
+/// them, in whatever order serves the reader best: a long novel opens with
+/// some chapters while the rest arrives. It's optional; without it the list
+/// comes whole from [Source.chapters].
 abstract interface class PagedSource {
-  Stream<List<ChapterRef>> chapterPages(String key);
+  /// [near] is the chapter number the reader is at (1 = starting): a source
+  /// that takes long to list a novel hands over what is around it first.
+  Stream<ChapterPage> chapterPages(String key, {int near = 1});
 }
 
 /// The novel is from a source that is no longer installed.

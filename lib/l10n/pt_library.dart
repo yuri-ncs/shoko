@@ -270,7 +270,7 @@ const ptLibrary = <String, String>{
   'WHAT\'S NEW': 'NOVIDADES',
   'nothing new': 'nada novo',
   'No new chapters': 'Nenhum capítulo novo',
-  'Loading the chapter list…': 'Carregando a lista de capítulos…',
+  'Updating the chapter list…': 'Atualizando a lista de capítulos…',
   'The chapter list is incomplete. Pull down to load the rest.':
       'A lista de capítulos está incompleta. Puxe para baixo para carregar o resto.',
   'chapter list: {error}': 'lista de capítulos: {error}',

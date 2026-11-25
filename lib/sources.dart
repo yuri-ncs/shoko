@@ -45,7 +45,7 @@ class FreewebnovelSource implements Source, ListingSource, PagedSource {
       : fwn.fetchNewChapters(key, afterUrl, client: client);
 
   @override
-  Stream<List<ChapterRef>> chapterPages(String key) =>
+  Stream<ChapterPage> chapterPages(String key, {int near = 1}) =>
       fwn.fetchChapterPages(key, client: client);
 
   @override

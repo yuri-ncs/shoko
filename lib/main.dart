@@ -55,7 +55,7 @@ Future<void> main() async {
   applyLanguage(await db.getSetting(appLanguageKey));
   await db.purgePreviews();
   await loadSources(db);
-  httpClient = BrowserClient(await customUserAgent(db));
+  httpClient = SiteClient.forApp(await customUserAgent(db));
   applyAppearance(
     theme: await db.getSetting(appThemeKey) ?? 'dark',
     accentLabel: await db.getSetting(appAccentKey) ?? 'Coral',

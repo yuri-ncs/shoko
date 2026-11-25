@@ -6,6 +6,7 @@
 // It is an image-generating tool, not a regression test: the screens show
 // the time and "today", so a pixel-by-pixel comparison would break on its own.
 // So it only runs with --update-goldens; a plain `flutter test` skips it.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -607,6 +608,31 @@ $js
       );
     });
     await shot(t, '06-novel-no-source', NovelPage(novelId: id));
+  });
+  // A novel being opened from a result: the page's skeleton, then its error.
+  testWidgets('06-novel-opening', (t) async {
+    await shot(
+      t,
+      '06-novel-opening',
+      NovelOpening(
+        title: 'The Lighthouse and the Tide',
+        coverUrl: '',
+        source: 'freewebnovel',
+        load: () => Completer<int>().future, // the source never answers
+      ),
+    );
+  });
+  testWidgets('06-novel-opening-failed', (t) async {
+    await shot(
+      t,
+      '06-novel-opening-failed',
+      NovelOpening(
+        title: 'The Lighthouse and the Tide',
+        coverUrl: '',
+        source: 'freewebnovel',
+        load: () async => throw const FetchException('HTTP 429'),
+      ),
+    );
   });
   testWidgets('06-novel-preview', (t) async {
     late int id;

@@ -241,6 +241,32 @@ List<ChapterRef> checkChapters(Object? raw, List<String> origins) {
   ];
 }
 
+/// One piece of a chapter list, from the optional `chapterPage` operation:
+/// `{ steps, first, chapters, total }`. [steps] is how many pieces there are,
+/// `first` the number (1 = the oldest) of the piece's first chapter.
+({int steps, int first, int? total, List<ChapterRef> chapters})
+checkChapterPage(Object? raw, List<String> origins) {
+  final m = _object(raw);
+  int number(String field, {bool optional = false}) {
+    final v = m[field];
+    if (v == null && optional) return 0;
+    if (v is! int || v < 1 || v > maxChapters) {
+      throw SourceResultException(
+        t('field "{field}" is missing or is not a number', {'field': field}),
+      );
+    }
+    return v;
+  }
+
+  final total = number('total', optional: true);
+  return (
+    steps: number('steps'),
+    first: number('first'),
+    total: total == 0 ? null : total,
+    chapters: checkChapters(m['chapters'], origins),
+  );
+}
+
 /// Optional date: ISO 8601 text or milliseconds since 1970. Anything else
 /// becomes "no date" instead of an error: the date is a nicety, not the
 /// content.

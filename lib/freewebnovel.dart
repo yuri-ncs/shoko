@@ -16,8 +16,10 @@ const baseUrl = 'https://freewebnovel.com';
 const userAgent =
     'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36';
 
-/// Client used when none is passed. In the app it's the BrowserClient: the
-/// site answers 403 to dart:io's TLS connection, but serves a real browser.
+/// Client used when none is passed. In the app it's the SiteClient: a plain
+/// connection under the app's own name, and a real browser when the site
+/// refuses that (it answers 403 to a connection that says it is Chrome and
+/// isn't).
 http.Client httpClient = http.Client();
 
 /// Maximum the site's index endpoint accepts per page.
@@ -86,6 +88,56 @@ NovelInfo parseNovel(String body, String slug) {
         .where((t) => t.isNotEmpty)
         .join('\n\n'),
   );
+}
+
+final _chapterNumber = RegExp(r'/chapter-(\d+)$');
+final _lastOfRange = RegExp(r'C\.\d+\s*-\s*C\.(\d+)');
+
+/// The whole chapter list worked out from the novel's own page, with no index
+/// request. The page lists the first chapters and the newest ones and says how
+/// many there are; on this site a chapter's link is its number
+/// (`/novel/<slug>/chapter-N`), so the ones in between can be built. They get a
+/// placeholder title until the index gives the real one.
+///
+/// Null when the page doesn't follow that pattern (a link that isn't its
+/// number, a count that doesn't match): then the list has to be read.
+List<ChapterRef>? sketchChapters(String body, String slug) {
+  final doc = html.parse(body);
+  String link(int n) => '$baseUrl/novel/$slug/chapter-$n';
+  final titles = <int, String>{};
+
+  // The first chapters, in order: each must be in its own place.
+  final first = doc.querySelectorAll('#idData a[href]');
+  for (final (i, a) in first.indexed) {
+    if (_abs(a.attributes['href']!) != link(i + 1)) return null;
+    titles[i + 1] = a.text.trim();
+  }
+  // The newest ones, by the number in their link.
+  for (final a in doc.querySelectorAll('.m-newest1 a[href]')) {
+    final url = _abs(a.attributes['href']!);
+    final n = int.tryParse(_chapterNumber.firstMatch(url)?.group(1) ?? '');
+    if (n == null || url != link(n)) return null;
+    titles[n] = a.text.trim();
+  }
+  if (titles.isEmpty) return null;
+  // How many there are: the page selector's last range ("C.41 - C.75"), or
+  // what is listed when everything fits on one page.
+  final ranges = doc.querySelectorAll('#indexselect option');
+  final total = ranges.isEmpty
+      ? first.length
+      : int.tryParse(_lastOfRange.firstMatch(ranges.last.text)?.group(1) ?? '');
+  // The newest chapter listed and the one the page announces must be the last.
+  final newest = titles.keys.reduce((a, b) => a > b ? a : b);
+  final announced = doc
+      .querySelector('meta[property="og:novel:lastest_chapter_url"]')
+      ?.attributes['content'];
+  if (total == null || newest != total || announced != link(total)) {
+    return null;
+  }
+  return [
+    for (var n = 1; n <= total; n++)
+      ChapterRef(titles[n] ?? 'Chapter $n', link(n)),
+  ];
 }
 
 /// JSON response of `/novel/<slug>?ajax=chapters&page=N`.
@@ -214,11 +266,21 @@ Future<List<SearchResult>> search(
   }
 }
 
+/// The last novel page fetched: the chapter list is worked out from the same
+/// page right after, without asking for it again.
+(String slug, String body)? _novelPage;
+
+Future<String> _fetchNovelPage(String slug, http.Client? client) async {
+  final body = await fetchHtml(
+    Uri.parse('$baseUrl/novel/$slug'),
+    client: client,
+  );
+  _novelPage = (slug, body);
+  return body;
+}
+
 Future<NovelInfo> fetchNovel(String slug, {http.Client? client}) async =>
-    parseNovel(
-      await fetchHtml(Uri.parse('$baseUrl/novel/$slug'), client: client),
-      slug,
-    );
+    parseNovel(await _fetchNovelPage(slug, client), slug);
 
 Future<ChapterContent> fetchChapter(String url, {http.Client? client}) async =>
     parseChapter(await fetchHtml(Uri.parse(url), client: client));
@@ -250,17 +312,47 @@ Future<List<ChapterRef>> fetchAllChapters(
   ];
 }
 
-/// The same list, one index page (200 chapters) at a time. The site limits how
-/// fast the pages can be asked for, so a novel with thousands of chapters takes
-/// a good while to come whole: this way the first ones can be used meanwhile.
-Stream<List<ChapterRef>> fetchChapterPages(
+/// The same list in pieces. The site's index gives 200 chapters per request
+/// and limits how fast it can be asked, so a novel with thousands of chapters
+/// takes a good while to read whole.
+///
+/// First comes the whole list worked out from the novel's page
+/// ([sketchChapters]), when the page allows it: every chapter is there at once
+/// and can be read. Then the index, which is what is true: it gives the real
+/// titles and corrects any link the sketch got wrong. With the sketch on
+/// screen there is no hurry, so the index is read slowly ([pace] between
+/// pages) and the site's limit stays free for reading.
+///
+/// The index comes oldest page first, then from the newest back: without a
+/// sketch that is what lets reading start and keeps the top of the list still.
+Stream<ChapterPage> fetchChapterPages(
   String slug, {
   http.Client? client,
+  Duration pace = const Duration(milliseconds: 1500),
 }) async* {
+  final page = _novelPage;
+  final sketch = sketchChapters(
+    page != null && page.$1 == slug
+        ? page.$2
+        : await _fetchNovelPage(slug, client),
+    slug,
+  );
+  final total = sketch?.length;
+  if (sketch != null) {
+    yield (first: 1, chapters: sketch, guessed: true, total: total);
+  }
   final first = await _fetchIndexPage(slug, 1, client);
-  yield first.chapters;
-  for (var p = 2; p <= first.totalPage; p++) {
-    yield (await _fetchIndexPage(slug, p, client)).chapters;
+  yield (first: 1, chapters: first.chapters, guessed: false, total: total);
+  // Every page but the last is full, so a page's place gives its numbers.
+  final size = first.chapters.length;
+  for (var p = first.totalPage; p >= 2; p--) {
+    if (sketch != null) await Future<void>.delayed(pace);
+    yield (
+      first: (p - 1) * size + 1,
+      chapters: (await _fetchIndexPage(slug, p, client)).chapters,
+      guessed: false,
+      total: total,
+    );
   }
 }
 

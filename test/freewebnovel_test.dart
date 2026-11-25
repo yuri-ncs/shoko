@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shoko/browser_client.dart';
 import 'package:shoko/freewebnovel.dart';
 import 'package:shoko/models.dart';
 
@@ -52,6 +53,44 @@ void main() {
       expect(n.status, isNotEmpty);
       expect(n.synopsis.length, greaterThan(40));
       expect(n.synopsis, isNot(contains('<')));
+    });
+
+    test('sketchChapters builds the whole list from the novel page, with '
+        'the same links as the index', () {
+      final page = fx('novel.html');
+      final sketch = sketchChapters(page, 'bollywoods-king')!;
+      final index = parseIndexJson(fx('index_all.json')).chapters;
+      expect(sketch.map((c) => c.url), index.map((c) => c.url));
+      // The page lists the first 40 and the newest 6: those have their title.
+      expect(sketch.first.title, index.first.title);
+      expect(sketch[39].title, index[39].title);
+      expect(sketch.last.title, index.last.title);
+      // The ones in between wait for the index with a placeholder.
+      expect(sketch[49].title, 'Chapter 50');
+    });
+
+    test('sketchChapters gives up when the page is not what it expects', () {
+      final page = fx('novel.html');
+      // A link that isn't the chapter's number.
+      expect(
+        sketchChapters(
+          page.replaceFirst(
+            '/novel/bollywoods-king/chapter-3"',
+            '/novel/bollywoods-king/chapter-3-5"',
+          ),
+          'bollywoods-king',
+        ),
+        isNull,
+      );
+      // A count that doesn't match the newest chapter.
+      expect(
+        sketchChapters(
+          page.replaceFirst('C.41 - C.75', 'C.41 - C.80'),
+          'bollywoods-king',
+        ),
+        isNull,
+      );
+      expect(sketchChapters('<html></html>', 'x'), isNull);
     });
 
     test('parseIndexJson: ascending order and last = last of the novel', () {
@@ -141,6 +180,64 @@ void main() {
     test('non-200 status becomes FetchException', () {
       final c = MockClient((_) async => http.Response('x', 503));
       expect(fetchHtml(Uri.parse(baseUrl), client: c), throwsFetch);
+    });
+
+    test('SiteClient connects directly under its own name; the browser only '
+        'after the site refuses', () async {
+      final seen = <String>[];
+      var refuse = false;
+      final direct = MockClient((r) async {
+        seen.add('direct as ${r.headers['User-Agent']}');
+        return refuse ? http.Response('no', 403) : http.Response('ok', 200);
+      });
+      final browser = MockClient((r) async {
+        seen.add('browser');
+        return http.Response('from the browser', 200);
+      });
+      final c = SiteClient(direct: direct, browser: browser);
+      expect(await fetchHtml(Uri.parse(baseUrl), client: c), 'ok');
+      expect(seen, ['direct as $directUserAgent']);
+
+      refuse = true;
+      seen.clear();
+      expect(
+        await fetchHtml(Uri.parse(baseUrl), client: c),
+        'from the browser',
+      );
+      expect(seen, ['direct as $directUserAgent', 'browser']);
+
+      // Refused once: the browser is used for a while, without asking again.
+      refuse = false;
+      seen.clear();
+      expect(
+        await fetchHtml(Uri.parse(baseUrl), client: c),
+        'from the browser',
+      );
+      expect(seen, ['browser']);
+
+      // A verification page with 200 is a refusal too.
+      final challenged = SiteClient(
+        direct: MockClient(
+          (_) async => http.Response(fx('challenge.html'), 200),
+        ),
+        browser: browser,
+      );
+      expect(
+        await fetchHtml(Uri.parse(baseUrl), client: challenged),
+        'from the browser',
+      );
+
+      // A search's form goes along on the direct connection.
+      late String body;
+      final posting = SiteClient(
+        direct: MockClient((r) async {
+          body = r.body;
+          return http.Response('<html></html>', 200);
+        }),
+        browser: browser,
+      );
+      expect(await search('king', client: posting), isEmpty);
+      expect(body, 'keyword=king');
     });
 
     test(

@@ -2,7 +2,7 @@
 // @id      shoko/ranobes
 // @name    Ranobes
 // @lang    en
-// @version 1
+// @version 3
 // @origin  https://ranobes.top
 // ==/ShokoSource==
 //
@@ -15,7 +15,8 @@
 //
 // Site structure:
 //   novel     /novels/<id>-<slug>.html   (on the Russian one: /ranobe/…)
-//   chapters  /chapters/<id>/page/<n>/   list as JSON inside the page
+//   chapters  /chapters/<id>/page/<n>/   list as JSON inside the page; <id> is
+//             the number the novel's address starts with
 //   chapter   /<slug>-<id>/<chapter>.html
 
 const BASE = location.origin;
@@ -25,25 +26,60 @@ const abs = (href) => new URL(href, BASE).href;
 
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-// The site answers 503/429 to bursts of requests: wait and retry, at most
-// twice, before giving up.
-async function get(url) {
+// The site limits how fast it can be asked. Measured on ranobes.top: after
+// about five requests in a row it answers 429 until the pace drops to one
+// every couple of seconds, and if the 429s keep coming it closes the door for
+// a minute (503 with `Retry-After: 60` and a "Just a moment" page). So every
+// request waits its turn here, at a pace that stays under that, and a 429
+// makes everything slow down instead of insisting.
+//
+// A long chapter list is hundreds of requests. Those are `background`: they
+// leave one turn free, so opening a chapter or searching meanwhile doesn't
+// wait behind them.
+const BURST = 3, EVERY = 3000;
+let turns = BURST, filledAt = Date.now();
+async function turn(background) {
+  for (;;) {
+    const now = Date.now();
+    const gained = Math.floor((now - filledAt) / EVERY);
+    if (gained > 0) {
+      turns = Math.min(BURST, turns + gained);
+      filledAt = turns === BURST ? now : filledAt + gained * EVERY;
+    }
+    if (turns > (background ? 1 : 0)) {
+      turns--;
+      return;
+    }
+    await wait(Math.max(50, EVERY - (now - filledAt)));
+  }
+}
+
+async function get(url, { background = false } = {}) {
   for (let attempt = 0; ; attempt++) {
+    await turn(background);
     const r = await fetch(url);
     if (r.ok) return r.text();
-    if (r.status === 503 || r.status === 429 || r.status === 403) {
+    // 429 is the limit above (its page also says "Just a moment"). Ask again
+    // only once, after a good while and with no turns left: the next 429s are
+    // what gets the door closed.
+    if (r.status === 429 && attempt < 1) {
+      turns = 0;
+      filledAt = Date.now() + 8000;
+      await wait(8000);
+      continue;
+    }
+    if (r.status === 503 || r.status === 403) {
+      // The door closed for a while: the site says for how long.
+      const pause = parseInt(r.headers.get('retry-after'), 10);
+      if (pause > 0) throw new Error(`the site asked to wait ${pause} s before asking again`);
       // "Checking your browser": only solved by actually opening the site.
       // The error flagged `blocked` makes the app offer the verification screen.
       const body = await r.text().catch(() => '');
       if (/Just a moment|Checking your browser|Проверяем браузер|Одну минуту|One moment/i.test(body)) {
         throw Object.assign(new Error('the site asked for a browser check'), { blocked: true });
       }
-      if (attempt < 2) {
-        await wait(1500 * (attempt + 1));
-        continue;
-      }
     }
-    throw new Error('HTTP ' + r.status);
+    throw new Error(r.status === 429 ? 'the site is limiting requests (429); try again in a minute' : 'HTTP ' + r.status);
   }
 }
 const dom = async (url) => new DOMParser().parseFromString(await get(url), 'text/html');
@@ -79,15 +115,27 @@ function rows(doc) {
   return out;
 }
 
-// One page of the chapter index: the site delivers the list ready-made in
-// `window.__DATA__`, newest to oldest, 25 per page.
+// One page of the chapter index. The site delivers the list ready-made as
+// JSON inside the page (a <script id="chapters-data">; older pages assign it to
+// `window.__DATA__` directly), newest to oldest, about 25 per page. Along
+// with the chapters it says how many pages and chapters the novel has, and the
+// number of the oldest chapter on this page.
 function indexData(html, where) {
-  const m = /window\.__DATA__\s*=\s*(\{[\s\S]*?\})\s*;?\s*<\/script>/.exec(html);
-  if (!m) throw new Error('chapter index without data (' + where + ')');
-  const data = JSON.parse(m[1]);
+  let data;
+  try {
+    const tag = new DOMParser().parseFromString(html, 'text/html').getElementById('chapters-data');
+    const old = /window\.__DATA__\s*=\s*(\{[\s\S]*?\})\s*;?\s*<\/script>/.exec(html);
+    data = JSON.parse(tag ? tag.textContent : old[1]);
+  } catch (e) {
+    throw new Error('chapter index without data (' + where + ')');
+  }
   if (!Array.isArray(data.chapters)) throw new Error('chapter index in an unexpected format');
+  const number = (v) => (Number.isInteger(+v) && +v > 0 ? +v : null);
   return {
-    pages: parseInt(data.pages_count, 10) || 1,
+    pages: number(data.pages_count) || 1,
+    total: number(data.count_all),
+    // Number (1 = the novel's first) of the oldest chapter on this page.
+    from: number(data.toc_from),
     chapters: data.chapters.map((c) => ({
       title: String(c.title || '').trim(),
       url: abs(c.link),
@@ -102,16 +150,21 @@ function indexData(html, where) {
 async function indexBase(key) {
   const id = /\/(\d+)-/.exec('/' + key)?.[1];
   const direct = `${BASE}/chapters/${id}/`;
+  await turn(false);
   const r = await fetch(direct);
   if (r.ok) {
     const html = await r.text();
-    if (html.includes('window.__DATA__')) return { base: direct, first: html };
+    if (html.includes('__DATA__')) return { base: direct, first: html };
   }
   const link = (await dom(novelUrl(key))).querySelector('a[href*="/chapters/"]')?.getAttribute('href');
   if (!link) throw new Error("could not find the novel's chapter index");
   const base = abs(link).replace(/(\/chapters\/[^/]+\/).*/, '$1');
   return { base, first: await get(base) };
 }
+
+// What chapterPage() learned about a novel's index, by key: the page lives
+// on between the app's calls, so the steps after the first don't ask again.
+const indexes = new Map();
 
 registerSource({
   // -> [{ key, title, coverUrl }]
@@ -160,7 +213,8 @@ registerSource({
   async chapters(key, afterUrl) {
     const { base, first } = await indexBase(key);
     const head = indexData(first, 'page 1');
-    const page = async (n) => indexData(await get(`${base}page/${n}/`), 'page ' + n).chapters;
+    const page = async (n) =>
+      indexData(await get(`${base}page/${n}/`, { background: !afterUrl }), 'page ' + n).chapters;
 
     // Only the new ones: the index starts with the most recent, so the first
     // page is almost always enough.
@@ -175,10 +229,61 @@ registerSource({
       return newer.reverse(); // afterUrl is gone from the site: return everything
     }
 
-    // Everything: one page at a time. In parallel the site answers 503.
+    // Everything: one page at a time, each waiting its turn.
     const all = [head.chapters];
     for (let n = 2; n <= head.pages; n++) all.push(await page(n));
     return all.flat().reverse();
+  },
+
+  // Optional: the same list in pieces, so the app can show a long novel
+  // while the rest arrives. The site lists about 25 chapters per request and
+  // limits the requests (see `turn`): a novel with 5,000 chapters is 200
+  // pages, some ten minutes at a pace the site accepts.
+  //
+  // Step 1 is the oldest chapters (the site's last page), to start reading;
+  // step 2 the newest (its first page, already fetched: no request). After
+  // that come the pages around chapter number `near` (where the reader is:
+  // the app says), closest first and, at the same distance, the ones ahead.
+  // For someone starting the novel that is reading order.
+  //
+  // Every page says how many chapters the novel has and the number of its own
+  // oldest chapter, so each piece knows its place without counting.
+  // -> { steps, first, total, chapters: [{ title, url, date }] ascending }
+  async chapterPage(key, step, near) {
+    let ix = step === 1 ? null : indexes.get(key);
+    if (!ix) {
+      const { base, first } = await indexBase(key);
+      const head = indexData(first, 'page 1');
+      const pages = head.pages;
+      const tail = pages > 1 ? indexData(await get(`${base}page/${pages}/`), 'page ' + pages) : head;
+      // The pages are filled from the oldest chapter: the last one holds
+      // `tail` chapters and the ones above it 25 each. That gives the page a
+      // chapter number is on.
+      const at = Math.max(1, Math.min(+near || 1, head.total || 1));
+      const size = 25, left = tail.chapters.length;
+      const pageOf = at <= left ? pages : Math.max(1, pages - 1 - Math.floor((at - left - 1) / size));
+      const rest = [];
+      for (let n = 2; n < pages; n++) rest.push(n);
+      // Closest to where the reader is; a tie goes to the page ahead (a lower
+      // number: the site counts pages from the newest).
+      rest.sort((a, b) => Math.abs(a - pageOf) - Math.abs(b - pageOf) || a - b);
+      ix = { base, pages, head, tail, order: pages > 1 ? [pages, 1, ...rest] : [1] };
+      indexes.set(key, ix);
+    }
+    const n = ix.order[step - 1];
+    if (!n) throw new Error('chapter index: no step ' + step);
+    const page = n === 1
+      ? ix.head
+      : n === ix.pages
+      ? ix.tail
+      : indexData(await get(`${ix.base}page/${n}/`, { background: true }), 'page ' + n);
+    // A page that doesn't say where its chapters go (the older layout, still
+    // on the Russian domain): the pieces can't be placed, so the list comes
+    // whole, as one piece.
+    if (!page.from || !page.total) {
+      return { steps: 1, first: 1, chapters: await this.chapters(key) };
+    }
+    return { steps: ix.pages, first: page.from, total: page.total, chapters: [...page.chapters].reverse() };
   },
 
   // -> { title, text } with paragraphs separated by a blank line

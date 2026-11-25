@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/services.dart';
@@ -8,13 +9,15 @@ import 'package:material_ui/material_ui.dart';
 import 'checker.dart'
     show
         chaptersArrived,
+        chaptersExpected,
+        chaptersFailed,
         chaptersLoading,
         checkNovel,
         downloadAllowed,
         downloadChapters;
 import 'db.dart';
 import 'freewebnovel.dart' show baseUrl;
-import 'models.dart' show FetchException;
+import 'models.dart' show FetchException, ParseException;
 import 'sources.dart' show builtinSourceId, sourceOrigin, sourceRegistry;
 import 'gaps.dart';
 import 'l10n.dart';
@@ -148,17 +151,43 @@ class _NovelPageState extends State<NovelPage> {
   void initState() {
     super.initState();
     _load();
-    chaptersArrived.addListener(_load);
+    chaptersArrived.addListener(_onArrived);
   }
 
   @override
   void dispose() {
-    chaptersArrived.removeListener(_load);
+    chaptersArrived.removeListener(_onArrived);
+    _reloadLater?.cancel();
     _scroll.dispose();
     super.dispose();
   }
 
+  DateTime _loadedAt = DateTime(0);
+  Timer? _reloadLater;
+
+  /// A piece of a chapter list was stored. Showing it means reading the whole
+  /// list again, which on a novel with thousands of chapters is felt: while
+  /// pieces keep coming it is done at most every few seconds, and once when
+  /// they end. An empty list is filled at once.
+  void _onArrived() {
+    if (chaptersArrived.value.$1 != widget.novelId) return;
+    const every = Duration(seconds: 5);
+    final wait = every - DateTime.now().difference(_loadedAt);
+    final ended = !chaptersLoading.value.contains(widget.novelId);
+    if (_chapters.isEmpty || ended || wait <= Duration.zero) {
+      _reloadLater?.cancel();
+      _reloadLater = null;
+      _load();
+    } else {
+      _reloadLater ??= Timer(wait, () {
+        _reloadLater = null;
+        _load();
+      });
+    }
+  }
+
   Future<void> _load() async {
+    _loadedAt = DateTime.now();
     final novel = await db.novel(widget.novelId);
     final chapters = await db.chapters(widget.novelId);
     final detect = await db.getSetting(detectGapsKey) == '1';
@@ -656,6 +685,9 @@ class _NovelPageState extends State<NovelPage> {
         .where((c) => c.ord == novel.pointerOrd)
         .firstOrNull;
     final missing = _gaps.values.fold<int>(0, (a, g) => a + g.count);
+    // While the list is still arriving, the number the source announced.
+    final expected = chaptersExpected[novel.id] ?? 0;
+    final total = expected > novel.total ? expected : novel.total;
     // No source = the novel's source was removed: no checking or downloading.
     final source = sourceRegistry.byId(novel.source);
     // Old freewebnovel novels have no stored address: build it from the slug.
@@ -673,29 +705,33 @@ class _NovelPageState extends State<NovelPage> {
           left: 0,
           right: 0,
           height: 340,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              ImageFiltered(
-                imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                child: coverImage(novel.coverUrl, novel.cover),
-              ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    // Ends in the screen's own colour, or a band shows where
-                    // the blurred cover stops.
-                    colors: [
-                      Color(0x4D141210),
-                      Theme.of(context).scaffoldBackgroundColor,
-                    ],
-                    stops: [0, .94],
+          // Clipped: the blur spills past its box, and showed as a lighter
+          // band under the numbers.
+          child: ClipRect(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ImageFiltered(
+                  imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                  child: coverImage(novel.coverUrl, novel.cover),
+                ),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      // Ends in the screen's own colour, or a band shows where
+                      // the blurred cover stops.
+                      colors: [
+                        Color(0x4D141210),
+                        Theme.of(context).scaffoldBackgroundColor,
+                      ],
+                      stops: [0, .94],
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         Padding(
@@ -808,9 +844,9 @@ class _NovelPageState extends State<NovelPage> {
                 ),
                 child: Row(
                   children: [
-                    _stat('${novel.total}', t('chapters')),
+                    _stat('$total', t('chapters')),
                     Container(width: 1, height: 34, color: shokoLine),
-                    _stat('${novel.unread}', t('unread')),
+                    _stat('${novel.unread + total - novel.total}', t('unread')),
                     Container(width: 1, height: 34, color: shokoLine),
                     _stat('${novel.downloaded}', t('downloaded')),
                   ],
@@ -1054,9 +1090,9 @@ class _NovelPageState extends State<NovelPage> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      novel.total == 1
+                      total == 1
                           ? t('1 chapter')
-                          : t('{n} chapters', {'n': novel.total}),
+                          : t('{n} chapters', {'n': total}),
                       style: sectionTitle(),
                     ),
                     Spacer(),
@@ -1107,10 +1143,9 @@ class _NovelPageState extends State<NovelPage> {
                       Expanded(
                         child: Text(
                           chaptersLoading.value.contains(novel.id)
-                              ? t('Loading the chapter list…')
-                              : t(
-                                  'The chapter list is incomplete. Pull down to load the rest.',
-                                ),
+                              ? t('Updating the chapter list…')
+                              : '${t('The chapter list is incomplete. Pull down to load the rest.')}'
+                                    '${chaptersFailed[novel.id] == null ? '' : '\n${chaptersFailed[novel.id]}'}',
                           style: TextStyle(fontSize: 12.5, color: shokoSoft),
                         ),
                       ),
@@ -1361,6 +1396,452 @@ class _NovelPageState extends State<NovelPage> {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A novel being opened from a search result. The page's skeleton shows at
+/// once, with the cover and the title the result already has, while [load]
+/// fetches the novel; when it is done this becomes the [NovelPage] itself, in
+/// the same screen.
+class NovelOpening extends StatefulWidget {
+  final String title, coverUrl, source;
+
+  /// Fetches and stores the novel; gives its id in the database.
+  final Future<int> Function() load;
+  const NovelOpening({
+    super.key,
+    required this.title,
+    required this.coverUrl,
+    required this.source,
+    required this.load,
+  });
+
+  @override
+  State<NovelOpening> createState() => _NovelOpeningState();
+}
+
+class _NovelOpeningState extends State<NovelOpening>
+    with SingleTickerProviderStateMixin {
+  int? _id;
+  String? _error; // why it failed; null while loading
+
+  // The bars pulse like the app's other skeletons; still with reduced motion.
+  late final _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  );
+  late final _fade = Tween(begin: .45, end: 1.0).animate(_pulse);
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pulse.stop();
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load({bool retried = false}) async {
+    if (_error != null) setState(() => _error = null);
+    try {
+      final id = await widget.load();
+      if (mounted) setState(() => _id = id);
+    } on Exception catch (e) {
+      if (!mounted) return;
+      if (e is FetchException &&
+          e.blocked &&
+          !retried &&
+          await verifySite(context, origin: sourceOrigin(widget.source))) {
+        return _load(retried: true);
+      }
+      if (!mounted) return;
+      setState(
+        () => _error = switch (e) {
+          FetchException(:final message) => message,
+          ParseException(:final message) => message,
+          _ => '$e',
+        },
+      );
+    }
+  }
+
+  /// A bar standing in for a text of the page that hasn't come yet: [height]
+  /// is the text's line, the bar inside it is thinner.
+  Widget _bar(
+    double width,
+    double height, {
+    double thick = 11,
+    Alignment at = Alignment.centerLeft,
+  }) => SizedBox(
+    height: height,
+    child: Align(
+      alignment: at,
+      child: FadeTransition(
+        opacity: _fade,
+        child: Container(
+          width: width,
+          height: thick,
+          decoration: BoxDecoration(
+            color: palette.ink(.1),
+            borderRadius: BorderRadius.circular(thick / 2),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  /// One of the round buttons over the cover, as on the page.
+  Widget _round([IconData? icon, VoidCallback? onTap]) => Material(
+    color: const Color(0x80141210),
+    shape: const CircleBorder(),
+    child: InkWell(
+      customBorder: const CircleBorder(),
+      onTap: onTap,
+      child: SizedBox(
+        width: 42,
+        height: 42,
+        child: icon == null ? null : Icon(icon, color: const Color(0xFFF2EDE4)),
+      ),
+    ),
+  );
+
+  // The page itself, piece by piece and with the same measures as
+  // [_NovelPageState._header]: what the result already told is real (cover,
+  // title, source), the rest is bars in the place of each text. When the novel
+  // arrives nothing moves.
+  @override
+  Widget build(BuildContext context) {
+    final id = _id;
+    if (id != null) return NovelPage(novelId: id);
+    final error = _error;
+    final scheme = Theme.of(context).colorScheme;
+    final divider = BorderSide(color: shokoLine);
+    final cover = coverImage(widget.coverUrl, null, widget.source);
+
+    Widget stat() => Expanded(
+      child: Column(
+        children: [
+          _bar(34, 22, thick: 13, at: Alignment.center),
+          const SizedBox(height: 2),
+          _bar(58, 16, thick: 9, at: Alignment.center),
+        ],
+      ),
+    );
+    Widget circle() => Container(
+      width: 54,
+      height: 54,
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        shape: BoxShape.circle,
+      ),
+    );
+
+    return Scaffold(
+      body: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        child: Stack(
+          children: [
+            // Background: the cover itself, blurred, darkening to the screen.
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 340,
+              child: ClipRect(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ImageFiltered(
+                      imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                      child: cover,
+                    ),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            const Color(0x4D141210),
+                            Theme.of(context).scaffoldBackgroundColor,
+                          ],
+                          stops: const [0, .94],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Tooltip(
+                          message: t('Back'),
+                          child: _round(
+                            Symbols.arrow_back_rounded,
+                            () => Navigator.pop(context),
+                          ),
+                        ),
+                        if (error == null)
+                          Row(spacing: 8, children: [_round(), _round()]),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 26, 22, 0),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Container(
+                          width: 118,
+                          height: 174,
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: palette.ink(.1)),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0xBF000000),
+                                blurRadius: 40,
+                                offset: Offset(0, 18),
+                                spreadRadius: -12,
+                              ),
+                            ],
+                          ),
+                          child: cover,
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'NOVEL',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.05,
+                                  color: shokoSoft,
+                                ),
+                              ),
+                              const SizedBox(height: 7),
+                              Text(
+                                widget.title,
+                                style: GoogleFonts.instrumentSerif(
+                                  fontSize: 33,
+                                  height: .98,
+                                ),
+                              ),
+                              const SizedBox(height: 7),
+                              // The author.
+                              if (error == null) _bar(110, 19),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (error != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(26, 44, 26, 0),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Symbols.cloud_alert_rounded,
+                            size: 32,
+                            color: accentText,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            '${t('Could not load.')}\n$error',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              height: 1.5,
+                              color: shokoSoft,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          FilledButton.icon(
+                            icon: const Icon(Symbols.refresh_rounded, size: 20),
+                            label: Text(t('Try again')),
+                            onPressed: _load,
+                          ),
+                        ],
+                      ),
+                    )
+                  else ...[
+                    // Chapters, unread and downloaded.
+                    Container(
+                      margin: const EdgeInsets.fromLTRB(22, 20, 22, 0),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      decoration: BoxDecoration(
+                        border: Border(top: divider, bottom: divider),
+                      ),
+                      child: Row(
+                        children: [
+                          stat(),
+                          Container(width: 1, height: 34, color: shokoLine),
+                          stat(),
+                          Container(width: 1, height: 34, color: shokoLine),
+                          stat(),
+                        ],
+                      ),
+                    ),
+                    // Start, bookmark and download.
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(22, 18, 22, 0),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: FadeTransition(
+                              opacity: _fade,
+                              child: Container(
+                                height: 54,
+                                decoration: BoxDecoration(
+                                  color: palette.ink(.1),
+                                  borderRadius: BorderRadius.circular(27),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          circle(),
+                          const SizedBox(width: 10),
+                          circle(),
+                        ],
+                      ),
+                    ),
+                    // Synopsis: three lines and "Read more".
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
+                      child: LayoutBuilder(
+                        builder: (_, box) => Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (final part in const [1.0, .96, .7])
+                              _bar(box.maxWidth * part, 22.5),
+                            _bar(64, 27),
+                          ],
+                        ),
+                      ),
+                    ),
+                    // The source is known: it is where the result came from.
+                    Container(
+                      margin: const EdgeInsets.fromLTRB(22, 18, 22, 0),
+                      padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainer,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Symbols.public_rounded,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 12),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                t('Source'),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                              Text(
+                                sourceRegistry.byId(widget.source)?.name ?? '',
+                                style: const TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    // "N chapters", the filter bar and the first rows.
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(22, 24, 12, 6),
+                      child: _bar(150, 48, thick: 20),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(22, 0, 22, 8),
+                      child: FadeTransition(
+                        opacity: _fade,
+                        child: Container(
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: palette.ink(.1),
+                            borderRadius: BorderRadius.circular(17),
+                          ),
+                        ),
+                      ),
+                    ),
+                    for (var i = 0; i < 5; i++)
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(22, 12, 16, 12),
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(color: palette.ink(.06)),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _bar(64, 21, thick: 13),
+                                  const SizedBox(height: 3),
+                                  _bar(190, 18),
+                                ],
+                              ),
+                            ),
+                            SizedBox(
+                              width: 44,
+                              height: 44,
+                              child: _bar(
+                                20,
+                                20,
+                                thick: 20,
+                                at: Alignment.center,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

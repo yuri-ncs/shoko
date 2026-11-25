@@ -404,6 +404,16 @@ void main() {
     );
     novel = (await db.novel(id))!;
     expect(novel.total, 2); // the piece that arrived can already be read
+    expect((await db.chapters(id)).map((c) => c.ord), [2, 1]);
+
+    // The next piece is the newest chapters, and it lands in its own place.
+    src.failAfter = 2;
+    await expectLater(
+      loadChapterList(db, novel, latestUrl: src.url(6), source: src),
+      throwsA(isA<FetchException>()),
+    );
+    expect((await db.chapters(id)).map((c) => c.ord), [6, 5, 2, 1]);
+    novel = (await db.novel(id))!;
     expect(novel.latestUrl, ''); // still marked as incomplete
     expect(chaptersLoading.value, isEmpty);
 
@@ -425,7 +435,8 @@ void main() {
   });
 }
 
-/// Source that hands the chapter list over two chapters at a time.
+/// Source that hands the chapter list over two chapters at a time: the oldest
+/// two, then the rest from the newest back.
 class _PagedFake implements Source, PagedSource {
   final int pages;
 
@@ -443,12 +454,19 @@ class _PagedFake implements Source, PagedSource {
   String get lang => 'en';
 
   @override
-  Stream<List<ChapterRef>> chapterPages(String key) async* {
-    for (var p = 0; p < pages; p++) {
-      if (failAfter == p) throw const FetchException('down');
-      yield [
-        for (var n = p * 2 + 1; n <= p * 2 + 2; n++) ChapterRef('C$n', url(n)),
-      ];
+  Stream<ChapterPage> chapterPages(String key, {int near = 1}) async* {
+    var sent = 0;
+    for (final p in [0, for (var p = pages - 1; p >= 1; p--) p]) {
+      if (failAfter == sent++) throw const FetchException('down');
+      yield (
+        first: p * 2 + 1,
+        chapters: [
+          for (var n = p * 2 + 1; n <= p * 2 + 2; n++)
+            ChapterRef('C$n', url(n)),
+        ],
+        guessed: false,
+        total: null,
+      );
     }
   }
 
@@ -457,7 +475,9 @@ class _PagedFake implements Source, PagedSource {
       NovelInfo(key, key, '', url(pages * 2));
   @override
   Future<List<ChapterRef>> chapters(String key, {String? afterUrl}) =>
-      chapterPages(key).expand((page) => page).toList();
+      Future.value([
+        for (var n = 1; n <= pages * 2; n++) ChapterRef('C$n', url(n)),
+      ]);
   @override
   Future<List<SearchResult>> search(String query) async => const [];
   @override

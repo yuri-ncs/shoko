@@ -40,7 +40,7 @@ abstract class ScriptRunner {
 /// A source installed by the owner. The script only receives the search
 /// term, the novel's key and URLs; everything it returns goes through
 /// validation before being used, and is treated as text.
-class ScriptSource implements Source, ListingSource {
+class ScriptSource implements Source, ListingSource, PagedSource {
   final SourceRow row;
   final ScriptRunner runner;
   final Duration timeout;
@@ -80,12 +80,16 @@ class ScriptSource implements Source, ListingSource {
   Future<T> _run<T>(
     String op,
     List<Object?> args,
-    T Function(Object? raw) check,
-  ) async {
+    T Function(Object? raw) check, {
+    T Function()? ifMissing,
+    Duration? limit,
+  }) async {
     if (_dead) throw _deadError;
     try {
-      return check(await runner.call(op, args).timeout(timeout));
+      return check(await runner.call(op, args).timeout(limit ?? timeout));
     } on ScriptError catch (e) {
+      // An optional operation the script doesn't have.
+      if (e.missing && ifMissing != null) return ifMissing();
       throw FetchException('$name: ${e.message}', blocked: e.blocked);
     } on TimeoutException {
       // An ordinary delay (network, promise that never resolves) only loses
@@ -143,6 +147,43 @@ class ScriptSource implements Source, ListingSource {
     [key, afterUrl],
     (raw) => checkChapters(raw, row.origins),
   );
+
+  /// The chapter list in pieces, through the optional
+  /// `chapterPage(key, step, near)` operation: the app asks for step 1, 2… up
+  /// to the `steps` the script says there are. A script without it gives the
+  /// whole list as one piece.
+  ///
+  /// Each step has its own time limit, and a longer one than the other
+  /// operations: a script that paces its requests to the site's limit spends
+  /// most of a step waiting its turn.
+  @override
+  Stream<ChapterPage> chapterPages(String key, {int near = 1}) async* {
+    for (var step = 1; ; step++) {
+      final piece = await _run(
+        'chapterPage',
+        [key, step, near],
+        (raw) => checkChapterPage(raw, row.origins),
+        ifMissing: () => null,
+        limit: const Duration(minutes: 2),
+      );
+      if (piece == null) {
+        yield (
+          first: 1,
+          chapters: await chapters(key),
+          guessed: false,
+          total: null,
+        );
+        return;
+      }
+      yield (
+        first: piece.first,
+        chapters: piece.chapters,
+        guessed: false,
+        total: piece.total,
+      );
+      if (step >= piece.steps) return;
+    }
+  }
 
   @override
   Future<ChapterContent> chapter(String url) async {
