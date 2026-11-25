@@ -272,7 +272,11 @@ class _DownloadsPageState extends State<DownloadsPage> {
                       height: 62,
                       child: dlNovel == null
                           ? ColoredBox(color: palette.selected)
-                          : coverImage(dlNovel.coverUrl, dlNovel.cover),
+                          : coverImage(
+                              dlNovel.coverUrl,
+                              dlNovel.cover,
+                              dlNovel.source,
+                            ),
                     ),
                   ),
                   SizedBox(width: 14),
@@ -384,7 +388,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
                       child: SizedBox(
                         width: 44,
                         height: 62,
-                        child: coverImage(n.coverUrl, n.cover),
+                        child: coverImage(n.coverUrl, n.cover, n.source),
                       ),
                     ),
                     SizedBox(width: 14),

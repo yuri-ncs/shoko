@@ -16,9 +16,8 @@ import 'checker.dart'
         downloadAllowed,
         downloadChapters;
 import 'db.dart';
-import 'freewebnovel.dart' show baseUrl;
 import 'models.dart' show FetchException, ParseException;
-import 'sources.dart' show builtinSourceId, sourceOrigin, sourceRegistry;
+import 'sources.dart' show sourceOrigin, sourceRegistry;
 import 'gaps.dart';
 import 'l10n.dart';
 import 'library_page.dart' show coverImage;
@@ -690,12 +689,8 @@ class _NovelPageState extends State<NovelPage> {
     final total = expected > novel.total ? expected : novel.total;
     // No source = the novel's source was removed: no checking or downloading.
     final source = sourceRegistry.byId(novel.source);
-    // Old freewebnovel novels have no stored address: build it from the slug.
-    final link = novel.url.isNotEmpty
-        ? novel.url
-        : novel.source == builtinSourceId
-        ? '$baseUrl/novel/${novel.slug}'
-        : '';
+    // The novel's address, as its source gave it.
+    final link = novel.url;
     final divider = BorderSide(color: shokoLine);
     return Stack(
       children: [
@@ -713,7 +708,7 @@ class _NovelPageState extends State<NovelPage> {
               children: [
                 ImageFiltered(
                   imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                  child: coverImage(novel.coverUrl, novel.cover),
+                  child: coverImage(novel.coverUrl, novel.cover, novel.source),
                 ),
                 DecoratedBox(
                   decoration: BoxDecoration(
@@ -790,7 +785,11 @@ class _NovelPageState extends State<NovelPage> {
                           ),
                         ],
                       ),
-                      child: coverImage(novel.coverUrl, novel.cover),
+                      child: coverImage(
+                        novel.coverUrl,
+                        novel.cover,
+                        novel.source,
+                      ),
                     ),
                     SizedBox(width: 16),
                     Expanded(

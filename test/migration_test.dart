@@ -106,11 +106,9 @@ void main() {
     expect(await db.getSetting('app_theme'), 'light');
     expect((await db.history()).single.ord, 2);
 
-    // The built-in source already exists, enabled.
-    final sources = await db.sources();
-    expect(sources.single.id, 'freewebnovel');
-    expect(sources.single.enabled, isTrue);
-    expect(sources.single.builtin, isTrue);
+    // The app carries no source of its own any more: the one old versions
+    // created is gone, and the novel keeps the id it came with.
+    expect(await db.sources(), isEmpty);
 
     // Same slug can exist in another source; repeating it in one is a no-op.
     const info = NovelInfo('old-novel', 'Namesake', '', 'https://x.example/c1');

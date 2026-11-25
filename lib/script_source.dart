@@ -40,7 +40,7 @@ abstract class ScriptRunner {
 /// A source installed by the owner. The script only receives the search
 /// term, the novel's key and URLs; everything it returns goes through
 /// validation before being used, and is treated as text.
-class ScriptSource implements Source, ListingSource, PagedSource {
+class ScriptSource implements Source, ListingSource, PagedSource, LinkSource {
   final SourceRow row;
   final ScriptRunner runner;
   final Duration timeout;
@@ -71,6 +71,18 @@ class ScriptSource implements Source, ListingSource, PagedSource {
 
   /// The page the script runs on; it's where the site's check gets solved.
   String get origin => row.origins.first;
+
+  @override
+  List<String> get origins => row.origins;
+
+  /// Through the optional `fromUrl(url)` operation.
+  @override
+  Future<String?> keyFromUrl(String url) => _run(
+    'fromUrl',
+    [url],
+    (raw) => raw is String && raw.trim().isNotEmpty ? raw.trim() : null,
+    ifMissing: () => null,
+  );
 
   bool _mine(String url) {
     final u = Uri.tryParse(url);
@@ -178,7 +190,7 @@ class ScriptSource implements Source, ListingSource, PagedSource {
       yield (
         first: piece.first,
         chapters: piece.chapters,
-        guessed: false,
+        guessed: piece.guessed,
         total: piece.total,
       );
       if (step >= piece.steps) return;

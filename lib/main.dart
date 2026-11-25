@@ -9,17 +9,14 @@ import 'checker.dart';
 import 'backup_page.dart';
 import 'appearance_page.dart' show appIconKey;
 import 'banner.dart';
-import 'browser_client.dart';
 import 'db.dart';
 import 'l10n.dart';
 import 'lock.dart';
-import 'freewebnovel.dart' show httpClient;
 import 'shell.dart';
 import 'sources.dart';
 import 'shelves.dart';
 import 'novel_page.dart';
 import 'onboarding_page.dart';
-import 'session.dart';
 import 'settings_page.dart';
 import 'reader_page.dart';
 import 'theme.dart';
@@ -55,7 +52,6 @@ Future<void> main() async {
   applyLanguage(await db.getSetting(appLanguageKey));
   await db.purgePreviews();
   await loadSources(db);
-  httpClient = SiteClient.forApp(await customUserAgent(db));
   applyAppearance(
     theme: await db.getSetting(appThemeKey) ?? 'dark',
     accentLabel: await db.getSetting(appAccentKey) ?? 'Coral',

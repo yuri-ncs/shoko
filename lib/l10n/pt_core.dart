@@ -114,7 +114,6 @@ const ptCore = <String, String>{
       'o endereço não devolveu um JSON de repositório',
   'the repository has no sources': 'o repositório não tem nenhuma fonte',
   'source without an id': 'fonte sem id',
-  'the id "{id}" is reserved for the app': 'o id "{id}" é reservado ao app',
   'repeated id in the repository: {id}': 'id repetido no repositório: {id}',
   'source {id} has no origins (the sites it uses)':
       'fonte {id} sem origins (os sites que ela usa)',

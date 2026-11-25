@@ -225,6 +225,7 @@ void main() {
       factory: databaseFactoryFfiNoIsolate,
     );
     novelId = await _seed(app.db);
+    sourceRegistry.set([_home], {_home.id});
   });
 
   /// Mounts [page], waits for the data to arrive and writes/compares the image.
@@ -333,6 +334,18 @@ void main() {
       skip: !autoUpdateGoldenFiles,
     );
   }
+
+  // Explore as the app ships: no source, and the way to add one.
+  testWidgets('04-explore-no-source', (t) async {
+    sourceRegistry.set(const [], const {});
+    await shot(
+      t,
+      '04-explore-no-source',
+      const Scaffold(body: ExplorePage()),
+      before: () => shellTab.value = 2,
+    );
+    sourceRegistry.set([_home], {_home.id});
+  });
 
   // Screen 18: with no source added, with two, and the add sheet.
   testWidgets(
@@ -478,7 +491,7 @@ $js
   testWidgets('32-migrate', (t) async {
     sourceRegistry.set(
       [
-        const FreewebnovelSource(),
+        _home,
         _FakeSource('test/valley', 'Novel Valley', [
           'The Glass Lighthouse',
           'The Glass Lighthouse (revised edition)',
@@ -492,7 +505,7 @@ $js
       MigratePage(novelId: novelId),
       act: (t) => t.tap(find.text('The Glass Lighthouse').last),
     );
-    sourceRegistry.set([const FreewebnovelSource()], {builtinSourceId});
+    sourceRegistry.set([_home], {_home.id});
   });
   // Explore with the lists of one source (popular).
   testWidgets('04-explore-lists', (t) async {
@@ -512,7 +525,7 @@ $js
       const Shell(),
       before: () => shellTab.value = 2,
     );
-    sourceRegistry.set([const FreewebnovelSource()], {builtinSourceId});
+    sourceRegistry.set([_home], {_home.id});
   });
   testWidgets(
     '03-library-search',
@@ -566,7 +579,7 @@ $js
   testWidgets('05-search-sources', (t) async {
     sourceRegistry.set(
       [
-        const FreewebnovelSource(),
+        _home,
         _FakeSource('test/valley', 'Novel Valley', [
           'The Glass Lighthouse',
           'The Lighthouse and the Tide',
@@ -584,7 +597,7 @@ $js
         await t.testTextInput.receiveAction(TextInputAction.search);
       },
     );
-    sourceRegistry.set([const FreewebnovelSource()], {builtinSourceId});
+    sourceRegistry.set([_home], {_home.id});
   });
   testWidgets('06-novel-no-source', (t) async {
     late int id;
@@ -713,16 +726,23 @@ class _FakeSource implements Source {
           for (final (i, t) in titles!.indexed)
             SearchResult('k$i', t, '', sourceId: id),
         ];
+  // A site that is not answering: these screens don't read from it.
   @override
-  Future<NovelInfo> novel(String key) => throw UnimplementedError();
+  Future<NovelInfo> novel(String key) async =>
+      throw const FetchException('no network in the screen tests');
   @override
-  Future<List<ChapterRef>> chapters(String key, {String? afterUrl}) =>
-      throw UnimplementedError();
+  Future<List<ChapterRef>> chapters(String key, {String? afterUrl}) async =>
+      throw const FetchException('no network in the screen tests');
   @override
-  Future<ChapterContent> chapter(String url) => throw UnimplementedError();
+  Future<ChapterContent> chapter(String url) async =>
+      throw const FetchException('no network in the screen tests');
   @override
   Future<Uint8List?> cover(String url) async => null;
 }
+
+/// The source of the novels in these screens: they are stored with the id
+/// novels had before the app had sources.
+final _home = _FakeSource(legacySourceId, 'Glass Library', const []);
 
 /// Fake source that also lists (popular and latest).
 class _ListFake extends _FakeSource implements ListingSource {

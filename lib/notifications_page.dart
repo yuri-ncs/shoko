@@ -210,7 +210,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                     child: SizedBox(
                                       width: 34,
                                       height: 48,
-                                      child: coverImage(n.coverUrl, n.cover),
+                                      child: coverImage(
+                                        n.coverUrl,
+                                        n.cover,
+                                        n.source,
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(width: 12),

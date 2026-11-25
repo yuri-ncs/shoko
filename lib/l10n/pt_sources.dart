@@ -22,7 +22,6 @@ const ptSources = <String, String>{
   'VERSION {version} USES': 'A VERSÃO {version} USA',
   'Update to version {version}': 'Atualizar para a versão {version}',
   'Remove source': 'Remover fonte',
-  'Novels · {lang} · built into the app': 'Novels · {lang} · já vem no app',
   'Froze the app and was turned off': 'Travou o app e foi desligada',
   'Version {version} available': 'Versão {version} disponível',
   'Active · version {version}': 'Ativa · versão {version}',
@@ -33,7 +32,8 @@ const ptSources = <String, String>{
   'Check for updates': 'Procurar atualizações',
   'Shoko does not ship with third-party sources. You add your own by the repository address — and their content is the responsibility of whoever maintains them.':
       'O Shoko não vem com fontes de terceiros. Você adiciona as suas pelo endereço do repositório — e o conteúdo delas é responsabilidade de quem as mantém.',
-  'INCLUDED': 'INCLUÍDAS',
+  'No source installed yet. Shoko reads novels through sources you add: each one teaches it a site.':
+      'Nenhuma fonte instalada ainda. O Shoko lê as novels por fontes que você adiciona: cada uma ensina um site a ele.',
   'ADDED BY YOU': 'ADICIONADAS POR VOCÊ',
   'drag to prioritize': 'arraste para priorizar',
   'Add source': 'Adicionar fonte',

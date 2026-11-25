@@ -123,7 +123,7 @@ class _HomePageState extends State<HomePage> {
                     child: SizedBox(
                       width: 64,
                       height: 92,
-                      child: coverImage(n.coverUrl, n.cover),
+                      child: coverImage(n.coverUrl, n.cover, n.source),
                     ),
                   ),
                   SizedBox(width: 14),
@@ -262,7 +262,7 @@ class _HomePageState extends State<HomePage> {
               child: SizedBox(
                 width: 46,
                 height: 66,
-                child: coverImage(n.coverUrl, n.cover),
+                child: coverImage(n.coverUrl, n.cover, n.source),
               ),
             ),
             SizedBox(width: 14),

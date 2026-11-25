@@ -1,10 +1,6 @@
-import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:shoko/backup_page.dart' show autoBackupDue;
 import 'package:shoko/checker.dart';
 import 'package:shoko/db.dart';
@@ -13,8 +9,7 @@ import 'package:shoko/source.dart';
 import 'package:shoko/sources.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-String ch(String slug, int n) =>
-    'https://freewebnovel.com/novel/$slug/chapter-$n';
+String ch(String slug, int n) => 'https://site.example/novel/$slug/chapter-$n';
 List<ChapterRef> refs(String slug, int to) => [
   for (var n = 1; n <= to; n++) ChapterRef('C$n', ch(slug, n)),
 ];
@@ -22,11 +17,11 @@ List<ChapterRef> refs(String slug, int to) => [
 void main() {
   sqfliteFfiInit();
   late Db db;
+  late _Site web; // the made-up site the novels below come from
+  late SourceRegistry reg;
   late Map<String, int> site; // slug -> total chapters on the "site"
   late Set<String> blocked, crash;
   late Map<String, int> lag; // chapters the index does not list yet
-  late int requests;
-  late MockClient client;
   final t0 = DateTime.fromMillisecondsSinceEpoch(1000000);
   final t1 = DateTime.fromMillisecondsSinceEpoch(2000000);
 
@@ -41,68 +36,32 @@ void main() {
 
   setUp(() async {
     db = await Db.open(path: inMemoryDatabasePath, factory: databaseFactoryFfi);
-    site = {};
-    blocked = {};
-    crash = {};
-    lag = {};
-    requests = 0;
-    client = MockClient((r) async {
-      requests++;
-      final slug = r.url.pathSegments[1];
-      if (blocked.contains(slug)) {
-        return http.Response(
-          File('test/fixtures/challenge.html').readAsStringSync(),
-          200,
-        );
-      }
-      if (crash.contains(slug)) throw Exception('boom');
-      if (r.url.pathSegments.length == 3) {
-        return http.Response(
-          '<span class="chapter">C</span><div id="article"><p>text of ${r.url.pathSegments[2]}</p></div>',
-          200,
-        );
-      }
-      final total = site[slug]!;
-      if (r.url.queryParameters['ajax'] == 'chapters') {
-        final indexed = total - (lag[slug] ?? 0);
-        return http.Response(
-          jsonEncode({
-            'code': 200,
-            'totalPage': 1,
-            'html': [
-              for (var n = 1; n <= indexed; n++)
-                '<li><a href="/novel/$slug/chapter-$n">C$n</a></li>',
-            ].join(),
-          }),
-          200,
-        );
-      }
-      return http.Response(
-        '<h1 class="tit">$slug</h1>'
-        '<meta property="og:novel:lastest_chapter_url" content="${ch(slug, total)}">',
-        200,
-      );
-    });
+    web = _Site();
+    reg = SourceRegistry()..set([web], {web.id});
+    site = web.total;
+    blocked = web.blocked;
+    crash = web.crash;
+    lag = web.lag;
   });
   tearDown(() => db.close());
 
   test('no change: 0, one request, marks as checked', () async {
     site['a'] = 5;
     final n = await add('a', 5);
-    expect(await checkNovel(db, n, client: client, now: t1), 0);
-    expect(requests, 1);
+    expect(await checkNovel(db, n, source: web, now: t1), 0);
+    expect(web.requests, 1);
     expect((await db.novel(n.id))!.checkedAt, t1);
   });
 
   test('new chapters are counted only once', () async {
     site['a'] = 7;
     final n = await add('a', 5);
-    expect(await checkNovel(db, n, client: client, now: t1), 2);
+    expect(await checkNovel(db, n, source: web, now: t1), 2);
     expect((await db.novel(n.id))!.unread, 7);
     // Second check with the stale row (race between manual and daily).
-    expect(await checkNovel(db, n, client: client, now: t1), 0);
+    expect(await checkNovel(db, n, source: web, now: t1), 0);
     expect(
-      await checkNovel(db, (await db.novel(n.id))!, client: client, now: t1),
+      await checkNovel(db, (await db.novel(n.id))!, source: web, now: t1),
       0,
     );
   });
@@ -112,7 +71,7 @@ void main() {
     blocked.add('a');
     final n = await add('a', 5);
     await expectLater(
-      checkNovel(db, n, client: client, now: t1),
+      checkNovel(db, n, source: web, now: t1),
       throwsA(isA<FetchException>()),
     );
     final after = (await db.novel(n.id))!;
@@ -127,7 +86,7 @@ void main() {
     blocked.add('a');
     await add('a', 5);
     final b = await add('b', 5);
-    final r = await checkAll(db, client: client, gap: Duration.zero);
+    final r = await checkAll(db, registry: reg, gap: Duration.zero);
     expect(r.failed, 1);
     expect(r.added.map((k, v) => MapEntry(k.id, v)), {b.id: 1});
   });
@@ -152,7 +111,7 @@ void main() {
     final told = <String, int>{};
     final r = await checkAll(
       db,
-      client: client,
+      registry: reg,
       gap: Duration.zero,
       onNew: (n, c) async => told[n.slug] = c,
     );
@@ -166,11 +125,11 @@ void main() {
       site['a'] = 7;
       lag['a'] = 1;
       final n = await add('a', 5);
-      expect(await checkNovel(db, n, client: client, now: t1), 1);
+      expect(await checkNovel(db, n, source: web, now: t1), 1);
       expect((await db.novel(n.id))!.latestUrl, ch('a', 5));
       lag['a'] = 0;
       expect(
-        await checkNovel(db, (await db.novel(n.id))!, client: client, now: t1),
+        await checkNovel(db, (await db.novel(n.id))!, source: web, now: t1),
         1,
       );
       expect((await db.novel(n.id))!.latestUrl, ch('a', 7));
@@ -181,7 +140,7 @@ void main() {
     site['a'] = 7;
     final n = await add('a', 5);
     await db.openChapter(n.id, 5);
-    await checkAll(db, client: client, gap: Duration.zero);
+    await checkAll(db, registry: reg, gap: Duration.zero);
     expect((await db.chapter(n.id, 6))!.content, 'text of chapter-6');
     expect((await db.chapter(n.id, 7))!.content, 'text of chapter-7');
     expect((await db.chapter(n.id, 5))!.content, isNull);
@@ -196,7 +155,7 @@ void main() {
         n.id,
         afterOrd: 0,
         limit: 3,
-        client: client,
+        registry: reg,
         gap: Duration.zero,
       ),
       3,
@@ -209,7 +168,7 @@ void main() {
         n.id,
         afterOrd: 0,
         limit: 3,
-        client: client,
+        registry: reg,
         gap: Duration.zero,
       ),
       0,
@@ -231,7 +190,7 @@ void main() {
         db,
         n.id,
         afterOrd: 4,
-        client: client,
+        registry: reg,
         gap: Duration.zero,
         translate: fake,
       );
@@ -249,7 +208,7 @@ void main() {
         db,
         n.id,
         afterOrd: 5,
-        client: client,
+        registry: reg,
         gap: Duration.zero,
         translate: broken,
       ),
@@ -263,7 +222,7 @@ void main() {
     site['a'] = 7;
     final n = await add('a', 5);
     await db.openChapter(n.id, 5);
-    await checkAll(db, client: client, gap: Duration.zero);
+    await checkAll(db, registry: reg, gap: Duration.zero);
     final events = await db.events();
     expect(events.map((e) => (e.kind, e.body)).toSet(), {
       ('chapters', '2 new chapters'),
@@ -433,6 +392,62 @@ void main() {
     );
     expect(await db.chapters(id), isEmpty);
   });
+}
+
+/// A made-up site behind the source contract: novels by slug, each with a
+/// number of chapters, and the ways a site fails.
+class _Site implements Source {
+  final total = <String, int>{}; // slug -> chapters the novel has
+  final blocked = <String>{}, crash = <String>{};
+  final lag = <String, int>{}; // chapters the index does not list yet
+  int requests = 0;
+
+  @override
+  String get id => legacySourceId; // what novels get when none is given
+  @override
+  String get name => 'site';
+  @override
+  String get lang => 'en';
+
+  void _ask(String slug) {
+    requests++;
+    if (blocked.contains(slug)) {
+      throw const FetchException('verification', blocked: true);
+    }
+    if (crash.contains(slug)) throw Exception('boom');
+  }
+
+  @override
+  Future<NovelInfo> novel(String key) async {
+    _ask(key);
+    return NovelInfo(key, key, '', ch(key, total[key]!));
+  }
+
+  @override
+  Future<List<ChapterRef>> chapters(String key, {String? afterUrl}) async {
+    _ask(key);
+    final all = refs(key, total[key]! - (lag[key] ?? 0));
+    if (afterUrl == null) return all;
+    final i = all.indexWhere((c) => c.url == afterUrl);
+    if (i < 0) {
+      throw const ParseException(
+        'last known chapter is no longer in the index',
+      );
+    }
+    return all.sublist(i + 1);
+  }
+
+  @override
+  Future<ChapterContent> chapter(String url) async {
+    final parts = Uri.parse(url).pathSegments;
+    _ask(parts[1]);
+    return ChapterContent('C', 'text of ${parts[2]}');
+  }
+
+  @override
+  Future<List<SearchResult>> search(String query) async => const [];
+  @override
+  Future<Uint8List?> cover(String url) async => null;
 }
 
 /// Source that hands the chapter list over two chapters at a time: the oldest

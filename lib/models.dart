@@ -7,7 +7,7 @@ class SearchResult {
     this.slug,
     this.title,
     this.coverUrl, {
-    this.sourceId = 'freewebnovel',
+    required this.sourceId,
   });
 }
 
@@ -55,12 +55,6 @@ class ChapterRef {
   /// When the chapter came out, if the source gives it in the list.
   final DateTime? date;
   const ChapterRef(this.title, this.url, {this.date});
-}
-
-class IndexPage {
-  final List<ChapterRef> chapters;
-  final int totalPage;
-  const IndexPage(this.chapters, this.totalPage);
 }
 
 class ChapterContent {

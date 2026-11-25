@@ -297,7 +297,11 @@ class _UpdatesPageState extends State<UpdatesPage> {
                           child: SizedBox(
                             width: 40,
                             height: 56,
-                            child: coverImage(e.key.coverUrl, e.key.cover),
+                            child: coverImage(
+                              e.key.coverUrl,
+                              e.key.cover,
+                              e.key.source,
+                            ),
                           ),
                         ),
                         SizedBox(width: 14),

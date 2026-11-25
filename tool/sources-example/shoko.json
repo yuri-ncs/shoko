@@ -2,13 +2,13 @@
   "name": "Shoko example",
   "sources": [
     {
-      "id": "example/freewebnovel",
-      "name": "freewebnovel (example script)",
+      "id": "freewebnovel",
+      "name": "freewebnovel.com",
       "lang": "en",
-      "version": 4,
+      "version": 5,
       "origins": ["https://freewebnovel.com"],
       "script": "freewebnovel.js",
-      "sha256": "4232d4fb8f5ab8e461a9436dd818f54cbdabfe79e0a4888ae400f1ef8ebf4e2c"
+      "sha256": "9cdd2fdda1fc106346d945eb3fc166f07c1ba0c71dd80083c3aa275ea13ad002"
     }
   ]
 }

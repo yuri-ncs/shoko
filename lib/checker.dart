@@ -5,15 +5,11 @@ import 'dart:convert';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:http/http.dart' as http;
 import 'package:workmanager/workmanager.dart';
 
 import 'db.dart';
-import 'freewebnovel.dart';
 import 'l10n.dart';
-import 'browser_client.dart';
 import 'models.dart';
-import 'session.dart';
 import 'source.dart';
 import 'sources.dart';
 import 'theme.dart' show notificationsEnabledKey;
@@ -22,18 +18,9 @@ import 'translator.dart';
 const _dailyTask = 'daily-check';
 
 /// The source of [novel]. Throws [SourceMissing] if it is no longer installed.
-/// [client] only exists for the built-in source's tests.
-Source sourceOf(
-  NovelRow novel, {
-  http.Client? client,
-  SourceRegistry? registry,
-}) {
-  if (client != null && novel.source == builtinSourceId) {
-    return FreewebnovelSource(client: client);
-  }
-  return (registry ?? sourceRegistry).byId(novel.source) ??
-      (throw SourceMissing(novel.source));
-}
+Source sourceOf(NovelRow novel, {SourceRegistry? registry}) =>
+    (registry ?? sourceRegistry).byId(novel.source) ??
+    (throw SourceMissing(novel.source));
 
 /// Novels from a source already in the language chapters are translated
 /// into ([to]) need no translation: it doesn't run for them.
@@ -116,11 +103,10 @@ Future<void> loadChapterList(
 Future<int> checkNovel(
   Db db,
   NovelRow novel, {
-  http.Client? client,
   DateTime? now,
   Source? source,
 }) async {
-  final src = source ?? sourceOf(novel, client: client);
+  final src = source ?? sourceOf(novel);
   final info = await src.novel(novel.slug);
   await db.saveMeta(novel.id, info);
   // The first chapter list never finished arriving (no connection, app
@@ -206,7 +192,6 @@ Future<int> downloadChapters(
   int novelId, {
   required int afterOrd,
   int limit = 20,
-  http.Client? client,
   Duration gap = const Duration(seconds: 1),
   Future<String> Function(String text)? translate,
   SourceRegistry? registry,
@@ -217,7 +202,7 @@ Future<int> downloadChapters(
   if (novel == null) return 0;
   final Source src;
   try {
-    src = sourceOf(novel, client: client, registry: registry);
+    src = sourceOf(novel, registry: registry);
   } on SourceMissing {
     return 0; // "no source" novel: nowhere to download from
   }
@@ -313,7 +298,6 @@ class CheckResult {
 /// the next: if the check aborts later, its notification has already gone out.
 Future<CheckResult> checkAll(
   Db db, {
-  http.Client? client,
   Duration gap = const Duration(seconds: 2),
   Future<void> Function(NovelRow novel, int count)? onNew,
   void Function(int done, int total)? onProgress,
@@ -344,7 +328,7 @@ Future<CheckResult> checkAll(
   for (final (i, novel) in novels.indexed) {
     final Source src;
     try {
-      src = sourceOf(novel, client: client, registry: registry);
+      src = sourceOf(novel, registry: registry);
     } on SourceMissing {
       missing++;
       onProgress?.call(i + 1, novels.length);
@@ -379,7 +363,6 @@ Future<CheckResult> checkAll(
             novel.id,
             afterOrd: novel.pointerOrd,
             limit: next,
-            client: client,
             gap: gap,
             translate: await autoTranslator(db),
             registry: registry,
@@ -498,7 +481,6 @@ Future<void> notificationAction(NotificationResponse r) async {
     } else if (r.actionId == 'download') {
       final novel = await db.novel(id);
       if (novel == null) return;
-      httpClient = SiteClient.forApp(await customUserAgent(db));
       await downloadChapters(db, id, afterOrd: novel.pointerOrd);
     }
     await _plugin.cancel(id: id);
@@ -781,7 +763,6 @@ void callbackDispatcher() {
     await loadSources(db);
     try {
       await initNotifications();
-      httpClient = SiteClient.forApp(await customUserAgent(db));
       final r = await checkAll(
         db,
         onNew: (n, c) => notifyIfAllowed(db, n, c),

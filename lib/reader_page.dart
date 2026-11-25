@@ -47,7 +47,7 @@ class ReaderPage extends StatefulWidget {
 
 class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   ChapterRow? _chapter, _next;
-  String _novelTitle = '', _coverUrl = '', _error = '';
+  String _novelTitle = '', _coverUrl = '', _source = '', _error = '';
   String _chapterUrl = ''; // for "Open in browser" when the source fails
   Uint8List? _cover;
   Gap? _gapAhead; // first gap after this chapter, if the detector is on
@@ -262,6 +262,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _chapter = chapter;
         _novelTitle = novel?.title ?? '';
         _coverUrl = novel?.coverUrl ?? '';
+        _source = novel?.source ?? '';
         _cover = novel?.cover;
         _next = next;
         _hasNext = next != null;
@@ -1367,7 +1368,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   child: SizedBox(
                     width: 56,
                     height: 80,
-                    child: coverImage(_coverUrl, _cover),
+                    child: coverImage(_coverUrl, _cover, _source),
                   ),
                 ),
                 SizedBox(width: 14),

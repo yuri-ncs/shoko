@@ -34,14 +34,19 @@ is the chapter number the reader is at (1 when starting), the same in every
 step: hand over what is around it first. It returns
 
 ```js
-{ steps, first, total, chapters: [{ title, url, date }] }
+{ steps, first, total, guessed, chapters: [{ title, url, date }] }
 ```
 
 - `steps`: how many pieces there are (the app stops after that many calls);
 - `first`: the number of the first chapter of this piece, counting from 1 at
   the oldest; `chapters` is in ascending order from it;
 - `total`: how many chapters the novel has, if you know it (optional; the app
-  shows it while the list arrives).
+  shows it while the list arrives);
+- `guessed`: `true` for a piece you worked out instead of reading (optional).
+  On a site where a chapter's address is its number, the whole list can be
+  built from the novel's page in one request, with placeholder titles. A
+  guessed piece only fills what is missing; the pieces that follow, read from
+  the site, replace its titles and any address it got wrong.
 
 The pieces can come in any order. A good one is the oldest chapters first (so
 reading can start), then the newest (the top of the list), then the pages
@@ -49,6 +54,10 @@ around `near`. Each step has two minutes to answer, so a script can wait its
 turn when the site limits how fast it is asked: pace the requests rather than
 run into the limit. `chapters` is still required: the app uses it to look for new
 chapters. See `tool/sources/ranobes/ranobes.js` for an example.
+
+Optional: `fromUrl(url)`, which returns the `key` of the novel a page address
+is about, or `null`. With it the reader can add a novel by pasting its link
+in Explore. It is only called with addresses from the source's own `origins`.
 
 Optional, in `chapters` (per item) and in `chapter`: `date`, when the chapter
 came out — ISO 8601 text (`2026-03-04T10:00:00Z`) or milliseconds since 1970.
@@ -94,7 +103,6 @@ doesn't register them simply doesn't appear there.
 
 - **`id`**: unique and stable. Use `maintainer/site`. Never
   change it after publishing: the novels in the library point to it.
-  `freewebnovel` is reserved for the app.
 - **`origins`**: the sites the source uses, HTTPS only, no path. The first one
   is the page where the script runs. Declare the minimum: the owner sees this
   list before installing.

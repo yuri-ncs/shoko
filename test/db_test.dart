@@ -109,18 +109,29 @@ void main() {
       sha256: 'abc',
       repoUrl: 'https://repo.example/shoko.json',
     );
+    // The app ships with no source: the list starts empty.
+    expect(await db.sources(), isEmpty);
+    await db.saveSource(
+      const SourceRow(
+        id: 'other/site-y',
+        name: 'Site Y',
+        lang: 'en',
+        origins: ['https://site-y.example'],
+        version: 1,
+      ),
+      'registerSource({})',
+    );
     await db.saveSource(row, 'registerSource({})');
     var all = await db.sources();
-    expect(all.map((s) => s.id), ['freewebnovel', 'someone/site-x']);
-    expect(all.last.builtin, isFalse);
+    expect(all.map((s) => s.id), ['other/site-y', 'someone/site-x']);
     expect(all.last.origins, ['https://site-x.example']);
     expect(await db.sourceScript('someone/site-x'), 'registerSource({})');
-    expect(await db.sourceScript('freewebnovel'), isNull);
+    expect(await db.sourceScript('nobody/nothing'), isNull);
 
-    await db.reorderSources(['someone/site-x', 'freewebnovel']);
-    await db.setSourceEnabled('freewebnovel', false);
+    await db.reorderSources(['someone/site-x', 'other/site-y']);
+    await db.setSourceEnabled('other/site-y', false);
     all = await db.sources();
-    expect(all.map((s) => s.id), ['someone/site-x', 'freewebnovel']);
+    expect(all.map((s) => s.id), ['someone/site-x', 'other/site-y']);
     expect(all.last.enabled, isFalse);
 
     // Updating the source swaps script and version, but not position or switch.
@@ -142,9 +153,9 @@ void main() {
     );
     expect(await db.sourceScript('someone/site-x'), 'new');
 
-    expect(await db.deleteSource('freewebnovel'), isFalse); // built-in stays
+    expect(await db.deleteSource('nobody/nothing'), isFalse);
     expect(await db.deleteSource('someone/site-x'), isTrue);
-    expect((await db.sources()).single.id, 'freewebnovel');
+    expect((await db.sources()).single.id, 'other/site-y');
   });
 
   test('backup carries each novel source and the installed sources', () async {
@@ -187,10 +198,7 @@ void main() {
       'freewebnovel',
       'someone/site-x',
     });
-    expect((await other.sources()).map((s) => s.id), [
-      'freewebnovel',
-      'someone/site-x',
-    ]);
+    expect((await other.sources()).map((s) => s.id), ['someone/site-x']);
     expect(await other.sourceScript('someone/site-x'), 'registerSource({})');
     expect(await other.importData(data, t1), 0); // repeating does not duplicate
 
@@ -745,10 +753,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
       }, DateTime(2026));
       expect(added, 0);
       // Reading the sources still works, and only the good one got in.
-      expect((await db.sources()).map((s) => s.id), [
-        'freewebnovel',
-        'good/source',
-      ]);
+      expect((await db.sources()).map((s) => s.id), ['good/source']);
     },
   );
 

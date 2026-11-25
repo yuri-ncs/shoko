@@ -1,7 +1,4 @@
-import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shoko/freewebnovel.dart';
 import 'package:shoko/gaps.dart';
 
 List<(int, String)> chapters(List<String> titles) => [
@@ -71,16 +68,16 @@ void main() {
     );
   });
 
-  test(
-    'real site index (titles "Chapter 75: Ch 70") raises no false alarm',
-    () {
-      final index = parseIndexJson(
-        File('test/fixtures/index_all.json').readAsStringSync(),
-      ).chapters;
-      expect(
-        findGaps([for (final (i, c) in index.indexed) (i + 1, c.title)]),
-        isEmpty,
-      );
-    },
-  );
+  test('titles that carry two numbers ("Chapter 75: Ch 70") raise no false '
+      'alarm', () {
+    // Seen on a real site: the title repeats an older numbering after the
+    // chapter's own, and the two drift apart along the novel.
+    expect(
+      findGaps([
+        for (var n = 1; n <= 75; n++)
+          (n, 'Chapter $n: Ch ${n <= 40 ? n : n - 5}'),
+      ]),
+      isEmpty,
+    );
+  });
 }

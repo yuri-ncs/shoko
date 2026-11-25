@@ -9,7 +9,6 @@ import 'package:crypto/crypto.dart';
 
 import 'l10n.dart';
 import 'models.dart';
-import 'sources.dart' show builtinSourceId;
 
 class RepoException implements Exception {
   final String message;
@@ -66,11 +65,6 @@ Repo parseRepo(String json, Uri from) {
     for (final s in list) {
       final id = (s['id'] as String).trim();
       if (id.isEmpty) throw RepoException(t('source without an id'));
-      if (id == builtinSourceId) {
-        throw RepoException(
-          t('the id "{id}" is reserved for the app', {'id': id}),
-        );
-      }
       if (!seen.add(id)) {
         throw RepoException(
           t('repeated id in the repository: {id}', {'id': id}),
@@ -242,9 +236,9 @@ List<ChapterRef> checkChapters(Object? raw, List<String> origins) {
 }
 
 /// One piece of a chapter list, from the optional `chapterPage` operation:
-/// `{ steps, first, chapters, total }`. [steps] is how many pieces there are,
-/// `first` the number (1 = the oldest) of the piece's first chapter.
-({int steps, int first, int? total, List<ChapterRef> chapters})
+/// `{ steps, first, chapters, total, guessed }`. [steps] is how many pieces
+/// there are, `first` the number (1 = the oldest) of the piece's first chapter.
+({int steps, int first, int? total, bool guessed, List<ChapterRef> chapters})
 checkChapterPage(Object? raw, List<String> origins) {
   final m = _object(raw);
   int number(String field, {bool optional = false}) {
@@ -263,6 +257,7 @@ checkChapterPage(Object? raw, List<String> origins) {
     steps: number('steps'),
     first: number('first'),
     total: total == 0 ? null : total,
+    guessed: m['guessed'] == true,
     chapters: checkChapters(m['chapters'], origins),
   );
 }
@@ -306,7 +301,7 @@ bool installedSourceOk({
   required String script,
   required String? sha256Hex,
 }) {
-  if (id.trim().isEmpty || id == builtinSourceId || sha256Hex == null) {
+  if (id.trim().isEmpty || sha256Hex == null) {
     return false;
   }
   try {

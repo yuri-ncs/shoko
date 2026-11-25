@@ -7,7 +7,21 @@ a file from the device". The guide to writing one is in
 
 | Source | File | Site | Language |
 |---|---|---|---|
+| freewebnovel | [`../sources-example/freewebnovel.js`](../sources-example/freewebnovel.js) | freewebnovel.com | English |
 | Ranobes | `ranobes/ranobes.js` | ranobes.top | English |
+
+## freewebnovel
+
+- Search, Popular, Latest, novel page, chapters and reading; adding a novel
+  by pasting its link.
+- It is also the example the guide points to, so it lives in
+  `tool/sources-example/` together with its repository file.
+- A novel opens whole with one request: the chapter list is worked out from
+  the novel's own page (a chapter's address is its number) and the site's
+  index, read slowly afterwards, fills in the titles.
+- Its id is plain `freewebnovel`: the app's own code used to read this site,
+  and novels added back then carry that id. They work again once this file is
+  installed.
 
 ## Ranobes
 

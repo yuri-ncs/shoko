@@ -1,74 +1,17 @@
 import 'dart:convert';
-import 'dart:typed_data';
-
-import 'package:http/http.dart' as http;
 
 import 'db.dart';
-import 'freewebnovel.dart' as fwn;
 import 'l10n.dart';
 import 'models.dart';
 import 'script_source.dart';
 import 'session.dart' show customUserAgent;
 import 'source.dart';
 
-/// Id of the built-in source; reserved (no repository may use it).
-const builtinSourceId = 'freewebnovel';
-
-/// The built-in source: the code the app always had, behind the contract.
-class FreewebnovelSource implements Source, ListingSource, PagedSource {
-  /// Only tests pass a client; in the app the global `httpClient` is used.
-  final http.Client? client;
-  const FreewebnovelSource({this.client});
-
-  @override
-  String get id => builtinSourceId;
-  @override
-  String get name => 'freewebnovel.com';
-  @override
-  String get lang => 'en';
-
-  @override
-  Future<List<SearchResult>> search(String query) =>
-      fwn.search(query, client: client);
-
-  @override
-  Future<List<SearchResult>?> list(String kind) =>
-      fwn.fetchList(kind, client: client);
-
-  @override
-  Future<NovelInfo> novel(String key) => fwn.fetchNovel(key, client: client);
-
-  @override
-  Future<List<ChapterRef>> chapters(String key, {String? afterUrl}) =>
-      afterUrl == null
-      ? fwn.fetchAllChapters(key, client: client)
-      : fwn.fetchNewChapters(key, afterUrl, client: client);
-
-  @override
-  Stream<ChapterPage> chapterPages(String key, {int near = 1}) =>
-      fwn.fetchChapterPages(key, client: client);
-
-  @override
-  Future<ChapterContent> chapter(String url) =>
-      fwn.fetchChapter(url, client: client);
-
-  @override
-  Future<Uint8List?> cover(String url) async {
-    if (url.isEmpty) return null;
-    try {
-      final r = await (client ?? fwn.httpClient).get(Uri.parse(url));
-      return r.statusCode == 200 ? r.bodyBytes : null;
-    } on Exception {
-      return null;
-    }
-  }
-}
-
 /// The installed sources. Loaded from the database when the app opens and in
 /// the background task.
 class SourceRegistry {
-  var _all = <Source>[const FreewebnovelSource()];
-  var _enabled = <String>{builtinSourceId};
+  var _all = <Source>[];
+  var _enabled = <String>{};
 
   /// [all] in priority order; [enabledIds] are the ones included in search.
   void set(List<Source> all, Set<String> enabledIds) {
@@ -117,7 +60,6 @@ Future<void> loadSources(Db db) async {
 }
 
 Future<Source?> _build(Db db, SourceRow row) async {
-  if (row.builtin) return const FreewebnovelSource();
   if ((await stuckSources(db)).contains(row.id)) return null;
   final script = await db.sourceScript(row.id);
   if (script == null || row.origins.isEmpty) return null;
@@ -159,11 +101,11 @@ Future<void> markStuck(Db db, SourceRow row, {bool stuck = true}) async {
 }
 
 /// Where to solve a source's browser check.
-String sourceOrigin(String? sourceId, {SourceRegistry? registry}) {
+String? sourceOrigin(String? sourceId, {SourceRegistry? registry}) {
   final source = sourceId == null
       ? null
       : (registry ?? sourceRegistry).byId(sourceId);
-  return source is ScriptSource ? source.origin : fwn.baseUrl;
+  return source is ScriptSource ? source.origin : null;
 }
 
 /// What a source answered to the search: results, or the reason it failed.

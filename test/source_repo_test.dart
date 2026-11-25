@@ -62,14 +62,6 @@ void main() {
         ),
         contains('id'),
       );
-      expect(
-        why(
-          _repo([
-            _source({'id': 'freewebnovel'}),
-          ]),
-        ),
-        contains('reserved'),
-      );
       expect(why(_repo([_source(), _source()])), contains('repeated'));
       expect(
         why(
@@ -248,7 +240,7 @@ void main() {
       Uri.parse('https://my.example/sources/shoko.json'),
     );
     final s = repo.sources.single;
-    expect(s.id, 'example/freewebnovel');
+    expect(s.id, 'freewebnovel');
     expect(s.origins, ['https://freewebnovel.com']);
     // Relative path: the script lives next to the .json, wherever that is.
     expect(
@@ -335,13 +327,12 @@ registerSource({});
       // The sha256 is that of the file itself: the source is stored with it.
       expect(scriptMatches(script, s.sha256), isTrue);
 
-      // No header, missing field, non-HTTPS origin and reserved id: rejected.
+      // No header, missing field and non-HTTPS origin: rejected.
       for (final bad in [
         'registerSource({});',
         script.replaceFirst(RegExp(r'// @id.*\n'), ''),
         script.replaceFirst('// @version 3', '// @version three'),
         script.replaceFirst('https://site-x.example', 'http://site-x.example'),
-        script.replaceFirst('someone/site-x', 'freewebnovel'),
       ]) {
         expect(
           () => parseSourceFile(bad, 'site-x.js'),
@@ -421,7 +412,6 @@ registerSource({});
     for (final f in files) {
       final name = f.uri.pathSegments.last;
       final source = parseSourceFile(f.readAsStringSync(), name).sources.single;
-      expect(source.id, isNot('freewebnovel'), reason: name);
       expect(source.origins, isNotEmpty, reason: name);
     }
   });

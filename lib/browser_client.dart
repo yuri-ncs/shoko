@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:webview_flutter/webview_flutter.dart';
 
-import 'freewebnovel.dart' show baseUrl;
 import 'l10n.dart';
 
 /// Default User-Agent of the device's WebView: what goes to the site when the
@@ -27,7 +26,7 @@ String? _originOf(String url) {
 }
 
 /// Invisible page opened on a site, with a channel for the JavaScript there
-/// to answer the app. It's the basis of [BrowserClient] and of script sources.
+/// to answer the app. It's what script sources run on.
 class HiddenPage {
   final Uri url;
 
@@ -149,122 +148,3 @@ fetch(${jsonEncode(url)}, $options)
     Shoko.postMessage(JSON.stringify({id: $id, status: r.status, body: btoa(s)}));
   })
   .catch((e) => Shoko.postMessage(JSON.stringify({id: $id, error: String(e)})));''';
-
-/// HTTP client that makes each request with `fetch()` inside an invisible
-/// WebView opened on the site itself. What talks to the site is a real
-/// browser, with its cookies (the same ones as the verification screen).
-class BrowserClient extends http.BaseClient {
-  /// Empty = default User-Agent of the device's WebView.
-  final String customUserAgent;
-  BrowserClient(this.customUserAgent)
-    : _page = HiddenPage(Uri.parse('$baseUrl/robots.txt'), customUserAgent);
-
-  final HiddenPage _page;
-
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    // The browser doesn't allow (or need) setting these two headers.
-    final headers = {...request.headers}
-      ..removeWhere(
-        (k, _) => const {'user-agent', 'cookie'}.contains(k.toLowerCase()),
-      );
-    final options = jsonEncode({
-      'method': request.method,
-      'headers': headers,
-      'credentials': 'include',
-      if (request is http.Request && request.method != 'GET')
-        'body': request.body,
-    });
-    final Map<String, dynamic> data;
-    try {
-      data = await _page.eval(
-        (id) => fetchJs(id, request.url.toString(), options),
-        timeout: const Duration(seconds: 30),
-      );
-    } on http.ClientException catch (e) {
-      throw http.ClientException(e.message, request.url);
-    }
-    if (data['error'] != null) {
-      // Network failure or wrong origin page (e.g. app opened without
-      // internet): reload before the next request.
-      _page.reset();
-      throw http.ClientException('${data['error']}', request.url);
-    }
-    return http.StreamedResponse(
-      Stream.value(base64Decode(data['body'] as String)),
-      data['status'] as int,
-      request: request,
-    );
-  }
-}
-
-/// What the app says it is when it talks to the site directly. The site
-/// refuses a connection that claims to be a browser without being one (the
-/// User-Agent says Chrome, the connection isn't Chrome's); an honest name goes
-/// through.
-const directUserAgent = 'Shoko/1.0';
-
-/// The client the app uses with the site: a plain connection first, and the
-/// hidden browser ([BrowserClient]) only when the site refuses it or answers
-/// with a verification page. The browser costs more (a WebView to open, every
-/// body carried over as text) and doesn't always start in the background task.
-class SiteClient extends http.BaseClient {
-  final http.Client direct, browser;
-
-  /// After a refusal the plain connection isn't tried again for this long.
-  final Duration coolOff;
-  SiteClient({
-    required this.direct,
-    required this.browser,
-    this.coolOff = const Duration(minutes: 10),
-  });
-
-  /// The client of the app itself; [customUserAgent] is for the browser.
-  factory SiteClient.forApp(String customUserAgent) => SiteClient(
-    direct: http.Client(),
-    browser: BrowserClient(customUserAgent),
-  );
-
-  DateTime _refusedAt = DateTime(0);
-
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    if (DateTime.now().difference(_refusedAt) >= coolOff) {
-      final plain = http.Request(request.method, request.url)
-        ..headers.addAll(request.headers)
-        ..headers['User-Agent'] = directUserAgent;
-      if (request is http.Request && request.method != 'GET') {
-        plain.bodyBytes = request.bodyBytes;
-      }
-      try {
-        final got = await http.Response.fromStream(await direct.send(plain));
-        // 403/503 or Cloudflare's page: the site wants a browser. The same
-        // signs fetchHtml looks for, so what gets there is a real answer.
-        final refused =
-            got.statusCode == 403 ||
-            got.statusCode == 503 ||
-            got.body.contains('<title>Just a moment') ||
-            got.body.contains('cf-challenge');
-        if (!refused) {
-          return http.StreamedResponse(
-            Stream.value(got.bodyBytes),
-            got.statusCode,
-            headers: got.headers,
-            request: request,
-          );
-        }
-      } on Exception {
-        // No answer this way (network, TLS): the browser gets its try, and
-        // its error is the one reported.
-      }
-      _refusedAt = DateTime.now();
-    }
-    return browser.send(request);
-  }
-
-  @override
-  void close() {
-    direct.close();
-    browser.close();
-  }
-}

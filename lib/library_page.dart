@@ -29,10 +29,7 @@ const _sortReversedKey = 'lib_sort_reversed'; // '1' flips the "Sort by" order
 final _covers = <String, Future<Uint8List?>>{};
 
 /// The cover comes via the novel's source (each source fetches its own site).
-Future<Uint8List?> loadCover(
-  String url, {
-  String source = builtinSourceId,
-}) async {
+Future<Uint8List?> loadCover(String url, {required String source}) async {
   if (url.isEmpty) return null;
   try {
     return await sourceRegistry.byId(source)?.cover(url);
@@ -53,11 +50,8 @@ Widget _image(Uint8List? bytes) => bytes == null
       );
 
 /// Cover image, at whatever size the parent gives. With [saved], no network.
-Widget coverImage(
-  String url, [
-  Uint8List? saved,
-  String source = builtinSourceId,
-]) => saved != null || url.isEmpty
+Widget coverImage(String url, Uint8List? saved, String source) =>
+    saved != null || url.isEmpty
     ? _image(saved)
     : FutureBuilder<Uint8List?>(
         future: _covers[url] ??= loadCover(url, source: source),
@@ -65,9 +59,9 @@ Widget coverImage(
       );
 
 /// Small list cover (radius 5, as in the design).
-Widget cover(String url, [Uint8List? saved]) => ClipRRect(
+Widget cover(String url, Uint8List? saved, String source) => ClipRRect(
   borderRadius: BorderRadius.circular(5),
-  child: SizedBox(width: 40, height: 60, child: coverImage(url, saved)),
+  child: SizedBox(width: 40, height: 60, child: coverImage(url, saved, source)),
 );
 
 /// Library tab (screens 03, 20 and 24): shelves, cover grid and multi-select.
@@ -533,7 +527,7 @@ class _LibraryPageState extends State<LibraryPage> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      coverImage(n.coverUrl, n.cover),
+                      coverImage(n.coverUrl, n.cover, n.source),
                       if (_selecting)
                         // Checked = dimmed, with an accent-color ring and a check mark (screen 24).
                         AnimatedContainer(
@@ -662,7 +656,7 @@ class _LibraryPageState extends State<LibraryPage> {
     return ListTile(
       tileColor: picked ? accent.withValues(alpha: .13) : null,
       contentPadding: const EdgeInsets.symmetric(horizontal: 22),
-      leading: cover(n.coverUrl, n.cover),
+      leading: cover(n.coverUrl, n.cover, n.source),
       title: Text(
         n.title,
         style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),

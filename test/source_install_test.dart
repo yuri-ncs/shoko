@@ -80,7 +80,7 @@ void main() {
       installRepo(db, repo, url, client: client),
       throwsA(isA<RepoException>()),
     );
-    expect((await db.sources()).map((s) => s.id), ['freewebnovel']);
+    expect(await db.sources(), isEmpty);
   });
 
   test('rejects an id that came from another repository, naming it', () async {
@@ -219,7 +219,7 @@ void main() {
         ),
         throwsA(isA<RepoException>()),
       );
-      expect((await db.sources()).length, 1);
+      expect(await db.sources(), isEmpty);
 
       expect(
         await installRepo(
@@ -256,14 +256,11 @@ void main() {
         client: client,
       );
       await loadSources(db);
-      expect(sourceRegistry.enabled.map((s) => s.id), [
-        'freewebnovel',
-        'test/site-x',
-      ]);
+      expect(sourceRegistry.enabled.map((s) => s.id), ['test/site-x']);
 
       await db.setSetting(contentLangsKey, jsonEncode(['en']));
       await loadSources(db);
-      expect(sourceRegistry.enabled.map((s) => s.id), ['freewebnovel']);
+      expect(sourceRegistry.enabled, isEmpty);
       expect(sourceRegistry.byId('test/site-x'), isNotNull);
     },
   );

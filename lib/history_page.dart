@@ -95,7 +95,7 @@ class _HistoryPageState extends State<HistoryPage> {
                   child: SizedBox(
                     width: 40,
                     height: 56,
-                    child: coverImage(h.coverUrl, h.cover),
+                    child: coverImage(h.coverUrl, h.cover, h.source),
                   ),
                 ),
                 const SizedBox(width: 14),

@@ -9,6 +9,12 @@ import 'l10n.dart';
 import 'models.dart';
 import 'source_repo.dart' show installedSourceOk;
 
+/// The source id of novels stored before the app had sources: back then its
+/// own code read a single site. That code is gone (the app carries no site);
+/// the same site is now a script anyone can install, published with this id so
+/// those novels keep working.
+const legacySourceId = 'freewebnovel';
+
 class NovelRow {
   final int id;
   final String slug, title, coverUrl, latestUrl;
@@ -96,7 +102,7 @@ class NovelRow {
       synopsis = (m['synopsis'] as String?) ?? '',
       url = (m['url'] as String?) ?? '',
       inLibrary = m['in_library'] != 0,
-      source = (m['source'] as String?) ?? 'freewebnovel';
+      source = (m['source'] as String?) ?? legacySourceId;
 }
 
 class ChapterRow {
@@ -115,9 +121,9 @@ class ChapterRow {
   /// already existed when the novel was added (the site gives no dates).
   final DateTime? addedAt;
 
-  /// When the chapter came out, according to the source. On freewebnovel it
-  /// is only known after opening or downloading the chapter (the site's list
-  /// has no dates).
+  /// When the chapter came out, according to the source. Some sites only say
+  /// it on the chapter's own page: then it is known after opening or
+  /// downloading the chapter.
   final DateTime? publishedAt;
 
   /// Bookmarked by the owner, to find later.
@@ -179,8 +185,8 @@ CREATE TABLE logs(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, level TEXT NOT NU
   source TEXT NOT NULL, message TEXT NOT NULL)''';
 const _logsIndex = 'CREATE INDEX logs_at ON logs(at)';
 
-/// Installed sources. `script` is NULL for the built-in one; `position` is
-/// the priority.
+/// Installed sources; `position` is the priority. `script` was NULL for the
+/// source the app used to carry (gone since version 17).
 const _sourcesTable = '''
 CREATE TABLE sources(id TEXT PRIMARY KEY, name TEXT NOT NULL, lang TEXT NOT NULL,
   origins TEXT NOT NULL, version INTEGER NOT NULL, script TEXT, sha256 TEXT,
@@ -323,13 +329,6 @@ const _novelColumns =
 /// notifications keep pointing to the right novel.
 Future<void> _v10(DatabaseExecutor db) async {
   await db.execute(_sourcesTable);
-  await db.insert('sources', {
-    'id': 'freewebnovel',
-    'name': 'freewebnovel.com',
-    'lang': 'en',
-    'origins': '["https://freewebnovel.com"]',
-    'version': 1,
-  });
   // `source` comes first in the UNIQUE: it's the index serving
   // WHERE source = ?.
   await db.execute('''
@@ -342,7 +341,7 @@ CREATE TABLE novels_new(id INTEGER PRIMARY KEY,
   status TEXT NOT NULL DEFAULT '', synopsis TEXT NOT NULL DEFAULT '',
   UNIQUE(source, slug))''');
   // No WHERE on purpose: it copies the whole table, just once, when the app
-  // is updated. Every old novel is from freewebnovel (the DEFAULT).
+  // is updated. Every old novel gets the DEFAULT source ([legacySourceId]).
   await db.execute(
     'INSERT INTO novels_new($_novelColumns) SELECT $_novelColumns FROM novels',
   );
@@ -370,9 +369,6 @@ class SourceRow {
   final int version, position;
   final String? sha256, repoUrl;
   final bool enabled;
-
-  /// The built-in one (freewebnovel): it has no script and can't be removed.
-  final bool builtin;
   const SourceRow({
     required this.id,
     required this.name,
@@ -383,7 +379,6 @@ class SourceRow {
     this.repoUrl,
     this.enabled = true,
     this.position = 0,
-    this.builtin = false,
   });
 
   SourceRow.fromMap(Map<String, Object?> m)
@@ -395,8 +390,7 @@ class SourceRow {
       position = m['position'] as int,
       sha256 = m['sha256'] as String?,
       repoUrl = m['repo_url'] as String?,
-      enabled = m['enabled'] != 0,
-      builtin = m['has_script'] == 0;
+      enabled = m['enabled'] != 0;
 }
 
 /// Version 9: data from the novel's page and when each new chapter arrived.
@@ -411,7 +405,7 @@ Future<void> _v9(DatabaseExecutor db) async {
 
 class HistoryRow {
   final int id, novelId, ord;
-  final String title, novelTitle, coverUrl;
+  final String title, novelTitle, coverUrl, source;
   final Uint8List? cover;
   final DateTime readAt;
 
@@ -425,6 +419,7 @@ class HistoryRow {
       title = m['title'] as String,
       novelTitle = m['novel_title'] as String,
       coverUrl = m['cover_url'] as String,
+      source = (m['source'] as String?) ?? '',
       cover = m['cover'] as Uint8List?,
       readAt = DateTime.fromMillisecondsSinceEpoch(m['read_at'] as int),
       progress = (m['progress'] as String?) ?? '';
@@ -542,7 +537,7 @@ class Db {
     final db = await f.openDatabase(
       where,
       options: OpenDatabaseOptions(
-        version: 16,
+        version: 17,
         // The UI and the daily task open the same file; with a single instance,
         // one's close() would close the other's connection.
         singleInstance: false,
@@ -583,6 +578,13 @@ class Db {
           if (from < 14) await db.execute(_v14);
           if (from < 15) await _v15(db);
           if (from < 16) await _v16(db);
+          // Version 17: the app no longer carries a source of its own. The row
+          // of the one it had (the only one without a script) goes; its
+          // novels stay, and work again once a source with that id is
+          // installed.
+          if (from < 17) {
+            await db.execute('DELETE FROM sources WHERE script IS NULL');
+          }
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -645,7 +647,7 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
     NovelInfo info,
     List<ChapterRef> chapters,
     DateTime now, {
-    String source = 'freewebnovel',
+    String source = legacySourceId,
     bool inLibrary = true,
   }) => _db.transaction((tx) async {
     final existing = await tx.query(
@@ -1147,8 +1149,8 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
               n['latest_url'] as String,
               url: (n['url'] as String?) ?? '',
             ),
-            // Old backups (version 2) have no source: all was freewebnovel.
-            source: (n['source'] as String?) ?? 'freewebnovel',
+            // Old backups (version 2) have no source.
+            source: (n['source'] as String?) ?? legacySourceId,
             ord: n['pointer_ord'] as int,
             offset: (n['pointer_offset'] as num).toDouble(),
             chapters: [
@@ -1338,7 +1340,7 @@ WHERE id IN (${_marks(novelIds)})''', novelIds);
   Future<List<HistoryRow>> history() async {
     final rows = await _db.rawQuery('''
 SELECT h.id, h.novel_id, h.ord, h.title, h.read_at,
-  n.title AS novel_title, n.cover_url, n.cover,
+  n.title AS novel_title, n.cover_url, n.cover, n.source,
   CASE
     WHEN h.ord < n.pointer_ord OR (h.ord = n.pointer_ord AND n.pointer_done = 1)
       THEN 'finished'
@@ -1662,12 +1664,10 @@ WHERE c.size IS NOT NULL AND c.ord < n.pointer_ord''');
 
   // ----------------------------------------------------------------- sources
 
-  /// The sources in priority order, without the script (the built-in one has
-  /// none).
+  /// The sources in priority order, without the script.
   Future<List<SourceRow>> sources() async {
     final rows = await _db.rawQuery('''
-SELECT id, name, lang, origins, version, sha256, repo_url, enabled, position,
-  script IS NOT NULL AS has_script
+SELECT id, name, lang, origins, version, sha256, repo_url, enabled, position
 FROM sources ORDER BY position, id LIMIT 200''');
     return rows.map(SourceRow.fromMap).toList();
   }
@@ -1733,15 +1733,10 @@ FROM sources ORDER BY position, id LIMIT 200''');
     }
   });
 
-  /// Removes a script source; the built-in one (no script) never goes. Its
-  /// novels stay in the library, "no source". Returns whether it was removed.
+  /// Removes a source. Its novels stay in the library, "no source". Returns
+  /// whether it was removed.
   Future<bool> deleteSource(String id) async =>
-      await _db.delete(
-        'sources',
-        where: 'id = ? AND script IS NOT NULL',
-        whereArgs: [id],
-      ) >
-      0;
+      await _db.delete('sources', where: 'id = ?', whereArgs: [id]) > 0;
 
   /// How many library novels come from each source.
   Future<int> novelsOfSource(String id) async {

@@ -1,25 +1,26 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
-import 'freewebnovel.dart';
 import 'l10n.dart';
 import 'main.dart' show db;
 import 'session.dart';
 
-/// Opens the verification and returns true if the user completed it.
-/// [origin] is the site to verify; without it, the built-in source's site.
+/// Opens the verification of the site at [origin] and returns true if the
+/// user completed it. Without a site (a source that is gone) there is nothing
+/// to verify.
 Future<bool> verifySite(BuildContext context, {String? origin}) async =>
+    origin != null &&
     await Navigator.push(
-      context,
-      MaterialPageRoute<bool>(builder: (_) => VerifyPage(origin: origin)),
-    ) ==
-    true;
+          context,
+          MaterialPageRoute<bool>(builder: (_) => VerifyPage(origin: origin)),
+        ) ==
+        true;
 
 /// The site opens in a visible WebView for the user to solve the challenge.
-/// Cookies stay in the device's WebView, the same one BrowserClient uses.
+/// Cookies stay in the device's WebView, the same one the sources run in.
 class VerifyPage extends StatefulWidget {
-  final String? origin;
-  const VerifyPage({super.key, this.origin});
+  final String origin;
+  const VerifyPage({super.key, required this.origin});
 
   @override
   State<VerifyPage> createState() => _VerifyPageState();
@@ -39,7 +40,7 @@ class _VerifyPageState extends State<VerifyPage> {
     final web = WebViewController();
     await web.setJavaScriptMode(JavaScriptMode.unrestricted);
     if (customUa.isNotEmpty) await web.setUserAgent(customUa);
-    await web.loadRequest(Uri.parse(widget.origin ?? baseUrl));
+    await web.loadRequest(Uri.parse(widget.origin));
     if (mounted) setState(() => _web = web);
   }
 

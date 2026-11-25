@@ -22,7 +22,7 @@ The name is 書庫 (*shoko*), Japanese for "library stacks".
   next to the original.
 - **Installable sources** — a site is taught to Shoko by a small JavaScript
   file. Sources are installed from a repository address or a local file, and
-  are verified by sha256.
+  are verified by sha256. The app itself comes with none.
 - **Missing chapter detector** — spots gaps in the numbering of a novel's
   chapter list.
 - **Backup** — export/import of library, progress and settings, with optional
@@ -34,10 +34,11 @@ The name is 書庫 (*shoko*), Japanese for "library stacks".
 
 ## How sources work
 
-Shoko ships with one built-in source (freewebnovel). Any other site comes from
-a script that registers four functions — `search`, `novel`, `chapters` and
-`chapter` — and runs inside an invisible WebView on a page of the site itself,
-so requests are same-origin and get past the checks a plain HTTP client fails.
+Shoko ships with **no source**: the app carries no code for any site. A site
+comes from a script the reader installs, which registers four functions —
+`search`, `novel`, `chapters` and `chapter` — and runs inside an invisible
+WebView on a page of the site itself, so requests are same-origin and are made
+by a real browser.
 The script only ever receives the search text, novel keys and URLs; it has no
 access to the library or any other app data.
 

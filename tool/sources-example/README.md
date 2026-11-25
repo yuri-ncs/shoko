@@ -1,10 +1,13 @@
 # Shoko example source
 
 This directory **does not ship in the app**. It shows what a script source
-looks like and is used to test installation from a repository on the device.
+looks like, is used to test installation from a repository on the device, and
+is the freewebnovel.com source for whoever wants that site: the app itself
+carries no site.
 
 - `freewebnovel.js` — the source: registers `search`, `novel`, `chapters` and
-  `chapter` with `registerSource({...})`.
+  `chapter` with `registerSource({...})`, plus the optional operations (lists
+  for Explore, the chapter list in pieces, a novel from its link).
 - `shoko.json` — the repository: lists the sources, the sites each one uses
   (`origins`), the script address and its `sha256`.
 
@@ -38,9 +41,9 @@ In the app: **Profile → Settings → Sources → Add source**, paste
 `https://<your address>/shoko.json`, check the summary ("1 source · EN",
 `freewebnovel.com`) and tap **Add 1 source**.
 
-Then, in **Explore**, the search shows a "freewebnovel (example script)"
-group next to the built-in freewebnovel. A novel added through it is read,
-downloaded and checked in the background by the script.
+Then, in **Explore**, the search and the Popular/Latest lists come from
+freewebnovel.com. A novel added through it is read, downloaded and checked in
+the background by the script.
 
 ## Writing your own
 
@@ -66,8 +69,7 @@ registerSource({
 - `url` in `novel()` is optional (it enables "Copy the novel link").
 - Each call has 60 s. Throwing an error (`throw new Error('…')`) shows up in
   Advanced → Error logs with the source name.
-- `id` cannot be `freewebnovel` (reserved for the app), and the same `id`
-  coming from another repository is rejected.
+- The same `id` coming from another repository is rejected.
 
 ## Changed the script?
 

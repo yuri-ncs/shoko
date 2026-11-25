@@ -4,7 +4,7 @@ const ptSettings = <String, String>{
   'On device': 'No aparelho',
   'By AI': 'Por IA',
   'Off': 'Desligado',
-  'Built-in only': 'Só a do app',
+  'None installed': 'Nenhuma instalada',
   '1 added': '1 adicionada',
   '{n} added': '{n} adicionadas',
   'Last: today': 'Último: hoje',

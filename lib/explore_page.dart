@@ -5,7 +5,6 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'checker.dart' show chaptersArrived, loadChapterList;
-import 'freewebnovel.dart';
 import 'source.dart';
 import 'sources.dart';
 import 'l10n.dart';
@@ -134,7 +133,7 @@ class _ExplorePageState extends State<ExplorePage> {
   Future<void> _run(
     Future<void> Function() action, {
     bool retried = false,
-    String source = builtinSourceId,
+    String? source,
   }) async {
     setState(() => _busy = true);
     try {
@@ -173,17 +172,38 @@ class _ExplorePageState extends State<ExplorePage> {
     }
   }
 
-  void _submit([String? text]) {
+  Future<void> _submit([String? text]) async {
     final input = (text ?? _text.text).trim();
     if (input.isEmpty || _busy) return;
     _text.text = input;
     FocusScope.of(context).unfocus();
-    final slug = slugFromInput(input);
-    if (slug != null) {
-      _add(slug);
+    final linked = await _fromLink(input);
+    if (!mounted) return;
+    if (linked != null) {
+      _add(linked.$1, source: linked.$2);
     } else {
       _search(input);
     }
+  }
+
+  /// A pasted address: the source that answers for that site says which novel
+  /// it is. Null when [input] isn't an address, or isn't one a source knows.
+  Future<(String key, String source)?> _fromLink(String input) async {
+    if (input.contains(' ')) return null;
+    final uri = Uri.tryParse(input.contains('://') ? input : 'https://$input');
+    if (uri == null || !uri.host.contains('.')) return null;
+    for (final source in sourceRegistry.enabled) {
+      if (source is! LinkSource) continue;
+      final link = source as LinkSource;
+      if (!link.origins.contains(uri.origin)) continue;
+      try {
+        final key = await link.keyFromUrl(uri.toString());
+        if (key != null) return (key, source.id);
+      } on Exception {
+        // This source can't tell: the text goes on to the search.
+      }
+    }
+    return null;
   }
 
   /// Searches every enabled source at once; each group fills in when its
@@ -419,7 +439,7 @@ class _ExplorePageState extends State<ExplorePage> {
     libraryChanged.value++;
   }
 
-  void _add(String slug, {String source = builtinSourceId}) => _run(() async {
+  void _add(String slug, {required String source}) => _run(() async {
     // Comes in as a preview and only becomes a library novel if the user
     // confirms (there may be an identical one from another source).
     final id = await _fetch(slug, source, inLibrary: false);
@@ -672,6 +692,40 @@ class _ExplorePageState extends State<ExplorePage> {
                   ),
                   if (lists == null)
                     for (var i = 0; i < 4; i++) const SkeletonRow()
+                  else if (sourceRegistry.all.isEmpty)
+                    // The app ships with no source: say so, and where to add one.
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(22, 16, 22, 0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            t(
+                              'No source installed yet. Shoko reads novels through sources you add: each one teaches it a site.',
+                            ),
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              height: 1.5,
+                              color: shokoSoft,
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () async {
+                              await Navigator.push(
+                                context,
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const SourcesPage(),
+                                ),
+                              );
+                              // A source may have been added: ask it for lists.
+                              _listed.clear();
+                              _loadList(_kind);
+                            },
+                            child: Text(t('Open Sources')),
+                          ),
+                        ],
+                      ),
+                    )
                   else if (lists.isEmpty)
                     Padding(
                       padding: EdgeInsets.fromLTRB(22, 16, 22, 0),

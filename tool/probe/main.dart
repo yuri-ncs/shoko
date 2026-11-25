@@ -7,10 +7,8 @@ import 'dart:io';
 import 'package:http/io_client.dart';
 
 import 'package:flutter/widgets.dart';
-import 'package:shoko/browser_client.dart';
 import 'package:shoko/checker.dart';
 import 'package:shoko/db.dart';
-import 'package:shoko/freewebnovel.dart' show httpClient;
 import 'package:shoko/models.dart';
 import 'package:shoko/script_source.dart';
 import 'package:shoko/source_install.dart';
@@ -19,7 +17,7 @@ import 'package:shoko/sources.dart';
 
 import 'script.g.dart';
 
-const _id = 'example/freewebnovel';
+const _id = 'freewebnovel';
 
 void _log(String s) => debugPrint('PROBE $s');
 
@@ -28,13 +26,12 @@ Future<void> main() async {
   runApp(const SizedBox());
   try {
     final db = await Db.open();
-    httpClient = BrowserClient('');
     const repo = String.fromEnvironment('REPO');
     if (repo.isEmpty) {
       await db.saveSource(
         const SourceRow(
           id: _id,
-          name: 'freewebnovel (example script)',
+          name: 'freewebnovel.com',
           lang: 'en',
           origins: ['https://freewebnovel.com'],
           version: 1,

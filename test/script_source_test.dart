@@ -83,6 +83,42 @@ void main() {
     );
   });
 
+  test('chapterPage: a list the script worked out comes marked as guessed; '
+      'fromUrl says which novel a pasted address is', () async {
+    final runner = _Runner(
+      (op, args) async => switch (op) {
+        'chapterPage' => {
+          'steps': 1,
+          'first': 1,
+          'total': 2,
+          'guessed': true,
+          'chapters': [
+            {'title': 'Chapter 1', 'url': url('/tale/1')},
+            {'title': 'Chapter 2', 'url': url('/tale/2')},
+          ],
+        },
+        'fromUrl' => (args.single as String).contains('/tale/') ? 'tale' : null,
+        _ => null,
+      },
+    );
+    final source = ScriptSource(_row, runner);
+    final piece = (await source.chapterPages('tale').toList()).single;
+    expect([piece.guessed, piece.total, piece.chapters.length], [true, 2, 2]);
+
+    expect(source.origins, ['https://site-x.example']);
+    expect(await source.keyFromUrl(url('/tale/2')), 'tale');
+    expect(await source.keyFromUrl(url('/about')), isNull);
+    // A script without the operation simply can't tell.
+    final plain = ScriptSource(
+      _row,
+      _Runner(
+        (op, args) async =>
+            throw const ScriptError('no such operation', missing: true),
+      ),
+    );
+    expect(await plain.keyFromUrl(url('/tale/2')), isNull);
+  });
+
   test('chapterPage: a script without it gives the list whole; a piece '
       'without its place is refused', () async {
     final whole = _Runner(

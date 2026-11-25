@@ -5,7 +5,7 @@ import 'models.dart';
 /// Where the novels come from. Everything the app needs from a site goes
 /// through here: no screen or task calls the site directly.
 abstract class Source {
-  /// Stable and unique: "freewebnovel", "someone/site-x".
+  /// Stable and unique: "someone/site-x".
   String get id;
   String get name;
 
@@ -36,6 +36,16 @@ abstract interface class PagedSource {
   /// [near] is the chapter number the reader is at (1 = starting): a source
   /// that takes long to list a novel hands over what is around it first.
   Stream<ChapterPage> chapterPages(String key, {int near = 1});
+}
+
+/// Source that can tell which of its novels a page address is about: what
+/// lets a novel be added by pasting its link. It's optional.
+abstract interface class LinkSource {
+  /// The sites (origins) this source answers for.
+  List<String> get origins;
+
+  /// The novel's key, or null if [url] isn't a novel of this source.
+  Future<String?> keyFromUrl(String url);
 }
 
 /// The novel is from a source that is no longer installed.

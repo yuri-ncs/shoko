@@ -11,7 +11,6 @@ import 'about_page.dart';
 import 'appearance_page.dart';
 import 'backup_page.dart';
 import 'browser_client.dart';
-import 'freewebnovel.dart' show httpClient;
 import 'session.dart';
 import 'sources.dart' show loadSources;
 import 'checker.dart' show runBackgroundCheckNow, scheduleDaily;
@@ -61,7 +60,7 @@ class _SettingsState extends State<SettingsPage> {
   String _query = '', _backup = t('Never done'), _storage = '', _version = '';
   int _shelves = defaultShelves.length;
   String _translator = t('Off');
-  String _sources = t('Built-in only');
+  String _sources = t('None installed');
 
   @override
   void initState() {
@@ -75,7 +74,7 @@ class _SettingsState extends State<SettingsPage> {
     final last = int.tryParse(await db.getSetting(lastBackupKey) ?? '');
     final info = await PackageInfo.fromPlatform();
     final translator = await db.getSetting(translatorKey);
-    final added = (await db.sources()).where((s) => !s.builtin).length;
+    final added = (await db.sources()).length;
     if (!mounted) return;
     setState(() {
       _translator = switch (translator) {
@@ -85,7 +84,7 @@ class _SettingsState extends State<SettingsPage> {
       };
       _shelves = shelves.length;
       _sources = added == 0
-          ? t('Built-in only')
+          ? t('None installed')
           : added == 1
           ? t('1 added')
           : t('{n} added', {'n': added});
@@ -485,7 +484,6 @@ class _AdvancedState extends State<AdvancedPage> {
     if (ua == _defaultUa) ua = '';
     if (ua == _userAgent) return;
     await setCustomUserAgent(db, ua);
-    httpClient = SiteClient.forApp(ua);
     await loadSources(db); // script sources use the same browser
     await _load();
   }

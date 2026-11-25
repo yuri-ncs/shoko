@@ -136,7 +136,11 @@ class _NewChaptersBannerState extends State<_NewChaptersBanner> {
                               child: SizedBox(
                                 width: 40,
                                 height: 56,
-                                child: coverImage(n.coverUrl, n.cover),
+                                child: coverImage(
+                                  n.coverUrl,
+                                  n.cover,
+                                  n.source,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 12),

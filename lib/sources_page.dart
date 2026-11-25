@@ -17,8 +17,8 @@ import 'source_repo.dart';
 import 'sources.dart';
 import 'theme.dart';
 
-/// Screen 18: the sources the novels come from. The app only ships the
-/// built-in one; the user adds others by a repository's address. The design's
+/// Screen 18: the sources the novels come from. The app ships none: the user
+/// adds them, by a repository's address or from a file. The design's
 /// "Shoko catalog" and "Local files" don't exist in the app.
 class SourcesPage extends StatefulWidget {
   const SourcesPage({super.key});
@@ -244,33 +244,6 @@ class _SourcesState extends State<SourcesPage> {
     );
   }
 
-  Widget _builtin(SourceRow row) => Container(
-    constraints: const BoxConstraints(minHeight: 58),
-    padding: const EdgeInsets.fromLTRB(16, 8, 14, 8),
-    child: Row(
-      children: [
-        Icon(Symbols.verified_rounded, fill: 1, color: accent),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(row.name, style: const TextStyle(fontSize: 15)),
-              const SizedBox(height: 2),
-              Text(
-                t('Novels · {lang} · built into the app', {
-                  'lang': row.lang.toUpperCase(),
-                }),
-                style: TextStyle(fontSize: 12.5, color: palette.muted),
-              ),
-            ],
-          ),
-        ),
-        ShokoSwitch(value: row.enabled, onChanged: (v) => _toggle(row, v)),
-      ],
-    ),
-  );
-
   Widget _added(SourceRow row, int index) {
     final update = _updates[row.id];
     final (dot, status) = _stuck.contains(row.id)
@@ -389,8 +362,7 @@ class _SourcesState extends State<SourcesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final builtin = _rows.where((r) => r.builtin).toList();
-    final added = _rows.where((r) => !r.builtin).toList();
+    final added = _rows;
     return Scaffold(
       body: SafeArea(
         child: ListView(
@@ -438,8 +410,6 @@ class _SourcesState extends State<SourcesPage> {
                 ],
               ),
             ),
-            GroupTitle(t('INCLUDED')),
-            GroupCard(children: [for (final r in builtin) _builtin(r)]),
             GroupTitle(
               t('ADDED BY YOU'),
               trailing: added.length > 1 ? t('drag to prioritize') : null,
@@ -453,8 +423,7 @@ class _SourcesState extends State<SourcesPage> {
                   onReorderItem: (from, to) {
                     final list = [...added];
                     list.insert(to, list.removeAt(from));
-                    setState(() => _rows = [...builtin, ...list]);
-                    // The built-in one always comes first.
+                    setState(() => _rows = list);
                     db
                         .reorderSources([for (final r in _rows) r.id])
                         .then((_) => _load());
