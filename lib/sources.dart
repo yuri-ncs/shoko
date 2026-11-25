@@ -190,18 +190,23 @@ Future<List<SourceResults>> searchAll(
   SourceRegistry? registry,
 }) => Future.wait([
   for (final source in (registry ?? sourceRegistry).enabled)
-    () async {
-      try {
-        return SourceResults(source, results: await source.search(query));
-      } on Object catch (e) {
-        return SourceResults(
-          source,
-          error: e is FetchException ? e.message : '$e',
-          blocked: e is FetchException && e.blocked,
-        );
-      }
-    }(),
+    searchOne(source, query),
 ]);
+
+/// Searches [query] in one source. A failure becomes a group with
+/// [SourceResults.error] instead of an exception. Explore calls this once per
+/// source, to show each one's results as soon as it answers.
+Future<SourceResults> searchOne(Source source, String query) async {
+  try {
+    return SourceResults(source, results: await source.search(query));
+  } on Object catch (e) {
+    return SourceResults(
+      source,
+      error: e is FetchException ? e.message : '$e',
+      blocked: e is FetchException && e.blocked,
+    );
+  }
+}
 
 /// "Novel languages" (screen 48): the languages whose sources are included
 /// in search and in Explore. No setting = all.
