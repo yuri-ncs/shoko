@@ -607,15 +607,21 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final lang = _ttsLang;
     final base = lang.split('-').first;
     final all = await _engine.getVoices;
-    final voices = [
-      for (final v in (all is List ? all : const []).whereType<Map>())
-        if ('${v['locale']}'.split('-').first == base)
-          (
-            name: '${v['name']}',
-            locale: '${v['locale']}',
-            online: v['network_required'] == '1',
-          ),
-    ]..sort((a, b) => a.name.compareTo(b.name));
+    final voices =
+        [
+          for (final v in (all is List ? all : const []).whereType<Map>())
+            if ('${v['locale']}'.split('-').first == base)
+              (
+                name: '${v['name']}',
+                locale: '${v['locale']}',
+                online: v['network_required'] == '1',
+              ),
+        ]..sort(
+          // by accent, then name: "Voice 3" stays among its own
+          (a, b) => a.locale == b.locale
+              ? a.name.compareTo(b.name)
+              : a.locale.compareTo(b.locale),
+        );
     final chosen = await db.getSetting(_ttsVoiceKey(lang));
     if (!mounted) return;
     final pick = await showModalBottomSheet<String>(
@@ -825,6 +831,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     await showModalBottomSheet<void>(
       context: context,
       sheetAnimationStyle: shokoSheetMotion,
+      // As tall as its rows, beyond the default 9/16 of the screen.
+      isScrollControlled: true,
       barrierColor:
           Colors.transparent, // the text stays visible to see the effect
       backgroundColor: Colors.transparent,
@@ -903,322 +911,332 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 ),
               ],
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: p.line,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                SizedBox(height: 18),
-                Row(
-                  children: [
-                    for (final (i, th) in readerPalettes.indexed) ...[
-                      if (i > 0) SizedBox(width: 10),
-                      Expanded(
-                        child: Semantics(
-                          button: true,
-                          selected: i == _theme,
-                          label: t('{name} theme', {'name': th.name}),
-                          child: GestureDetector(
-                            onTap: () =>
-                                change(_themeKey, th.label, () => _theme = i),
-                            child: Container(
-                              height: 66,
-                              decoration: BoxDecoration(
-                                color: th.bg,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: i == _theme ? accent : p.line,
-                                  width: i == _theme ? 2 : 1,
-                                ),
-                              ),
-                              child: ExcludeSemantics(
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Text(
-                                      'Aa',
-                                      style: GoogleFonts.instrumentSerif(
-                                        fontSize: 24,
-                                        height: 1,
-                                        color: th.fg,
-                                      ),
-                                    ),
-                                    SizedBox(height: 1),
-                                    Text(
-                                      th.name,
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: th.fg,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                SizedBox(height: 18),
-                row(
-                  t('Size'),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(color: p.line),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        sizeStep(t('Smaller text'), 14, -1),
-                        SizedBox(
-                          width: 30,
-                          child: Text(
-                            _font.toStringAsFixed(0),
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              color: p.fg,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                        ),
-                        sizeStep(t('Larger text'), 21, 1),
-                      ],
-                    ),
-                  ),
-                ),
-                SizedBox(height: 18),
-                row(
-                  t('Font'),
-                  Row(
-                    children: [
-                      // Each pill shows "Aa" in its own font.
-                      for (final (i, id) in readerFontIds.indexed) ...[
-                        if (i > 0) SizedBox(width: 8),
-                        Semantics(
-                          button: true,
-                          selected: _fontId == id,
-                          label: t('{name} font', {'name': readerFontNames[i]}),
-                          child: GestureDetector(
-                            onTap: () =>
-                                change(_serifKey, id, () => _fontId = id),
-                            child: Container(
-                              width: 48,
-                              height: 40,
-                              alignment: Alignment.center,
-                              decoration: pill(_fontId == id),
-                              child: ExcludeSemantics(
-                                child: Text(
-                                  'Aa',
-                                  style: readerTextStyle(
-                                    id,
-                                  ).copyWith(fontSize: 16, color: p.fg),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                SizedBox(height: 18),
-                row(
-                  t('Spacing'),
-                  Row(
-                    children: [
-                      for (final (i, (icon, label)) in [
-                        (Symbols.density_small_rounded, t('Tight spacing')),
-                        (Symbols.density_medium_rounded, t('Medium spacing')),
-                        (Symbols.density_large_rounded, t('Loose spacing')),
-                      ].indexed) ...[
-                        if (i > 0) SizedBox(width: 8),
-                        GestureDetector(
-                          onTap: () => change(
-                            _lineKey,
-                            '${readerLineHeights[i]}',
-                            () => _line = i,
-                          ),
-                          child: Container(
-                            width: 48,
-                            height: 40,
-                            decoration: pill(_line == i),
-                            child: Icon(
-                              icon,
-                              size: 20,
-                              color: p.fg,
-                              semanticLabel: label,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                SizedBox(height: 18),
-                Container(
-                  padding: EdgeInsets.only(top: 14),
-                  decoration: BoxDecoration(
-                    border: Border(top: BorderSide(color: p.line)),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Symbols.translate_rounded, color: p.acc),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              t('Translate to {language}', {
-                                'language': t(languageName(_to)),
-                              }),
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w500,
-                                color: p.fg,
-                              ),
-                            ),
-                            Text(
-                              t('Original in English · machine translation'),
-                              style: TextStyle(fontSize: 12.5, color: p.mute),
-                            ),
-                          ],
-                        ),
-                      ),
-                      _translating
-                          ? SizedBox(
-                              width: 24,
-                              height: 24,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : ShokoSwitch(
-                              off: p.mute,
-                              value: _translated,
-                              onChanged: (_) async {
-                                await _toggleTranslation();
-                                if (ctx.mounted) sheetSetState(() {});
-                              },
-                            ),
-                    ],
-                  ),
-                ),
-                SizedBox(height: 14),
-                InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _speaking == null ? _speakFromHere() : _stopSpeaking();
-                  },
-                  child: Row(
-                    children: [
-                      Icon(
-                        _speaking == null
-                            ? Symbols.text_to_speech_rounded
-                            : Symbols.stop_circle_rounded,
-                        color: p.acc,
-                      ),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _speaking == null
-                                  ? t('Read aloud')
-                                  : t('Stop reading aloud'),
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w500,
-                                color: p.fg,
-                              ),
-                            ),
-                            if (_speaking == null)
-                              Text(
-                                t('From where you are in the chapter'),
-                                style: TextStyle(fontSize: 12.5, color: p.mute),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                SizedBox(height: 14),
-                row(
-                  t('Voice speed'),
+            // Scrolls when the screen is short: it no longer fits in the
+            // default sheet height since the read-aloud rows came in.
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
                   Container(
+                    width: 36,
+                    height: 4,
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(21),
-                      border: Border.all(color: p.line),
+                      color: p.line,
+                      borderRadius: BorderRadius.circular(2),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (final (step, icon, label) in [
-                          (-1, Symbols.remove_rounded, t('Slower')),
-                          (1, Symbols.add_rounded, t('Faster')),
-                        ]) ...[
-                          if (step > 0)
-                            SizedBox(
-                              width: 52,
-                              child: Text(
-                                '${_ttsRate.toString().replaceAll(RegExp(r'\.0$'), '')}×',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                  color: p.fg,
-                                  fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                  SizedBox(height: 18),
+                  Row(
+                    children: [
+                      for (final (i, th) in readerPalettes.indexed) ...[
+                        if (i > 0) SizedBox(width: 10),
+                        Expanded(
+                          child: Semantics(
+                            button: true,
+                            selected: i == _theme,
+                            label: t('{name} theme', {'name': th.name}),
+                            child: GestureDetector(
+                              onTap: () =>
+                                  change(_themeKey, th.label, () => _theme = i),
+                              child: Container(
+                                height: 66,
+                                decoration: BoxDecoration(
+                                  color: th.bg,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: i == _theme ? accent : p.line,
+                                    width: i == _theme ? 2 : 1,
+                                  ),
+                                ),
+                                child: ExcludeSemantics(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Text(
+                                        'Aa',
+                                        style: GoogleFonts.instrumentSerif(
+                                          fontSize: 24,
+                                          height: 1,
+                                          color: th.fg,
+                                        ),
+                                      ),
+                                      SizedBox(height: 1),
+                                      Text(
+                                        th.name,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: th.fg,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
-                          IconButton(
-                            icon: Icon(icon, size: 20, color: p.fg),
-                            tooltip: label,
-                            onPressed: () {
-                              final at = _ttsRates.indexOf(_ttsRate);
-                              final next =
-                                  _ttsRates[((at < 0 ? 2 : at) + step).clamp(
-                                    0,
-                                    _ttsRates.length - 1,
-                                  )];
-                              change(
-                                _ttsRateKey,
-                                '$next',
-                                () => _ttsRate = next,
-                              );
-                            },
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  SizedBox(height: 18),
+                  row(
+                    t('Size'),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(color: p.line),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          sizeStep(t('Smaller text'), 14, -1),
+                          SizedBox(
+                            width: 30,
+                            child: Text(
+                              _font.toStringAsFixed(0),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: p.fg,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ),
+                          sizeStep(t('Larger text'), 21, 1),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: 18),
+                  row(
+                    t('Font'),
+                    Row(
+                      children: [
+                        // Each pill shows "Aa" in its own font.
+                        for (final (i, id) in readerFontIds.indexed) ...[
+                          if (i > 0) SizedBox(width: 8),
+                          Semantics(
+                            button: true,
+                            selected: _fontId == id,
+                            label: t('{name} font', {
+                              'name': readerFontNames[i],
+                            }),
+                            child: GestureDetector(
+                              onTap: () =>
+                                  change(_serifKey, id, () => _fontId = id),
+                              child: Container(
+                                width: 48,
+                                height: 40,
+                                alignment: Alignment.center,
+                                decoration: pill(_fontId == id),
+                                child: ExcludeSemantics(
+                                  child: Text(
+                                    'Aa',
+                                    style: readerTextStyle(
+                                      id,
+                                    ).copyWith(fontSize: 16, color: p.fg),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                         ],
                       ],
                     ),
                   ),
-                ),
-                SizedBox(height: 6),
-                InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: _pickVoice,
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: 10),
-                    child: row(
-                      t('Voice'),
-                      Icon(Symbols.chevron_right_rounded, color: p.mute),
+                  SizedBox(height: 18),
+                  row(
+                    t('Spacing'),
+                    Row(
+                      children: [
+                        for (final (i, (icon, label)) in [
+                          (Symbols.density_small_rounded, t('Tight spacing')),
+                          (Symbols.density_medium_rounded, t('Medium spacing')),
+                          (Symbols.density_large_rounded, t('Loose spacing')),
+                        ].indexed) ...[
+                          if (i > 0) SizedBox(width: 8),
+                          GestureDetector(
+                            onTap: () => change(
+                              _lineKey,
+                              '${readerLineHeights[i]}',
+                              () => _line = i,
+                            ),
+                            child: Container(
+                              width: 48,
+                              height: 40,
+                              decoration: pill(_line == i),
+                              child: Icon(
+                                icon,
+                                size: 20,
+                                color: p.fg,
+                                semanticLabel: label,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                ),
-              ],
+                  SizedBox(height: 18),
+                  Container(
+                    padding: EdgeInsets.only(top: 14),
+                    decoration: BoxDecoration(
+                      border: Border(top: BorderSide(color: p.line)),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Symbols.translate_rounded, color: p.acc),
+                        SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                t('Translate to {language}', {
+                                  'language': t(languageName(_to)),
+                                }),
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: p.fg,
+                                ),
+                              ),
+                              Text(
+                                t('Original in English · machine translation'),
+                                style: TextStyle(fontSize: 12.5, color: p.mute),
+                              ),
+                            ],
+                          ),
+                        ),
+                        _translating
+                            ? SizedBox(
+                                width: 24,
+                                height: 24,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : ShokoSwitch(
+                                off: p.mute,
+                                value: _translated,
+                                onChanged: (_) async {
+                                  await _toggleTranslation();
+                                  if (ctx.mounted) sheetSetState(() {});
+                                },
+                              ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(height: 14),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _speaking == null ? _speakFromHere() : _stopSpeaking();
+                    },
+                    child: Row(
+                      children: [
+                        Icon(
+                          _speaking == null
+                              ? Symbols.text_to_speech_rounded
+                              : Symbols.stop_circle_rounded,
+                          color: p.acc,
+                        ),
+                        SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _speaking == null
+                                    ? t('Read aloud')
+                                    : t('Stop reading aloud'),
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: p.fg,
+                                ),
+                              ),
+                              if (_speaking == null)
+                                Text(
+                                  t('From where you are in the chapter'),
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: p.mute,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(height: 14),
+                  row(
+                    t('Voice speed'),
+                    Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(21),
+                        border: Border.all(color: p.line),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final (step, icon, label) in [
+                            (-1, Symbols.remove_rounded, t('Slower')),
+                            (1, Symbols.add_rounded, t('Faster')),
+                          ]) ...[
+                            if (step > 0)
+                              SizedBox(
+                                width: 52,
+                                child: Text(
+                                  '${_ttsRate.toString().replaceAll(RegExp(r'\.0$'), '')}×',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: p.fg,
+                                  ),
+                                ),
+                              ),
+                            IconButton(
+                              icon: Icon(icon, size: 20, color: p.fg),
+                              tooltip: label,
+                              onPressed: () {
+                                final at = _ttsRates.indexOf(_ttsRate);
+                                final next =
+                                    _ttsRates[((at < 0 ? 2 : at) + step).clamp(
+                                      0,
+                                      _ttsRates.length - 1,
+                                    )];
+                                change(
+                                  _ttsRateKey,
+                                  '$next',
+                                  () => _ttsRate = next,
+                                );
+                              },
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: 6),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: _pickVoice,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(vertical: 10),
+                      child: row(
+                        t('Voice'),
+                        Icon(Symbols.chevron_right_rounded, color: p.mute),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           );
         },

@@ -14,11 +14,30 @@ const _prefix = 'continue:';
 
 /// Listens for a shortcut tap, also the one that opened the app; [open] gets
 /// the novel's id.
-Future<void> initShortcuts(void Function(int novelId) open) =>
-    _quick.initialize((type) {
-      final id = int.tryParse(type.replaceFirst(_prefix, ''));
-      if (id != null) open(id);
-    });
+Future<void> initShortcuts(void Function(int novelId) open) {
+  final once = ShortcutOnce();
+  return _quick.initialize((type) {
+    final id = int.tryParse(type.replaceFirst(_prefix, ''));
+    if (id != null && once.first(type, DateTime.now())) open(id);
+  });
+}
+
+/// The plugin hands a launch over twice when the shortcut opens the app (the
+/// launch action and the intent): the reader opened two times, one over the
+/// other. The same shortcut again within a moment is that, not a new tap.
+class ShortcutOnce {
+  String? _type;
+  DateTime _at = DateTime(0);
+
+  bool first(String type, DateTime now) {
+    final again = type == _type && now.difference(_at) < _window;
+    _type = type;
+    _at = now;
+    return !again;
+  }
+
+  static const _window = Duration(seconds: 2);
+}
 
 /// The last [max] novels read, most recent first, leaving out hidden
 /// categories and what left the library.

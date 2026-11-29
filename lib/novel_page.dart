@@ -586,7 +586,8 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
         borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
+          // A gap between the labels: in English two of them met.
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1410,55 +1411,88 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
         bottomNavigationBar: _picked.isEmpty ? null : _pickBar(),
         // Visible, draggable scrollbar: with hundreds of chapters, scrolling by
         // finger doesn't cut it.
-        body: BackToTop(
-          child: RefreshIndicator(
-            onRefresh: _refresh,
-            child: RawScrollbar(
-              controller: _scroll,
-              interactive: true,
-              thumbVisibility: true,
-              thickness: 6,
-              minThumbLength: 64,
-              crossAxisMargin: 3,
-              mainAxisMargin: 8,
-              radius: Radius.circular(3),
-              thumbColor: palette.ink(.38),
-              child: CustomScrollView(
-                controller: _scroll,
-                // Pullable even when the list is shorter than the screen.
-                physics: AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: KeyedSubtree(key: _headerKey, child: _header(novel)),
-                  ),
-                  if (entries.isEmpty && _chapters.isNotEmpty)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(40, 36, 40, 0),
-                        child: Text(
-                          t('No chapters in this filter.'),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 14, color: shokoSoft),
+        body: Stack(
+          children: [
+            BackToTop(
+              child: RefreshIndicator(
+                onRefresh: _refresh,
+                child: RawScrollbar(
+                  controller: _scroll,
+                  interactive: true,
+                  thumbVisibility: true,
+                  thickness: 6,
+                  minThumbLength: 64,
+                  crossAxisMargin: 3,
+                  mainAxisMargin: 8,
+                  radius: Radius.circular(3),
+                  thumbColor: palette.ink(.38),
+                  child: CustomScrollView(
+                    controller: _scroll,
+                    // Pullable even when the list is shorter than the screen.
+                    physics: AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: KeyedSubtree(
+                          key: _headerKey,
+                          child: _header(novel),
                         ),
                       ),
-                    )
-                  else if (entries.isNotEmpty)
-                    // Rows are built only as they come on screen (a novel can
-                    // have thousands), all with the height of a chapter row.
-                    SliverPrototypeExtentList.builder(
-                      prototypeItem: _chapterRow(novel, _chapters.first),
-                      itemCount: entries.length,
-                      itemBuilder: (_, i) => switch (entries[i]) {
-                        Gap g => _gapRow(g),
-                        ChapterRow c => _chapterRow(novel, c),
-                        _ => SizedBox.shrink(),
-                      },
-                    ),
-                  SliverToBoxAdapter(child: SizedBox(height: 40)),
-                ],
+                      if (entries.isEmpty && _chapters.isNotEmpty)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(40, 36, 40, 0),
+                            child: Text(
+                              t('No chapters in this filter.'),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(fontSize: 14, color: shokoSoft),
+                            ),
+                          ),
+                        )
+                      else if (entries.isNotEmpty)
+                        // Rows are built only as they come on screen (a novel can
+                        // have thousands), all with the height of a chapter row.
+                        SliverPrototypeExtentList.builder(
+                          prototypeItem: _chapterRow(novel, _chapters.first),
+                          itemCount: entries.length,
+                          itemBuilder: (_, i) => switch (entries[i]) {
+                            Gap g => _gapRow(g),
+                            ChapterRow c => _chapterRow(novel, c),
+                            _ => SizedBox.shrink(),
+                          },
+                        ),
+                      SliverToBoxAdapter(child: SizedBox(height: 40)),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ),
+            // Behind the status bar: the list no longer runs under the clock.
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: MediaQuery.paddingOf(context).top + 28,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Theme.of(
+                          context,
+                        ).scaffoldBackgroundColor.withValues(alpha: .92),
+                        Theme.of(
+                          context,
+                        ).scaffoldBackgroundColor.withValues(alpha: 0),
+                      ],
+                      stops: const [.45, 1],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

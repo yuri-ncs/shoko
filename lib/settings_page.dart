@@ -229,7 +229,7 @@ class _SettingsState extends State<SettingsPage> {
   /// The order and groups the rows appear in. What doesn't exist yet
   /// ("coming soon") is left out: a row that opens nothing just takes up space.
   static const _layout = {
-    'READING': ['Novel reader', 'Translation'],
+    'READING': ['Novel reader', 'Manga reader', 'Translation'],
     'LIBRARY': [
       'Library',
       'Categories',

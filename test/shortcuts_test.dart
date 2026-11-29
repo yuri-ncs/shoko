@@ -35,4 +35,22 @@ void main() {
     final recent = await recentNovels(db);
     expect(recent.map((n) => n.slug), ['e', 'c', 'a']);
   });
+
+  test('a shortcut handed over twice at once opens once', () {
+    final once = ShortcutOnce();
+    final t0 = DateTime(2026, 11, 29, 4);
+    expect(once.first('continue:2', t0), isTrue);
+    expect(
+      once.first('continue:2', t0.add(const Duration(milliseconds: 300))),
+      isFalse,
+    );
+    expect(
+      once.first('continue:7', t0.add(const Duration(milliseconds: 400))),
+      isTrue,
+    );
+    expect(
+      once.first('continue:7', t0.add(const Duration(seconds: 5))),
+      isTrue,
+    );
+  });
 }
