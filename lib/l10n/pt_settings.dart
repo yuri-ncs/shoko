@@ -170,6 +170,18 @@ const ptSettings = <String, String>{
   'Swipe the bottom bar to change tabs; a button back to the top of long lists':
       'Deslize a barra inferior para trocar de aba; um botão volta ao topo das listas longas',
   'Smoother scrolling everywhere': 'Rolagem mais suave em todo o app',
+  'The app lock can no longer be skipped by a notification or a shortcut, and wrong PINs make you wait':
+      'O bloqueio do app não pode mais ser pulado por notificação ou atalho, e PINs errados fazem esperar',
+  'Background checks reach the whole library, oldest checked first':
+      'As checagens em segundo plano chegam à biblioteca inteira, a menos checada primeiro',
+  'Reading aloud carries on into the next chapter':
+      'A leitura em voz alta continua no próximo capítulo',
+  'Backups keep categories, read marks, bells, chapter progress and bookmarks':
+      'Os backups guardam categorias, marcas de lido, sininhos, progresso dos capítulos e favoritos',
+  'The manga picture cache stays under 300 MB':
+      'O cache de imagens de mangá fica abaixo de 300 MB',
+  'A source that hangs is stopped instead of draining the battery':
+      'Uma fonte que trava é parada em vez de gastar a bateria',
   'Chapters go by the number the site gives them: no more "Ch. 445 · Chapter 449"':
       'Os capítulos seguem o número do site: nada mais de "Cap. 445 · Chapter 449"',
   'Webtoons in page mode fill the width instead of a thin strip':

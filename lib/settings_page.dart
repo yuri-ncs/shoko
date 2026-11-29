@@ -1473,6 +1473,18 @@ class WhatsNewPage extends StatelessWidget {
   /// (version, date, items), from newest to oldest.
   static const releases = [
     (
+      '1.1.3',
+      'Nov 29, 2026',
+      [
+        'The app lock can no longer be skipped by a notification or a shortcut, and wrong PINs make you wait',
+        'Background checks reach the whole library, oldest checked first',
+        'Reading aloud carries on into the next chapter',
+        'Backups keep categories, read marks, bells, chapter progress and bookmarks',
+        'The manga picture cache stays under 300 MB',
+        'A source that hangs is stopped instead of draining the battery',
+      ],
+    ),
+    (
       '1.1.2',
       'Nov 29, 2026',
       [
