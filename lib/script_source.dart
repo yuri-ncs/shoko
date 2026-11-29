@@ -106,13 +106,13 @@ class ScriptSource
   Future<T> _run<T>(
     String op,
     List<Object?> args,
-    T Function(Object? raw) check, {
+    FutureOr<T> Function(Object? raw) check, {
     T Function()? ifMissing,
     Duration? limit,
   }) async {
     if (_dead) throw _deadError;
     try {
-      return check(await runner.call(op, args).timeout(limit ?? timeout));
+      return await check(await runner.call(op, args).timeout(limit ?? timeout));
     } on ScriptError catch (e) {
       // An optional operation the script doesn't have.
       if (e.missing && ifMissing != null) return ifMissing();
@@ -171,7 +171,7 @@ class ScriptSource
   Future<List<ChapterRef>> chapters(String key, {String? afterUrl}) => _run(
     'chapters',
     [key, afterUrl],
-    (raw) => checkChapters(raw, row.origins),
+    (raw) => checkChaptersApart(raw, row.origins),
   );
 
   /// The chapter list in pieces, through the optional
@@ -188,7 +188,7 @@ class ScriptSource
       final piece = await _run(
         'chapterPage',
         [key, step, near],
-        (raw) => checkChapterPage(raw, row.origins),
+        (raw) => checkChapterPageApart(raw, row.origins),
         ifMissing: () => null,
         limit: const Duration(minutes: 2),
       );

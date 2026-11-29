@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -142,6 +143,18 @@ class _ShellState extends State<Shell> {
 const _navSpring = SpringDescription(mass: 1, stiffness: 128, damping: 16.7);
 const _boxSpring = SpringDescription(mass: 1, stiffness: 143, damping: 14.8);
 
+/// Where a swipe across the island goes from tab [at]: a swipe to the left
+/// ([dx] pixels, at [velocity] px/s) goes to the next tab, to the right to the
+/// previous one, one at a time. A short, slow movement stays where it is.
+int swipeTab(int at, double dx, double velocity, int count) {
+  final step = velocity.abs() > 300
+      ? -velocity.sign.toInt()
+      : dx.abs() > 32
+      ? -dx.sign.toInt()
+      : 0;
+  return (at + step).clamp(0, count - 1);
+}
+
 /// The island's sizes in navigation mode: active item = 62 + name width.
 const _itemSize = 50.0, _itemGap = 2.0, _activeExtra = 62.0;
 
@@ -167,6 +180,7 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
   ); // 0 = navigation, 1 = download
   Timer? _trailDelay;
   bool _movingRight = true, _pressed = false, _dismissed = false;
+  double _swiped = 0; // how far a swipe across the island has gone
   // Geometry the animation starts from: item widths and the pill's edges.
   List<double>? _fromWidths;
   double _fromLeft = 0, _fromRight = 0;
@@ -345,6 +359,10 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
                                     Opacity(
                                       opacity: f,
                                       child: ImageFiltered(
+                                        // Only while the name comes in: a
+                                        // blur of 0 still costs a layer on
+                                        // every frame.
+                                        enabled: f < 1,
                                         imageFilter: ImageFilter.blur(
                                           sigmaX: 4 * (1 - f),
                                           sigmaY: 4 * (1 - f),
@@ -438,6 +456,9 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
     child: Opacity(
       opacity: visible.clamp(0.0, 1.0),
       child: ImageFiltered(
+        // Only while it fades: at rest a blur of 0 still costs a layer on
+        // every frame.
+        enabled: visible < 1,
         imageFilter: ImageFilter.blur(
           sigmaX: 8 * (1 - visible).clamp(0.0, 1.0),
           sigmaY: 8 * (1 - visible).clamp(0.0, 1.0),
@@ -476,6 +497,24 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
                       _runBox(0);
                     }
                   : null,
+              // A swipe across it goes to the next or the previous tab.
+              onHorizontalDragStart: b > .5 ? null : (_) => _swiped = 0,
+              onHorizontalDragUpdate: b > .5
+                  ? null
+                  : (d) => _swiped += d.delta.dx,
+              onHorizontalDragEnd: b > .5
+                  ? null
+                  : (d) {
+                      final to = swipeTab(
+                        widget.index,
+                        _swiped,
+                        d.primaryVelocity ?? 0,
+                        _tabs.length,
+                      );
+                      if (to == widget.index) return;
+                      HapticFeedback.selectionClick();
+                      widget.onTap(to);
+                    },
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(height / 2),

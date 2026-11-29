@@ -243,6 +243,21 @@ Future<void> _v18(DatabaseExecutor db) async {
   );
 }
 
+/// Version 19: the library counts each novel's downloaded and read chapters
+/// on every return to it; with thousands of chapters per novel, reading every
+/// row for that took a while. These indexes hold only those rows, so the
+/// counts come from them alone.
+Future<void> _v19(DatabaseExecutor db) async {
+  await db.execute(
+    'CREATE INDEX chapters_downloaded ON chapters(novel_id) '
+    'WHERE size IS NOT NULL',
+  );
+  await db.execute(
+    'CREATE INDEX chapters_read ON chapters(novel_id, ord) '
+    'WHERE progress >= 1',
+  );
+}
+
 /// Leaves out the chapters opened and left unfinished: the "read" ones are
 /// those before the reading point that weren't.
 const _notUnfinished = 'AND (progress IS NULL OR progress >= 1)';
@@ -595,7 +610,7 @@ class Db {
     final db = await f.openDatabase(
       where,
       options: OpenDatabaseOptions(
-        version: 18,
+        version: 19,
         // The UI and the daily task open the same file; with a single instance,
         // one's close() would close the other's connection.
         singleInstance: false,
@@ -644,6 +659,7 @@ class Db {
             await db.execute('DELETE FROM sources WHERE script IS NULL');
           }
           if (from < 18) await _v18(db);
+          if (from < 19) await _v19(db);
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -673,6 +689,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
           await _v15(db);
           await _v16(db);
           await _v18(db);
+          await _v19(db);
         },
       ),
     );
@@ -694,8 +711,9 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
   Future<void> close() => _db.close();
 
   static const _novelCols = '''
-n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.pointer_ord
-      AND (c.progress IS NULL OR c.progress < 1))
+n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.pointer_ord)
+    - (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.pointer_ord
+      AND c.progress >= 1)
     + (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord = n.pointer_ord
       AND CASE WHEN c.progress IS NULL THEN n.pointer_done = 0 ELSE c.progress < 1 END)
     + (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord < n.pointer_ord
@@ -756,7 +774,9 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
       ))
         row['url'] as String,
     };
-    final batch = tx.batch();
+    // In batches of 1,000: one batch of 20,000 rows is packed for the
+    // database in one go, a long pause for the screen.
+    var batch = tx.batch();
     var ord = lastOrd, inserted = 0;
     for (final r in refs) {
       if (!known.add(r.url)) continue; // already stored, or repeated in refs
@@ -767,7 +787,10 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
         'url': r.url,
         'published_at': r.date?.millisecondsSinceEpoch,
       });
-      inserted++;
+      if (++inserted % 1000 == 0) {
+        await batch.commit(noResult: true);
+        batch = tx.batch();
+      }
     }
     await batch.commit(noResult: true);
     return inserted;
@@ -949,23 +972,74 @@ LIMIT 1''',
   Future<List<ChapterRow>> chapters(int novelId) async {
     final rows = await _db.query(
       'chapters',
-      columns: [
-        'id',
-        'novel_id',
-        'ord',
-        'title',
-        'url',
-        'added_at',
-        'published_at',
-        'bookmarked',
-        'progress',
-        'size IS NOT NULL AS downloaded',
-      ],
+      columns: _listColumns,
       where: 'novel_id = ?',
       whereArgs: [novelId],
       orderBy: 'ord DESC',
     );
     return rows.map(ChapterRow.fromMap).toList();
+  }
+
+  static const _listColumns = [
+    'id',
+    'novel_id',
+    'ord',
+    'title',
+    'url',
+    'added_at',
+    'published_at',
+    'bookmarked',
+    'progress',
+    'size IS NOT NULL AS downloaded',
+  ];
+
+  /// The newest chapter (the highest number), without its text; null when
+  /// the novel has none.
+  Future<ChapterRow?> latestChapter(int novelId) async {
+    final rows = await _db.query(
+      'chapters',
+      columns: _listColumns,
+      where: 'novel_id = ?',
+      whereArgs: [novelId],
+      orderBy: 'ord DESC',
+      limit: 1,
+    );
+    return rows.isEmpty ? null : ChapterRow.fromMap(rows.first);
+  }
+
+  /// Chapters number [from] (inclusive) to [to] (exclusive), newest first:
+  /// one piece of the list, without reading the rest.
+  Future<List<ChapterRow>> chaptersBetween(
+    int novelId,
+    int from,
+    int to,
+  ) async {
+    final rows = await _db.query(
+      'chapters',
+      columns: _listColumns,
+      where: 'novel_id = ? AND ord >= ? AND ord < ?',
+      whereArgs: [novelId, from, to],
+      orderBy: 'ord DESC',
+    );
+    return rows.map(ChapterRow.fromMap).toList();
+  }
+
+  /// (number, title) of up to [limit] chapters from number [from] on, in
+  /// reading order: what the gap detector needs, without the whole list.
+  Future<List<(int, String)>> chapterTitles(
+    int novelId, {
+    required int from,
+    int limit = 500,
+  }) async {
+    final rows = await _db.query(
+      'chapters',
+      columns: ['ord', 'title'],
+      where: 'novel_id = ? AND ord >= ?',
+      whereArgs: [novelId, from],
+      orderBy: 'ord',
+      limit: limit,
+    );
+    return [for (final r in rows) (r['ord'] as int, r['title'] as String)];
   }
 
   Future<ChapterRow?> chapter(int novelId, int ord) async {

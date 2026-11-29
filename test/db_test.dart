@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shoko/db.dart';
+import 'package:shoko/novel_page.dart' show placePiece;
 import 'package:shoko/l10n.dart';
 import 'package:shoko/models.dart';
 import 'package:shoko/translator.dart';
@@ -92,6 +93,58 @@ void main() {
       expect(n.unread, 2);
     },
   );
+
+  test('a piece of the list goes in its place, in any order', () async {
+    final all = await db.chapters(id); // 5..1
+    final list = all.where((c) => c.ord != 3 && c.ord != 4).toList();
+    final piece = await db.chaptersBetween(id, 3, 5); // 4, 3
+    expect(placePiece(list, piece).map((c) => c.ord), [5, 4, 3, 2, 1]);
+    // A chapter already there is replaced by the piece's.
+    await db.setBookmarked(id, [2], true);
+    final again = placePiece(all, await db.chaptersBetween(id, 2, 3));
+    expect(again.map((c) => c.ord), [5, 4, 3, 2, 1]);
+    expect(again.firstWhere((c) => c.ord == 2).bookmarked, isTrue);
+  });
+
+  test('small reads: the newest chapter, a stretch, titles ahead', () async {
+    expect((await db.latestChapter(id))!.ord, 5);
+    expect((await db.chaptersBetween(id, 2, 4)).map((c) => c.ord), [3, 2]);
+    expect(await db.chapterTitles(id, from: 4), [(4, 'C4'), (5, 'C5')]);
+    expect(await db.chapterTitles(id, from: -10, limit: 2), [
+      (1, 'C1'),
+      (2, 'C2'),
+    ]);
+    final empty = await db.addNovel(
+      const NovelInfo('none', 'None', '', ''),
+      const [],
+      t0,
+    );
+    expect(await db.latestChapter(empty), isNull);
+  });
+
+  test(
+    'unread: chapters read ahead of the reading point do not count',
+    () async {
+      await db.openChapter(id, 2);
+      await db.markChapters(id, [4, 5], read: true);
+      // 1 was jumped over, 2 is open, 3 untouched; 4 and 5 read ahead.
+      expect((await db.novel(id))!.unread, 3);
+    },
+  );
+
+  test('a long list goes in whole, in order, across batches', () async {
+    final long = await db.addNovel(
+      const NovelInfo('long', 'Long', '', 'https://x.example/2500'),
+      [
+        for (var i = 1; i <= 2500; i++)
+          ChapterRef('Chapter $i', 'https://x.example/$i'),
+      ],
+      t0,
+    );
+    final n = (await db.novel(long))!;
+    expect((n.total, n.unread), (2500, 2500));
+    expect((await db.chapter(long, 2001))!.url, 'https://x.example/2001');
+  });
 
   test('history shows how far each chapter was read', () async {
     await db.openChapter(id, 1);

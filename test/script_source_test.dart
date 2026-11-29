@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shoko/db.dart';
+import 'package:shoko/l10n.dart';
 import 'package:shoko/models.dart';
 import 'package:shoko/script_source.dart';
 
@@ -34,6 +35,41 @@ class _Runner extends ScriptRunner {
 
 void main() {
   String url(String path) => 'https://site-x.example$path';
+
+  test('a long list is checked apart, with the same result and errors, in '
+      'the app language', () async {
+    List<Map<String, String>> list(int n, {String? bad}) => [
+      for (var i = 1; i <= n; i++)
+        {'title': 'C$i', 'url': i == n && bad != null ? bad : url('/tale/$i')},
+    ];
+    final long = await ScriptSource(
+      _row,
+      _Runner((op, args) async => list(2500)),
+    ).chapters('tale');
+    expect(long, hasLength(2500));
+    expect(long.last.url, url('/tale/2500'));
+
+    applyLanguage('pt');
+    addTearDown(() => applyLanguage('en'));
+    final outside = ScriptSource(
+      _row,
+      _Runner((op, args) async => list(2500, bad: 'https://other.example/x')),
+    ).chapters('tale');
+    await expectLater(
+      outside,
+      throwsA(
+        isA<ParseException>().having(
+          (e) => e.message,
+          'message',
+          contains(
+            t('chapter url outside the origins: {url}', {
+              'url': 'https://other.example/x',
+            }),
+          ),
+        ),
+      ),
+    );
+  });
 
   test('chapterPage: the list comes in pieces, each with its place', () async {
     final runner = _Runner(

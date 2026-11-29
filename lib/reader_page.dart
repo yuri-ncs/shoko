@@ -247,9 +247,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       final autoAdvance = await db.getSetting(autoAdvanceKey) != '0';
       Gap? gapAhead;
       if (await db.getSetting(detectGapsKey) == '1') {
-        final all = await db.chapters(widget.novelId);
+        // From a little before this chapter (a number to count from) to a
+        // few hundred ahead: a gap further on shows when you get nearer.
         gapAhead = findGaps(
-          all.reversed.map((c) => (c.ord, c.title)),
+          await db.chapterTitles(widget.novelId, from: widget.ord - 20),
         ).where((g) => g.beforeOrd > widget.ord).firstOrNull;
       }
       final font = double.tryParse(await db.getSetting(_fontKey) ?? '') ?? 18;

@@ -32,8 +32,15 @@ bool translatesSource(Source source, [String to = 'pt']) =>
 final chaptersLoading = ValueNotifier<Set<int>>(const {});
 
 /// Changes every time a piece of a chapter list is stored, and when one ends:
-/// the novel it belongs to and a counter.
-final chaptersArrived = ValueNotifier<(int novelId, int count)>((0, 0));
+/// the novel it belongs to, a counter, and the numbers the piece took (from
+/// `first`, `length` of them; both 0 when the list ended).
+final chaptersArrived =
+    ValueNotifier<(int novelId, int count, int first, int length)>((
+      0,
+      0,
+      0,
+      0,
+    ));
 
 /// How many chapters a novel has, by id, when its source said so before the
 /// whole list came. Only while the list is arriving.
@@ -43,8 +50,13 @@ final chaptersExpected = <int, int>{};
 /// Cleared when it is tried again.
 final chaptersFailed = <int, String>{};
 
-void _arrived(int novelId) =>
-    chaptersArrived.value = (novelId, chaptersArrived.value.$2 + 1);
+void _arrived(int novelId, [int first = 0, int length = 0]) =>
+    chaptersArrived.value = (
+      novelId,
+      chaptersArrived.value.$2 + 1,
+      first,
+      length,
+    );
 
 /// Fetches a novel's first chapter list and stores it piece by piece, so the
 /// novel can be opened (and read) before a long list has come whole. The novel
@@ -82,7 +94,7 @@ Future<void> loadChapterList(
       )) {
         return;
       }
-      _arrived(novel.id);
+      _arrived(novel.id, page.first, page.chapters.length);
     }
     await db.setLatestUrl(novel.id, latestUrl);
   } on Exception catch (e) {
@@ -603,11 +615,10 @@ Future<void> notifyIfAllowed(Db db, NovelRow novel, int count) async {
     await db.setSetting(_digestKey, jsonEncode(pending));
     return;
   }
-  final chapters = await db.chapters(novel.id);
   await notifyNew(
     novel,
     count,
-    latest: chapters.isEmpty ? null : chapters.first,
+    latest: await db.latestChapter(novel.id),
     quiet:
         await db.getSetting(notifyQuietKey) == '1' &&
         inQuietHours(DateTime.now()),

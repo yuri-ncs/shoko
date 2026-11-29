@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -214,6 +215,14 @@ class SiteTransport implements JsStreamingFetchTransport {
 /// What a page in a browser has and the engine doesn't, that scripts (and the
 /// DOM library) count on: base64 in `atob`/`btoa`, on "binary" strings (one
 /// character per byte), as in a browser; and a bare `Intl.NumberFormat`.
+///
+/// Also two shortcuts for what the engine has but writes in JavaScript, slowly
+/// (a list of 2,000 chapters spent about 0.5 s in `new URL` and 0.1 s
+/// decoding its page): an address already in its final form (http or https,
+/// plain ASCII, lowercase host, no port, nothing to encode or resolve) is
+/// built directly, and UTF-8 text is decoded by the engine's native
+/// `escape`/`decodeURIComponent`. Anything else goes to the full versions, so
+/// every result is the same as theirs.
 const _browserBasics = r'''
 (() => {
   const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -266,6 +275,188 @@ const _browserBasics = r'''
     };
   }
 })();
+(() => {
+  const Full = globalThis.URL;
+  if (typeof Full !== 'function') return;
+  // scheme://host, the host in lowercase labels and not a number at the end
+  // (that would be an IPv4 address, which the full parser rewrites).
+  const ORIGIN = /^(https?):\/\/((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)*[a-z](?:[a-z0-9-]*[a-z0-9])?)(?=[/?#]|$)/;
+  // Characters that stay as they are in each part (RFC 3986's, a subset of
+  // what the URL standard leaves alone).
+  const PATH = /^\/[A-Za-z0-9\-._~!$&'()*+,;=:@%/]*$/;
+  const QUERY = /^\?[A-Za-z0-9\-._~!$&()*+,;=:@%/?]*$/;
+  const FRAGMENT = /^#[A-Za-z0-9\-._~!$&'()*+,;=:@%/?]*$/;
+  const DOTS = /(^|\/)(\.|%2e){1,2}(\/|$)/i;
+  const SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
+  // "path?query#fragment" when already final, or null.
+  const tail = (rest) => {
+    let path = rest, search = '', hash = '';
+    const h = path.indexOf('#');
+    if (h >= 0) {
+      hash = path.slice(h);
+      path = path.slice(0, h);
+      if (!FRAGMENT.test(hash)) return null;
+    }
+    const q = path.indexOf('?');
+    if (q >= 0) {
+      search = path.slice(q);
+      path = path.slice(0, q);
+      if (!QUERY.test(search)) return null;
+    }
+    if (path === '') path = '/';
+    return PATH.test(path) && !DOTS.test(path) ? path + search + hash : null;
+  };
+  const absolute = (s) => {
+    const m = ORIGIN.exec(s);
+    if (!m || m[2].includes('xn--')) return null;
+    const t = tail(s.slice(m[0].length));
+    return t === null ? null : m[0] + t;
+  };
+  const resolve = (input, base) => {
+    const b = absolute(base);
+    if (b === null) return null;
+    if (SCHEME.test(input)) return absolute(input);
+    const origin = ORIGIN.exec(b)[0];
+    if (input.startsWith('//')) return absolute(origin.slice(0, origin.indexOf(':') + 1) + input);
+    let path = b.slice(origin.length), query = '';
+    const h = path.indexOf('#');
+    if (h >= 0) path = path.slice(0, h);
+    const q = path.indexOf('?');
+    if (q >= 0) {
+      query = path.slice(q);
+      path = path.slice(0, q);
+    }
+    const rest = input === '' ? path + query
+      : input[0] === '#' ? path + query + input
+      : input[0] === '?' ? path + input
+      : input[0] === '/' ? input
+      : path.slice(0, path.lastIndexOf('/') + 1) + input;
+    const t = tail(rest);
+    return t === null ? null : origin + t;
+  };
+
+  const HREF = Symbol('href'), REAL = Symbol('url');
+  // The full URL, made the first time something needs more than reading.
+  const real = (u) => u[REAL] || (u[REAL] = new Full(u[HREF]));
+  const parts = (h) => {
+    const protocol = h.startsWith('https:') ? 'https:' : 'http:';
+    const at = protocol.length + 2;
+    const pathAt = h.indexOf('/', at);
+    const hashAt = h.indexOf('#');
+    let queryAt = h.indexOf('?');
+    if (hashAt >= 0 && queryAt > hashAt) queryAt = -1;
+    const end = hashAt >= 0 ? hashAt : h.length;
+    const search = queryAt >= 0 ? h.slice(queryAt, end) : '';
+    const hash = hashAt >= 0 ? h.slice(hashAt) : '';
+    return {
+      protocol,
+      host: h.slice(at, pathAt),
+      pathname: h.slice(pathAt, queryAt >= 0 ? queryAt : end),
+      search: search === '?' ? '' : search,
+      hash: hash === '#' ? '' : hash,
+    };
+  };
+  const proto = Object.create(Full.prototype);
+  const read = {
+    href: (h) => h,
+    origin: (h) => { const p = parts(h); return p.protocol + '//' + p.host; },
+    protocol: (h) => parts(h).protocol,
+    username: () => '',
+    password: () => '',
+    host: (h) => parts(h).host,
+    hostname: (h) => parts(h).host,
+    port: () => '',
+    pathname: (h) => parts(h).pathname,
+    search: (h) => parts(h).search,
+    hash: (h) => parts(h).hash,
+  };
+  for (const [name, get] of Object.entries(read)) {
+    Object.defineProperty(proto, name, {
+      get() { return this[REAL] ? this[REAL][name] : get(this[HREF]); },
+      set(v) { real(this)[name] = v; },
+      configurable: true,
+      enumerable: true,
+    });
+  }
+  Object.defineProperty(proto, 'searchParams', {
+    get() { return real(this).searchParams; },
+    configurable: true,
+    enumerable: true,
+  });
+  proto.toString = function () { return this.href; };
+  proto.toJSON = function () { return this.href; };
+
+  function URL(input, base) {
+    if (!new.target) throw new TypeError("Failed to construct 'URL': Please use the 'new' operator.");
+    const s = String(input);
+    const href = base === undefined ? absolute(s) : resolve(s, String(base));
+    if (href === null) return new Full(input, base);
+    const u = Object.create(proto);
+    u[HREF] = href;
+    return u;
+  }
+  URL.prototype = Full.prototype;
+  Object.setPrototypeOf(URL, Full);
+  globalThis.URL = URL;
+})();
+(() => {
+  const TD = globalThis.TextDecoder;
+  if (typeof TD !== 'function' || typeof escape !== 'function') return;
+  const slow = TD.prototype.decode;
+  const HELD = Symbol('held'), SLOW = Symbol('slow'), SEEN = Symbol('seen');
+  const view = (input) => input === undefined ? new Uint8Array(0)
+    : input instanceof Uint8Array ? input
+    : ArrayBuffer.isView(input) ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
+    : new Uint8Array(input);
+  TD.prototype.decode = function (input, options) {
+    if (this.encoding !== 'utf-8' || this.fatal || this[SLOW]) return slow.call(this, input, options);
+    let bytes = view(input);
+    const held = this[HELD];
+    if (held) {
+      const joined = new Uint8Array(held.length + bytes.length);
+      joined.set(held);
+      joined.set(bytes, held.length);
+      bytes = joined;
+      this[HELD] = null;
+    }
+    const stream = !!(options && options.stream);
+    // A character cut at the end of a streamed piece waits for the next one.
+    let end = bytes.length;
+    if (stream) {
+      let i = end - 1;
+      while (i >= 0 && end - i <= 3 && (bytes[i] & 0xc0) === 0x80) i--;
+      if (i >= 0 && bytes[i] >= 0xc0) {
+        const size = bytes[i] >= 0xf0 ? 4 : bytes[i] >= 0xe0 ? 3 : 2;
+        if (end - i < size) end = i;
+      }
+    }
+    let start = 0;
+    if (!this[SEEN] && end > 0) {
+      if (end < 3) {
+        // Too short to know whether it starts with a BOM: the full decoder.
+        this[SLOW] = true;
+        return slow.call(this, bytes, options);
+      }
+      this[SEEN] = true;
+      if (!this.ignoreBOM && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) start = 3;
+    }
+    let binary = '';
+    for (let i = start; i < end; i += 8192) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + 8192, end)));
+    }
+    let text;
+    try {
+      text = decodeURIComponent(escape(binary));
+    } catch (_) {
+      // Not valid UTF-8: the full decoder replaces what is broken.
+      this[SLOW] = true;
+      return slow.call(this, bytes.subarray(start), options);
+    }
+    if (end < bytes.length) this[HELD] = bytes.slice(end);
+    if (!stream) this[SEEN] = false;
+    return text;
+  };
+})();
 ''';
 
 /// Runs a source script in the app's own JavaScript engine (QuickJS), with no
@@ -295,48 +486,37 @@ class DirectScriptRunner extends ScriptRunner {
   }) : domSource =
            domSource ?? (() => rootBundle.loadString('assets/js/dom.js'));
 
-  JsRuntime? _js;
-  Future<JsRuntime>? _ready;
+  _Engine? _js;
+  Future<_Engine>? _ready;
 
-  Future<JsRuntime> _start() async {
+  Future<_Engine> _start() async {
     final watch = Stopwatch()..start();
-    final js = JsRuntime(
-      options: JsRuntimeOptions(
-        memoryLimitBytes: 128 * 1024 * 1024,
-        maxStackSizeBytes: 1024 * 1024,
-        // A script stuck in a loop is interrupted instead of holding the app.
-        timeout: busyLimit,
-        fetch: JsFetchOptions(
-          transport: transport,
-          baseUrl: Uri.parse('${origins.first}/'),
-          allowRequest: (url) => origins.contains(url.origin),
-        ),
-      ),
-    );
-    try {
-      js.execInitScript(_browserBasics);
-      js.execInitScript('''
+    final dom = script.contains('DOMParser');
+    final engine = await _Engine.start(
+      origins: origins,
+      busyLimit: busyLimit,
+      transport: transport,
+      init: [
+        _browserBasics,
+        '''
 globalThis.location = new URL(${jsonEncode('${origins.first}/')});
 globalThis.SOURCE_LANG = ${jsonEncode(lang)};
 globalThis.__shoko = {ops: null};
-globalThis.registerSource = (ops) => { globalThis.__shoko.ops = ops; };''');
-      final dom = script.contains('DOMParser');
-      if (dom) js.execInitScript(await domSource());
-      js.execInitScript(script);
-      debugPrint(
-        'shoko: ${origins.first} ($lang) started in the app engine in '
-        '${watch.elapsedMilliseconds} ms${dom ? ', with the DOM' : ''}',
-      );
-    } on Object {
-      js.dispose();
-      rethrow;
-    }
-    return _js = js;
+globalThis.registerSource = (ops) => { globalThis.__shoko.ops = ops; };''',
+        if (dom) await domSource(),
+        script,
+      ],
+    );
+    debugPrint(
+      'shoko: ${origins.first} ($lang) started in the app engine in '
+      '${watch.elapsedMilliseconds} ms${dom ? ', with the DOM' : ''}',
+    );
+    return _js = engine;
   }
 
   @override
   Future<Object?> call(String op, List<Object?> args) async {
-    final JsRuntime js;
+    final _Engine js;
     try {
       js = await (_ready ??= _start());
     } on Object catch (e) {
@@ -351,7 +531,7 @@ globalThis.registerSource = (ops) => { globalThis.__shoko.ops = ops; };''');
     final before = transport.challenges;
     final Object? raw;
     try {
-      raw = await js.evalAsync('''
+      raw = await js.eval('''
 (async () => {
   const st = globalThis.__shoko;
   try {
@@ -366,11 +546,16 @@ globalThis.registerSource = (ops) => { globalThis.__shoko.ops = ops; };''');
   }
 })()''');
     } on Object catch (e) {
-      // Interrupted (a loop past the time limit), out of memory, a bug.
+      // Interrupted (a loop past the time limit), out of memory, a bug. An
+      // engine that stopped starts again on the next call.
+      if (js.stopped && identical(_js, js)) {
+        _js = null;
+        _ready = null;
+      }
       throw ScriptError('$e');
     }
     // Through JSON, as from the browser: the same values reach the checks.
-    final r = jsonDecode(raw as String) as Map<String, dynamic>;
+    final r = await _decode(raw as String) as Map<String, dynamic>;
     if (r['ok'] == true) return r['data'];
     throw ScriptError(
       '${r['error']}',
@@ -384,6 +569,263 @@ globalThis.registerSource = (ops) => { globalThis.__shoko.ops = ops; };''');
     _js = null;
     _ready = null;
   }
+}
+
+/// [raw] decoded; a long answer (a list of thousands of chapters) on another
+/// isolate, since on a phone decoding it is a pause the screen feels.
+Future<Object?> _decode(String raw) async => raw.length < 100000
+    ? jsonDecode(raw)
+    : await Isolate.run(() => jsonDecode(raw));
+
+/// The JavaScript engine of one source, on an isolate of its own: a script
+/// that takes a second to read a big page holds that isolate, not the screen.
+/// Its requests come back here and go out through the [SiteTransport], with
+/// the app's cookies and the check against the source's sites.
+class _Engine {
+  final SendPort _commands;
+  final ReceivePort _port, _exits;
+  final Isolate _isolate;
+  final SiteTransport _transport;
+  final _calls = <int, Completer<String>>{};
+  final _aborts = <int, Completer<void>>{};
+  var _next = 0;
+
+  /// The isolate is gone (crashed, out of memory, let go): every call fails.
+  bool stopped = false;
+
+  _Engine._(
+    this._commands,
+    this._port,
+    this._exits,
+    this._isolate,
+    this._transport,
+  );
+
+  static Future<_Engine> start({
+    required List<String> origins,
+    required Duration busyLimit,
+    required SiteTransport transport,
+    required List<String> init,
+  }) async {
+    final port = ReceivePort(), exits = ReceivePort();
+    final ready = Completer<SendPort>();
+    _Engine? engine;
+    port.listen((m) {
+      final msg = m as List;
+      if (msg[0] == 'ready') return ready.complete(msg[1] as SendPort);
+      if (msg[0] == 'failed' && !ready.isCompleted) {
+        return ready.completeError(msg[1] as String);
+      }
+      engine?._receive(msg);
+    });
+    exits.listen((m) {
+      // The isolate ended; with an error, onError says why first.
+      final why = m is List ? '${m.first}' : 'the engine stopped';
+      if (!ready.isCompleted) ready.completeError(why);
+      engine?._stop(why);
+    });
+    final Isolate isolate;
+    try {
+      isolate = await Isolate.spawn(
+        _engineMain,
+        [port.sendPort, origins, busyLimit.inMilliseconds, init],
+        onExit: exits.sendPort,
+        onError: exits.sendPort,
+        debugName: 'shoko-js ${origins.first}',
+      );
+      final commands = await ready.future;
+      return engine = _Engine._(commands, port, exits, isolate, transport);
+    } on Object {
+      port.close();
+      exits.close();
+      rethrow;
+    }
+  }
+
+  /// Runs [code] (an expression that ends in a string) and gives its value.
+  Future<String> eval(String code) {
+    if (stopped) return Future.error('the engine stopped');
+    final id = _next++;
+    final done = _calls[id] = Completer<String>();
+    _commands.send(['eval', id, code]);
+    return done.future;
+  }
+
+  void _receive(List<Object?> msg) {
+    final id = msg[1] as int;
+    switch (msg[0]) {
+      case 'result':
+        _calls.remove(id)?.complete(msg[2] as String);
+      case 'error':
+        _calls.remove(id)?.completeError(msg[2] as String);
+      case 'fetch':
+        _fetch(id, msg[2] as String, Uri.parse(msg[3] as String), [
+          for (final h in msg[4] as List) (h as List).cast<String>(),
+        ], (msg[5] as TransferableTypedData?)?.materialize().asUint8List());
+      case 'abort':
+        _aborts.remove(id)?.complete();
+    }
+  }
+
+  /// A request from the script: made here, its answer sent back whole.
+  Future<void> _fetch(
+    int id,
+    String method,
+    Uri url,
+    List<List<String>> headers,
+    Uint8List? body,
+  ) async {
+    final abort = _aborts[id] = Completer<void>();
+    try {
+      final r = await _transport._send(
+        method,
+        url,
+        headers: headers,
+        body: body,
+        abort: abort.future,
+      );
+      final bytes = await r.stream.toBytes();
+      if (stopped) return;
+      _commands.send([
+        'response',
+        id,
+        r.statusCode,
+        r.reasonPhrase ?? '',
+        [
+          for (final e in r.headersSplitValues.entries)
+            for (final v in e.value) [e.key, v],
+        ],
+        TransferableTypedData.fromList([bytes]),
+      ]);
+    } on Object catch (e) {
+      if (!stopped) _commands.send(['failed', id, '$e']);
+    } finally {
+      _aborts.remove(id);
+    }
+  }
+
+  void _stop(String why) {
+    if (stopped) return;
+    stopped = true;
+    for (final c in _calls.values) {
+      c.completeError(why);
+    }
+    _calls.clear();
+    for (final a in _aborts.values) {
+      a.complete();
+    }
+    _aborts.clear();
+    _port.close();
+    _exits.close();
+  }
+
+  void dispose() {
+    if (stopped) return;
+    _stop('the engine was let go');
+    _isolate.kill(priority: Isolate.immediate);
+  }
+}
+
+/// The engine's isolate: starts the runtime with the init scripts, then runs
+/// what comes. Requests go to the app's isolate ([_Relay]).
+void _engineMain(List<Object?> args) {
+  final host = args[0] as SendPort;
+  final origins = (args[1] as List).cast<String>();
+  final relay = _Relay(host);
+  final commands = ReceivePort();
+  final JsRuntime js;
+  try {
+    js = JsRuntime(
+      options: JsRuntimeOptions(
+        memoryLimitBytes: 128 * 1024 * 1024,
+        maxStackSizeBytes: 1024 * 1024,
+        // A script stuck in a loop is interrupted instead of holding it.
+        timeout: Duration(milliseconds: args[2] as int),
+        fetch: JsFetchOptions(
+          transport: relay,
+          baseUrl: Uri.parse('${origins.first}/'),
+          allowRequest: (url) => origins.contains(url.origin),
+        ),
+      ),
+    );
+    for (final code in (args[3] as List).cast<String>()) {
+      js.execInitScript(code);
+    }
+  } on Object catch (e) {
+    host.send(['failed', '$e']);
+    commands.close();
+    return;
+  }
+  host.send(['ready', commands.sendPort]);
+  commands.listen((m) async {
+    final msg = m as List;
+    if (msg[0] != 'eval') return relay.answer(msg);
+    final id = msg[1] as int;
+    try {
+      host.send(['result', id, await js.evalAsync(msg[2] as String) as String]);
+    } on Object catch (e) {
+      host.send(['error', id, '$e']);
+    }
+  });
+}
+
+/// The engine's network, inside its isolate: each request is made by the
+/// app's isolate, which answers with the whole response.
+class _Relay implements JsStreamingFetchTransport {
+  final SendPort host;
+  final _waiting = <int, Completer<List<Object?>>>{};
+  var _next = 0;
+  _Relay(this.host);
+
+  void answer(List<Object?> msg) =>
+      _waiting.remove(msg[1] as int)?.complete(msg);
+
+  @override
+  Future<JsFetchResponse> send(
+    JsFetchRequest request,
+    JsFetchCancellation cancellation,
+  ) async {
+    cancellation.throwIfCancelled();
+    final body =
+        request.body ??
+        (request.bodyStream == null
+            ? null
+            : Uint8List.fromList(
+                await request.bodyStream!.expand((b) => b).toList(),
+              ));
+    final id = _next++;
+    final done = _waiting[id] = Completer<List<Object?>>();
+    final stop = cancellation.onCancel((reason) {
+      host.send(['abort', id]);
+      if (_waiting.remove(id) != null) done.completeError(reason);
+    });
+    host.send([
+      'fetch',
+      id,
+      request.method,
+      '${request.url}',
+      request.headers,
+      body == null ? null : TransferableTypedData.fromList([body]),
+    ]);
+    try {
+      final r = await done.future;
+      // A failed request reaches the script as a TypeError, as in a browser.
+      if (r[0] == 'failed') throw Exception(r[2]);
+      return JsFetchResponse(
+        status: r[2] as int,
+        statusText: r[3] as String,
+        headers: [for (final h in r[4] as List) (h as List).cast<String>()],
+        body: Stream.value(
+          (r[5] as TransferableTypedData).materialize().asUint8List(),
+        ),
+      );
+    } finally {
+      stop();
+    }
+  }
+
+  @override
+  void close() {}
 }
 
 /// Runs a source the way Mihon does: directly by default, and in the internal

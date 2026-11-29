@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -20,7 +19,7 @@ import 'models.dart' show FetchException, ParseException;
 import 'sources.dart' show readsPages, sourceOrigin, sourceRegistry;
 import 'gaps.dart';
 import 'l10n.dart';
-import 'library_page.dart' show coverImage;
+import 'library_page.dart' show blurredCover, coverImage;
 import 'main.dart' show db;
 import 'migrate_page.dart';
 import 'permission_sheet.dart';
@@ -115,6 +114,16 @@ String _when(DateTime at) {
   return '${at.day} ${t(months[at.month - 1])}';
 }
 
+/// [list] (newest first) with the chapters of [piece] in their places: a
+/// chapter of the piece replaces the one with its number.
+List<ChapterRow> placePiece(List<ChapterRow> list, List<ChapterRow> piece) {
+  final byOrd = {
+    for (final c in list) c.ord: c,
+    for (final c in piece) c.ord: c,
+  };
+  return byOrd.values.toList()..sort((a, b) => b.ord.compareTo(a.ord));
+}
+
 class NovelPage extends StatefulWidget {
   final int novelId;
   const NovelPage({super.key, required this.novelId});
@@ -169,37 +178,40 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
   void dispose() {
     pageRoutes.unsubscribe(this);
     chaptersArrived.removeListener(_onArrived);
-    _reloadLater?.cancel();
     _scroll.dispose();
     super.dispose();
   }
 
-  DateTime _loadedAt = DateTime(0);
-  Timer? _reloadLater;
-
-  /// A piece of a chapter list was stored. Showing it means reading the whole
-  /// list again, which on a novel with thousands of chapters is felt: while
-  /// pieces keep coming it is done at most every few seconds, and once when
-  /// they end. An empty list is filled at once.
+  /// A piece of a chapter list was stored: only its chapters are read and put
+  /// in place, with the novel's counts. Reading the whole list again, on a
+  /// novel with thousands of chapters, was felt every few seconds. The whole
+  /// list is read when the first piece comes and when the list ends, which
+  /// also brings the gaps up to date.
   void _onArrived() {
-    if (chaptersArrived.value.$1 != widget.novelId) return;
-    const every = Duration(seconds: 5);
-    final wait = every - DateTime.now().difference(_loadedAt);
-    final ended = !chaptersLoading.value.contains(widget.novelId);
-    if (_chapters.isEmpty || ended || wait <= Duration.zero) {
-      _reloadLater?.cancel();
-      _reloadLater = null;
+    final (id, _, first, length) = chaptersArrived.value;
+    if (id != widget.novelId) return;
+    if (_chapters.isEmpty || length == 0) {
       _load();
     } else {
-      _reloadLater ??= Timer(wait, () {
-        _reloadLater = null;
-        _load();
-      });
+      _placePiece(first, length);
     }
   }
 
+  Future<void> _placePiece(int first, int length) async {
+    final piece = await db.chaptersBetween(
+      widget.novelId,
+      first,
+      first + length,
+    );
+    final novel = await db.novel(widget.novelId);
+    if (!mounted || piece.isEmpty) return;
+    setState(() {
+      _novel = novel ?? _novel;
+      _chapters = placePiece(_chapters, piece);
+    });
+  }
+
   Future<void> _load() async {
-    _loadedAt = DateTime.now();
     final novel = await db.novel(widget.novelId);
     final chapters = await db.chapters(widget.novelId);
     final detect = await db.getSetting(detectGapsKey) == '1';
@@ -746,10 +758,7 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                ImageFiltered(
-                  imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                  child: coverImage(novel.coverUrl, novel.cover, novel.source),
-                ),
+                blurredCover(novel.coverUrl, novel.cover, novel.source),
                 DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
@@ -1621,10 +1630,7 @@ class _NovelOpeningState extends State<NovelOpening>
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    ImageFiltered(
-                      imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                      child: cover,
-                    ),
+                    blurredCover(widget.coverUrl, null, widget.source),
                     DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(

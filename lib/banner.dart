@@ -49,8 +49,7 @@ Future<void> announceNew(NovelRow novel, int count) async {
   if (overlay == null || !foreground) return notifyIfAllowed(db, novel, count);
   if (_banner != null) return;
   // The newest chapter gives the banner's title ("Novel · Ch. N").
-  final chapters = await db.chapters(novel.id);
-  final latest = chapters.isEmpty ? null : chapters.first;
+  final latest = await db.latestChapter(novel.id);
   if (_banner != null) return;
   _banner = OverlayEntry(
     builder: (_) =>

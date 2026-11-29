@@ -35,15 +35,21 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     _load();
-    libraryChanged.addListener(_load);
+    libraryChanged.addListener(_onChanged);
     offline.addListener(_onOffline);
   }
 
   @override
   void dispose() {
-    libraryChanged.removeListener(_load);
+    libraryChanged.removeListener(_onChanged);
     offline.removeListener(_onOffline);
     super.dispose();
+  }
+
+  /// Something changed (a page closed, a check ended): only the tab on
+  /// screen reads again now; the others do when they come to the front.
+  void _onChanged() {
+    if (shellTab.value == 0) _load();
   }
 
   Future<void> _load() async {

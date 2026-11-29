@@ -3,7 +3,9 @@
 /// origin.
 library;
 
+import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 
@@ -298,6 +300,41 @@ NovelInfo checkNovelInfo(Object? raw, String key, List<String> origins) {
 
 /// Chapters in ascending order, with an absolute, stable URL from the source
 /// itself.
+/// How many chapters a list can have and still be checked right here; a
+/// longer one goes to another isolate (20,000 addresses take a while on a
+/// phone, and the screen would wait).
+const _checkHere = 2000;
+
+/// Runs [check] on another isolate, in the app's language (an isolate starts
+/// with none of the app's state, the language included).
+Future<T> _apart<T>(T Function() check) {
+  final lang = appLang;
+  return Isolate.run(() {
+    applyLanguage(lang);
+    return check();
+  });
+}
+
+/// [checkChapters], on another isolate for a long list.
+FutureOr<List<ChapterRef>> checkChaptersApart(
+  Object? raw,
+  List<String> origins,
+) => raw is List && raw.length > _checkHere
+    ? _apart(() => checkChapters(raw, origins))
+    : checkChapters(raw, origins);
+
+/// [checkChapterPage], on another isolate for a long piece (a list worked out
+/// whole from the novel's page comes as one).
+FutureOr<
+  ({int steps, int first, int? total, bool guessed, List<ChapterRef> chapters})
+>
+checkChapterPageApart(Object? raw, List<String> origins) =>
+    raw is Map &&
+        raw['chapters'] is List &&
+        (raw['chapters'] as List).length > _checkHere
+    ? _apart(() => checkChapterPage(raw, origins))
+    : checkChapterPage(raw, origins);
+
 List<ChapterRef> checkChapters(Object? raw, List<String> origins) {
   final seen = <String>{};
   return [

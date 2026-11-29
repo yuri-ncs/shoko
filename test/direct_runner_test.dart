@@ -1,6 +1,7 @@
 // The engine is native code. On a computer the tests need its library:
 //   JSF_LIBRARY_PATH=<pub cache>/hosted/pub.dev/jsf-<version>/windows/jsf.dll
 // (the package ships it). Without it these tests are skipped.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -32,6 +33,50 @@ class _FakeBrowser extends ScriptRunner {
 
 void main() {
   final skip = _noEngine();
+
+  test(
+    'the engine runs apart: reading a big page does not hold the app',
+    () async {
+      // A novel index as sites serve it: 2,000 chapter rows, about 300 KB.
+      final rows = [
+        for (var i = 1; i <= 2000; i++)
+          '<li><a href="/novel/x/chapter-$i"><span class="t">Chapter $i: a '
+              'title long enough</span></a></li>',
+      ].join();
+      final runner = DirectScriptRunner(
+        ['https://site.example'],
+        '''
+registerSource({
+  async chapters(key) {
+    const r = await fetch('/novel/' + key);
+    const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+    return [...doc.querySelectorAll('li a')].map((a) => ({
+      title: a.querySelector('.t').textContent,
+      url: new URL(a.getAttribute('href'), location.href).href,
+    }));
+  },
+});''',
+        transport: SiteTransport(
+          client: MockClient((_) async => http.Response('<ul>$rows</ul>', 200)),
+        ),
+        domSource: _dom,
+      );
+      // The longest the app's isolate went without running a 1 ms timer.
+      var last = DateTime.now(), worst = Duration.zero;
+      final tick = Timer.periodic(const Duration(milliseconds: 1), (_) {
+        final now = DateTime.now();
+        if (now.difference(last) > worst) worst = now.difference(last);
+        last = now;
+      });
+      final list = await runner.call('chapters', ['x']) as List;
+      tick.cancel();
+      runner.dispose();
+      expect(list, hasLength(2000));
+      // On the same engine run inside the app's isolate this was over 1 s.
+      expect(worst, lessThan(const Duration(milliseconds: 150)));
+    },
+    skip: skip,
+  );
 
   test('a script reaches its site directly: answers, cookies kept and sent, '
       'the app\'s own name, and nothing outside its sites', () async {

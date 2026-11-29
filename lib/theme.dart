@@ -2,8 +2,9 @@
 /// and from screen 11 (app theme and accent color).
 library;
 
-import 'dart:ui' show ImageFilter;
+import 'dart:async';
 
+import 'package:flutter/gestures.dart' show kPressTimeout, kTouchSlop;
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -487,7 +488,11 @@ Widget _pressFx(BuildContext context, Set<WidgetState> states, Widget? child) {
 
 /// Touch response: sinks to 96% and 80% opacity in 80 ms; on release, comes
 /// back on the spring. It only watches the pointer — the tap still belongs
-/// to the child.
+/// to the child. A touch that turns into a scroll doesn't sink anything: the
+/// response waits [kPressTimeout] and gives up once the finger moves (on a
+/// list, the item under the finger used to sink and spring back during the
+/// scroll, drawn into an offscreen pass on every frame, about 3 ms each on a
+/// phone).
 class Press extends StatefulWidget {
   final Widget child;
   const Press({super.key, required this.child});
@@ -498,18 +503,56 @@ class Press extends StatefulWidget {
 
 class _PressState extends State<Press> {
   bool _down = false;
+  Timer? _wait; // until the touch counts as a press
+  Offset? _from;
 
   void _set(bool down) {
     if (mounted && down != _down) setState(() => _down = down);
+  }
+
+  void _onDown(PointerDownEvent e) {
+    _from = e.position;
+    _wait?.cancel();
+    _wait = Timer(kPressTimeout, () => _set(true));
+  }
+
+  void _onMove(PointerMoveEvent e) {
+    final from = _from;
+    if (from != null && (e.position - from).distance > kTouchSlop) _release();
+  }
+
+  void _onUp(PointerUpEvent e) {
+    // A quick tap, released before the wait: a brief dip all the same.
+    if (_wait?.isActive ?? false) {
+      _release();
+      _set(true);
+      _wait = Timer(const Duration(milliseconds: 80), () => _set(false));
+      return;
+    }
+    _release();
+  }
+
+  void _release() {
+    _wait?.cancel();
+    _wait = null;
+    _from = null;
+    _set(false);
+  }
+
+  @override
+  void dispose() {
+    _wait?.cancel();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
     return Listener(
-      onPointerDown: (_) => _set(true),
-      onPointerUp: (_) => _set(false),
-      onPointerCancel: (_) => _set(false),
+      onPointerDown: _onDown,
+      onPointerMove: _onMove,
+      onPointerUp: _onUp,
+      onPointerCancel: (_) => _release(),
       child: AnimatedScale(
         scale: _down && !still ? .96 : 1,
         duration: Duration(milliseconds: _down ? 80 : 450),
@@ -921,55 +964,50 @@ class _BackToTopState extends State<BackToTop> {
                   widget.bottom ?? 24 + MediaQuery.paddingOf(context).bottom,
               child: IgnorePointer(
                 ignoring: !_shown,
+                // It grows in and out; no fade: an opacity on the way
+                // drew the button offscreen, a 30 ms frame on a phone
+                // each time it came or went.
                 child: AnimatedScale(
-                  scale: _shown || still ? 1 : .6,
-                  duration: const Duration(milliseconds: 450),
-                  curve: shokoSpring,
-                  child: AnimatedOpacity(
-                    opacity: _shown ? 1 : 0,
-                    duration: const Duration(milliseconds: 200),
-                    child: Semantics(
-                      button: true,
-                      label: t('Back to top'),
-                      excludeSemantics: true,
-                      child: Press(
-                        child: GestureDetector(
-                          onTap: _toTop,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: palette.light
-                                      ? const Color(0x401F1B17)
-                                      : const Color(0x99000000),
-                                  blurRadius: 24,
-                                  offset: const Offset(0, 10),
-                                  spreadRadius: -8,
-                                ),
-                              ],
-                            ),
-                            child: ClipOval(
-                              child: BackdropFilter(
-                                filter: ImageFilter.blur(
-                                  sigmaX: 20,
-                                  sigmaY: 20,
-                                ),
-                                child: Container(
-                                  width: 48,
-                                  height: 48,
-                                  decoration: BoxDecoration(
-                                    color: palette.pill,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(color: palette.ink(.09)),
-                                  ),
-                                  child: Icon(
-                                    Symbols.arrow_upward_rounded,
-                                    size: 22,
-                                    color: palette.fg,
-                                  ),
-                                ),
+                  scale: _shown ? 1 : 0,
+                  duration: Duration(milliseconds: still ? 0 : 350),
+                  curve: _shown ? shokoSpring : Curves.easeIn,
+                  child: Semantics(
+                    button: true,
+                    label: t('Back to top'),
+                    excludeSemantics: true,
+                    child: Press(
+                      child: GestureDetector(
+                        onTap: _toTop,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: palette.light
+                                    ? const Color(0x401F1B17)
+                                    : const Color(0x99000000),
+                                blurRadius: 24,
+                                offset: const Offset(0, 10),
+                                spreadRadius: -8,
                               ),
+                            ],
+                          ),
+                          // Solid, not glass: a blur here cost two
+                          // offscreen passes on every frame while it shows
+                          // (measured on a phone), and on 48 px it barely
+                          // showed.
+                          child: Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              color: palette.pill.withValues(alpha: 1),
+                              shape: BoxShape.circle,
+                              border: Border.all(color: palette.ink(.09)),
+                            ),
+                            child: Icon(
+                              Symbols.arrow_upward_rounded,
+                              size: 22,
+                              color: palette.fg,
                             ),
                           ),
                         ),

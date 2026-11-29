@@ -9,7 +9,7 @@ import 'l10n.dart';
 import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
 import 'novel_page.dart';
-import 'shell.dart' show aboveIsland, libraryChanged;
+import 'shell.dart' show aboveIsland, libraryChanged, shellTab;
 import 'storage_page.dart';
 import 'theme.dart';
 
@@ -57,17 +57,23 @@ class _DownloadsPageState extends State<DownloadsPage> {
   void initState() {
     super.initState();
     _load();
-    libraryChanged.addListener(_load);
+    libraryChanged.addListener(_onChanged);
     downloadStatus.addListener(_tick);
     downloadPaused.addListener(_tick);
   }
 
   @override
   void dispose() {
-    libraryChanged.removeListener(_load);
+    libraryChanged.removeListener(_onChanged);
     downloadStatus.removeListener(_tick);
     downloadPaused.removeListener(_tick);
     super.dispose();
+  }
+
+  /// Something changed (a page closed, a check ended): only the tab on
+  /// screen reads again now; the others do when they come to the front.
+  void _onChanged() {
+    if (shellTab.value == 3) _load();
   }
 
   Future<void> _load() async {

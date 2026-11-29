@@ -1,4 +1,5 @@
 import 'dart:ui';
+import 'dart:ui' as ui show Image;
 import 'dart:typed_data';
 
 import 'package:google_fonts/google_fonts.dart';
@@ -39,25 +40,100 @@ Future<Uint8List?> loadCover(String url, {required String source}) async {
   }
 }
 
+/// Cover bytes by address. Rows read again from the database bring new
+/// copies of the same bytes, and the image cache tells pictures apart by the
+/// copy: handing back the first one keeps each cover decoded across reloads
+/// (every return to a tab reads the library again).
+final _sameBytes = <String, Uint8List>{};
+
+/// Decoded at the width it is shown, not at the size the site sent.
 Widget _image(Uint8List? bytes) => bytes == null
     ? ColoredBox(
         color: palette.surfaceHigh,
         child: Center(child: Icon(Symbols.book_5_rounded, color: shokoFaint)),
       )
-    : Image.memory(
-        bytes,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => ColoredBox(color: palette.surfaceHigh),
+    : LayoutBuilder(
+        builder: (context, box) => Image.memory(
+          bytes,
+          fit: BoxFit.cover,
+          cacheWidth: box.maxWidth.isFinite
+              ? (box.maxWidth * MediaQuery.devicePixelRatioOf(context)).round()
+              : null,
+          gaplessPlayback: true,
+          errorBuilder: (_, _, _) => ColoredBox(color: palette.surfaceHigh),
+        ),
       );
 
+/// The same bytes for the same cover across reloads (see [_sameBytes]).
+Uint8List? _kept(String url, Uint8List? saved) {
+  if (saved == null || url.isEmpty) return saved;
+  final kept = _sameBytes[url];
+  if (kept != null && kept.length == saved.length) return kept;
+  return _sameBytes[url] = saved;
+}
+
 /// Cover image, at whatever size the parent gives. With [saved], no network.
-Widget coverImage(String url, Uint8List? saved, String source) =>
-    saved != null || url.isEmpty
-    ? _image(saved)
-    : FutureBuilder<Uint8List?>(
-        future: _covers[url] ??= loadCover(url, source: source),
-        builder: (_, snap) => _image(snap.data),
-      );
+Widget coverImage(String url, Uint8List? saved, String source) {
+  saved = _kept(url, saved);
+  return saved != null || url.isEmpty
+      ? _image(saved)
+      : FutureBuilder<Uint8List?>(
+          future: _covers[url] ??= loadCover(url, source: source),
+          builder: (_, snap) => _image(snap.data),
+        );
+}
+
+/// Covers already blurred, by address. A blur filter on screen is redone on
+/// every frame (on a phone, the novel page dropped frames while its header
+/// showed); this blur is done once, small, into a picture that is then only
+/// drawn. Small is enough: the blur hides the detail.
+final _blurred = <String, Future<ui.Image?>>{};
+
+/// [bytes] decoded 96 px wide and blurred as the header's 24 px blur looks
+/// once the picture is stretched over it.
+Future<ui.Image?> blurPicture(Uint8List bytes) async {
+  try {
+    final codec = await instantiateImageCodec(bytes, targetWidth: 96);
+    final source = (await codec.getNextFrame()).image;
+    codec.dispose();
+    final recorder = PictureRecorder();
+    Canvas(recorder).drawImage(
+      source,
+      Offset.zero,
+      Paint()..imageFilter = ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+    );
+    final picture = recorder.endRecording();
+    final out = await picture.toImage(source.width, source.height);
+    picture.dispose();
+    source.dispose();
+    return out;
+  } on Object {
+    return null; // not a picture the device can read: no background
+  }
+}
+
+/// The cover blurred, filling its box: the novel page's backdrop.
+Widget blurredCover(String url, Uint8List? saved, String source) {
+  final bytes = _kept(url, saved);
+  if (url.isEmpty && bytes == null) return const SizedBox.shrink();
+  final key = url.isEmpty ? '${bytes!.length}' : url;
+  // A few novels' worth: the page shows one at a time.
+  if (_blurred.length > 8) _blurred.remove(_blurred.keys.first);
+  return FutureBuilder<ui.Image?>(
+    future: _blurred[key] ??=
+        (bytes != null
+                ? Future.value(bytes)
+                : _covers[url] ??= loadCover(url, source: source))
+            .then((b) => b == null ? null : blurPicture(b)),
+    builder: (_, snap) => snap.data == null
+        ? const SizedBox.shrink()
+        : RawImage(
+            image: snap.data,
+            fit: BoxFit.cover,
+            filterQuality: FilterQuality.medium,
+          ),
+  );
+}
 
 /// Small list cover (radius 5, as in the design).
 Widget cover(String url, Uint8List? saved, String source) => ClipRRect(
@@ -130,7 +206,7 @@ class _LibraryPageState extends State<LibraryPage> {
   void initState() {
     super.initState();
     _load();
-    libraryChanged.addListener(_load);
+    libraryChanged.addListener(_onChanged);
     hiddenUnlocked.addListener(_load);
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => maybeShowBatteryPrompt(context, db),
@@ -139,7 +215,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   @override
   void dispose() {
-    libraryChanged.removeListener(_load);
+    libraryChanged.removeListener(_onChanged);
     hiddenUnlocked.removeListener(_load);
     islandHidden.value = false;
     islandBar.value = null;
@@ -175,6 +251,12 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   bool _sortReversed = false; // the arrow next to "Sort by" flips the order
+
+  /// Something changed (a page closed, a check ended): only the tab on
+  /// screen reads again now; the others do when they come to the front.
+  void _onChanged() {
+    if (shellTab.value == 1) _load();
+  }
 
   Future<void> _load() async {
     var novels = await db.novels();
