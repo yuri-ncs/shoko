@@ -1,6 +1,7 @@
 /// Checking for new chapters, notifications and the daily task.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart';
@@ -195,11 +196,15 @@ Future<bool> downloadAllowed(Db db) async {
       net.contains(ConnectivityResult.ethernet);
 }
 
+/// Ends when the download running now ends; the next one waits for it.
+Future<void> _downloadTurn = Future.value();
+
 /// Downloads the text of the next chapters without text after [afterOrd].
 /// Stops at the first failure (the reader downloads on open) and returns how
 /// many it downloaded. With [translate], each downloaded chapter is translated
 /// right away; if the translation fails, the original stays stored and the
-/// reader translates on open.
+/// reader translates on open. Downloads run one at a time: two of the same
+/// novel would fetch the same chapters.
 Future<int> downloadChapters(
   Db db,
   int novelId, {
@@ -227,15 +232,17 @@ Future<int> downloadChapters(
   if (pictures != null || !translatesSource(src, await translateTo(db))) {
     translate = null;
   }
-  // With [ords], downloads only the chosen chapters (afterOrd and limit don't
-  // apply).
-  final pending = ords == null
-      ? await db.chaptersToDownload(novelId, afterOrd, limit)
-      : await db.chaptersToDownload(novelId, 0, ords.length, ords: ords);
-  if (pending.isEmpty) return 0;
   final title = novel.title;
   var done = 0;
+  final previous = _downloadTurn, turn = Completer<void>();
+  _downloadTurn = turn.future;
   try {
+    await previous;
+    // With [ords], downloads only the chosen chapters (afterOrd and limit
+    // don't apply).
+    final pending = ords == null
+        ? await db.chaptersToDownload(novelId, afterOrd, limit)
+        : await db.chaptersToDownload(novelId, 0, ords.length, ords: ords);
     for (final c in pending) {
       downloadStatus.value = DownloadStatus(
         title,
@@ -247,6 +254,8 @@ Future<int> downloadChapters(
         await Future<void>.delayed(const Duration(milliseconds: 300));
       }
       if (done > 0) await Future<void>.delayed(gap); // don't hammer the site
+      // The phone may have left Wi-Fi since the download started.
+      if (!await downloadAllowed(db)) break;
       try {
         if (pictures != null) {
           final pages = await pictures.pages(c.url);
@@ -293,6 +302,7 @@ Future<int> downloadChapters(
   } finally {
     downloadStatus.value = null;
     downloadPaused.value = false;
+    turn.complete();
   }
   if (done > 0) {
     await db.addEvent(
@@ -327,8 +337,15 @@ class CheckResult {
   bool get blocked => blockedSources.isNotEmpty;
 }
 
+/// Novels a check in this isolate is on right now: another check running at
+/// the same time (opening the app, then the Updates screen) skips them.
+final _checking = <int>{};
+
 /// [onNew] is called as soon as a novel gets chapters, before moving on to
 /// the next: if the check aborts later, its notification has already gone out.
+/// The novel checked longest ago goes first, and the automatic downloads wait
+/// until every novel is checked: when a run is cut short, the next one carries
+/// on where it stopped. Nothing new starts after [until].
 Future<CheckResult> checkAll(
   Db db, {
   Duration gap = const Duration(seconds: 2),
@@ -337,7 +354,10 @@ Future<CheckResult> checkAll(
   bool announceDownloads = false,
   SourceRegistry? registry,
   String? shelf,
+  DateTime? until,
 }) async {
+  final started = DateTime.now();
+  bool outOfTime() => until != null && DateTime.now().isAfter(until);
   final added = <NovelRow, int>{};
   var failed = 0, missing = 0;
   final blocked = <String>{};
@@ -348,88 +368,125 @@ Future<CheckResult> checkAll(
   final skipDone = await db.getSetting(checkSkipDoneKey) != '0';
   // A category asked for by hand is checked whole: the automatic check's
   // filters don't apply to it.
-  final novels = (await db.novels())
-      .where(
-        (n) => shelf != null
-            ? n.shelf == shelf
-            : !(readingOnly && n.shelf != readingShelf) &&
-                  !(skipDone && n.shelf == finishedShelf),
-      )
-      .toList();
+  final novels =
+      (await db.novels())
+          .where(
+            (n) => shelf != null
+                ? n.shelf == shelf
+                : !(readingOnly && n.shelf != readingShelf) &&
+                      !(skipDone && n.shelf == finishedShelf),
+          )
+          .toList()
+        ..sort(
+          (a, b) => (a.checkedAt?.millisecondsSinceEpoch ?? 0).compareTo(
+            b.checkedAt?.millisecondsSinceEpoch ?? 0,
+          ),
+        );
   final next = int.tryParse(await db.getSetting(downloadNextKey) ?? '') ?? 10;
   final rawShelves = await db.getSetting(downloadShelvesKey);
   final dlShelves = rawShelves == null
       ? null
       : (jsonDecode(rawShelves) as List).cast<String>();
+  final askedAt = <String, DateTime>{}; // per source: the gap is per site
   onProgress?.call(0, novels.length);
-  for (final (i, novel) in novels.indexed) {
-    final Source src;
-    try {
-      src = sourceOf(novel, registry: registry);
-    } on SourceMissing {
-      missing++;
+  for (final (i, listed) in novels.indexed) {
+    if (outOfTime()) break;
+    if (!_checking.add(listed.id)) {
       onProgress?.call(i + 1, novels.length);
       continue;
     }
-    if ((streak[src.id] ?? 0) >= 2) {
-      // The source already failed twice in a row: don't waste time on the
-      // rest of it.
-      failed++;
-      onProgress?.call(i + 1, novels.length);
-      continue;
-    }
-    if (i > 0) await Future<void>.delayed(gap); // don't hammer the site
     try {
-      final n = await checkNovel(db, novel, source: src);
-      streak[src.id] = 0;
-      if (n > 0) {
-        added[novel] = n;
-        await db.addEvent(
-          novel.id,
-          'chapters',
-          novel.title,
-          n == 1 ? t('1 new chapter') : t('{n} new chapters', {'n': n}),
-          DateTime.now(),
-        );
-        await onNew?.call(novel, n);
-        // After the notification: gets the next chapters ready to read offline.
-        if (next > 0 &&
-            (dlShelves == null || dlShelves.contains(novel.shelf))) {
-          final got = await downloadChapters(
-            db,
-            novel.id,
-            afterOrd: novel.pointerOrd,
-            limit: next,
-            gap: gap,
-            translate: await autoTranslator(db),
-            registry: registry,
-          );
-          if (announceDownloads && got > 0) {
-            await notifyDownloaded(db, novel.title, got);
-          }
-        }
+      // Read again: another check (the background task, a pull to refresh)
+      // may have done it meanwhile, and the pointer may have moved.
+      final novel = await db.novel(listed.id);
+      final checked = novel?.checkedAt;
+      if (novel == null || (checked != null && !checked.isBefore(started))) {
+        continue;
       }
-    } on FetchException catch (e) {
-      failed++;
-      streak[src.id] = (streak[src.id] ?? 0) + 1;
-      if (e.blocked) blocked.add(src.id);
-      await db.addLog(
-        logError,
-        t('Update'),
-        '${novel.title} (${src.name}): ${e.message}',
-      );
-    } on Exception catch (e) {
-      // A failure in one novel must not block the others. A broken page is
-      // that novel's problem, not the source's: it doesn't count toward
-      // skipping the rest.
-      failed++;
-      await db.addLog(
-        logError,
-        t('Update'),
-        '${novel.title} (${src.name}): $e',
-      );
+      final Source src;
+      try {
+        src = sourceOf(novel, registry: registry);
+      } on SourceMissing {
+        missing++;
+        continue;
+      }
+      if ((streak[src.id] ?? 0) >= 2) {
+        // The source already failed twice in a row: don't waste time on the
+        // rest of it.
+        failed++;
+        continue;
+      }
+      final last = askedAt[src.id];
+      if (last != null) {
+        // don't hammer the site
+        await Future<void>.delayed(gap - DateTime.now().difference(last));
+      }
+      try {
+        final n = await checkNovel(db, novel, source: src);
+        streak[src.id] = 0;
+        if (n > 0) {
+          added[novel] = n;
+          await db.addEvent(
+            novel.id,
+            'chapters',
+            novel.title,
+            n == 1 ? t('1 new chapter') : t('{n} new chapters', {'n': n}),
+            DateTime.now(),
+          );
+          await onNew?.call(novel, n);
+        }
+      } on FetchException catch (e) {
+        failed++;
+        streak[src.id] = (streak[src.id] ?? 0) + 1;
+        if (e.blocked) blocked.add(src.id);
+        await db.addLog(
+          logError,
+          t('Update'),
+          '${novel.title} (${src.name}): ${e.message}',
+        );
+      } on Exception catch (e) {
+        // A failure in one novel must not block the others. A broken page is
+        // that novel's problem, not the source's: it doesn't count toward
+        // skipping the rest.
+        failed++;
+        await db.addLog(
+          logError,
+          t('Update'),
+          '${novel.title} (${src.name}): $e',
+        );
+      }
+      askedAt[src.id] = DateTime.now();
+    } finally {
+      _checking.remove(listed.id);
+      onProgress?.call(i + 1, novels.length);
     }
-    onProgress?.call(i + 1, novels.length);
+  }
+  // After every notification: gets the next chapters ready to read offline.
+  // shortcut: a library too big to check before [until] gets no automatic
+  // downloads in the background (the check on open still does them); give
+  // downloads their own share of the time if that bites.
+  if (next > 0 && added.isNotEmpty) {
+    final translate = await autoTranslator(db);
+    for (final novel in added.keys) {
+      if (outOfTime()) break;
+      if (dlShelves != null && !dlShelves.contains(novel.shelf)) continue;
+      try {
+        final got = await downloadChapters(
+          db,
+          novel.id,
+          afterOrd: novel.pointerOrd,
+          limit: next,
+          gap: gap,
+          translate: translate,
+          registry: registry,
+        );
+        if (announceDownloads && got > 0) {
+          await notifyDownloaded(db, novel.title, got);
+        }
+      } on Exception catch (e) {
+        await db.addLog(logError, 'Download', '${novel.title}: $e');
+      }
+    }
   }
   return CheckResult(added, failed, blocked, missing: missing);
 }
@@ -607,15 +664,18 @@ Future<void> notifyNew(
   );
 }
 
+/// False when the owner turned off alerts of [novel]'s new chapters: the
+/// master switch, "New chapters" or the novel's bell (muted).
+Future<bool> newChapterAlertsOn(Db db, NovelRow novel) async =>
+    novel.notifyLevel != 0 &&
+    await db.getSetting(notificationsEnabledKey) != '0' &&
+    await db.getSetting(notifyNewKey) != '0';
+
 /// Notifies about new chapters respecting the master switch, "New
 /// chapters", the novel's bell, the delivery (immediate or digest) and the
 /// quiet hours.
 Future<void> notifyIfAllowed(Db db, NovelRow novel, int count) async {
-  if (novel.notifyLevel == 0 ||
-      await db.getSetting(notificationsEnabledKey) == '0' ||
-      await db.getSetting(notifyNewKey) == '0') {
-    return;
-  }
+  if (!await newChapterAlertsOn(db, novel)) return;
   final delivery = await db.getSetting(notifyDeliveryKey) ?? 'now';
   // Priority bypasses the digest: that's what it is for.
   if (delivery != 'now' && novel.notifyLevel != 2) {
@@ -724,11 +784,15 @@ Future<void> checkOnOpen(
   Future<void> Function(NovelRow novel, int count)? onNew,
   VoidCallback? onDone,
 }) async {
-  if (_autoChecking || await db.getSetting(checkEveryKey) == '0') return;
+  if (_autoChecking) return;
+  _autoChecking = true; // before any await: two resumes in a row check once
   final last = int.tryParse(await db.getSetting(_lastAutoCheckKey) ?? '') ?? 0;
   final now = DateTime.now().millisecondsSinceEpoch;
-  if (now - last < const Duration(hours: 1).inMilliseconds) return;
-  _autoChecking = true;
+  if (await db.getSetting(checkEveryKey) == '0' ||
+      now - last < const Duration(hours: 1).inMilliseconds) {
+    _autoChecking = false;
+    return;
+  }
   try {
     await db.setSetting(_lastAutoCheckKey, '$now');
     final r = await checkAll(db, onNew: onNew);
@@ -808,10 +872,18 @@ void callbackDispatcher() {
     await loadSources(db);
     try {
       await initNotifications();
+      // Opening the app right after this run doesn't check everything again.
+      await db.setSetting(
+        _lastAutoCheckKey,
+        '${DateTime.now().millisecondsSinceEpoch}',
+      );
       final r = await checkAll(
         db,
         onNew: (n, c) => notifyIfAllowed(db, n, c),
         announceDownloads: true,
+        // Android stops the task at 10 minutes: what is left waits for the
+        // next run, and the digest and the log below still go out.
+        until: DateTime.now().add(const Duration(minutes: 8)),
       );
       await maybeSendDigest(db);
       // Leaves a trace of each run: without it there's no telling whether it

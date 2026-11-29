@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shoko/backup_page.dart' show autoBackupDue;
 import 'package:shoko/checker.dart';
@@ -90,6 +91,65 @@ void main() {
     final r = await checkAll(db, registry: reg, gap: Duration.zero);
     expect(r.failed, 1);
     expect(r.added.map((k, v) => MapEntry(k.id, v)), {b.id: 1});
+  });
+
+  test('checkAll starts with the novel checked longest ago and downloads only '
+      'once every novel is checked', () async {
+    site['a'] = 6;
+    site['b'] = 6;
+    final a = await add('a', 5);
+    await add('b', 5);
+    await db.markChecked(a.id, t1); // b has waited longer
+    Future<int> downloaded() async =>
+        (await db.novels()).fold<int>(0, (sum, n) => sum + n.downloaded);
+    final seen = <String>[];
+    await checkAll(
+      db,
+      registry: reg,
+      gap: Duration.zero,
+      onNew: (n, c) async => seen.add('${n.slug} ${await downloaded()}'),
+    );
+    expect(seen, ['b 0', 'a 0']);
+    expect(await downloaded(), 12);
+    // Past its time limit, a check starts nothing.
+    site['a'] = 7;
+    final r = await checkAll(
+      db,
+      registry: reg,
+      gap: Duration.zero,
+      until: DateTime(2000),
+    );
+    expect(r.added, isEmpty);
+  });
+
+  test('a novel another check got to meanwhile is not asked again', () async {
+    site['a'] = 6;
+    site['b'] = 6;
+    final a = await add('a', 5);
+    final b = await add('b', 5);
+    await db.markChecked(b.id, t1); // a goes first
+    final r = await checkAll(
+      db,
+      registry: reg,
+      gap: Duration.zero,
+      // The background task checks b while this run is on a.
+      onNew: (n, c) async {
+        if (n.id == a.id) await db.markChecked(b.id, DateTime.now());
+      },
+    );
+    expect(r.added.keys.map((n) => n.slug), ['a']);
+  });
+
+  test('two checks at once split the novels instead of asking twice', () async {
+    site['a'] = 5;
+    site['b'] = 5;
+    await add('a', 5);
+    await add('b', 5);
+    await Future.wait([
+      for (var i = 0; i < 2; i++)
+        checkAll(db, registry: reg, gap: Duration.zero),
+    ]);
+    expect(web.requests, 2); // one page per novel
   });
 
   test(
@@ -193,6 +253,47 @@ void main() {
       ),
       0,
     );
+  });
+
+  test('two downloads at once run one after the other', () async {
+    site['a'] = 6;
+    final n = await add('a', 6);
+    Future<int> three() => downloadChapters(
+      db,
+      n.id,
+      afterOrd: 0,
+      limit: 3,
+      registry: reg,
+      gap: Duration.zero,
+    );
+    expect(await Future.wait([three(), three()]), [3, 3]);
+    expect((await db.chapter(n.id, 6))!.content, 'text of chapter-6');
+    expect(web.requests, 6); // no chapter fetched twice
+  });
+
+  test('a download stops when the phone leaves Wi-Fi', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('dev.fluttercommunity.plus/connectivity'),
+          (call) async => ['mobile'],
+        );
+    site['a'] = 5;
+    final n = await add('a', 5);
+    final got = await downloadChapters(
+      db,
+      n.id,
+      afterOrd: 0,
+      registry: reg,
+      gap: Duration.zero,
+      // After the first chapter, "Download only on Wi-Fi" goes on while the
+      // phone is on mobile data.
+      translate: (text) async {
+        await db.setSetting(wifiOnlyKey, '1');
+        return text;
+      },
+    );
+    expect(got, 1);
   });
 
   test(

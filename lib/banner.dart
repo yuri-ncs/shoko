@@ -4,7 +4,7 @@ import 'dart:ui';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'checker.dart' show notifyIfAllowed;
+import 'checker.dart' show newChapterAlertsOn, notifyIfAllowed;
 import 'db.dart';
 import 'l10n.dart';
 import 'library_page.dart' show coverImage;
@@ -39,18 +39,20 @@ void _dismissBanner() {
 }
 
 /// New chapters found with the app open (screen 16): shows the banner at the
-/// top instead of the system notification. One at a time; the rest stays in
-/// the notification center. Outside the foreground, falls back to the system
-/// notification.
+/// top instead of the system notification. One at a time: news that comes
+/// while one shows, or outside the foreground, goes to the system
+/// notification. Muted novels and alerts turned off show nothing.
 Future<void> announceNew(NovelRow novel, int count) async {
   final overlay = navigatorKey.currentState?.overlay;
   final foreground =
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-  if (overlay == null || !foreground) return notifyIfAllowed(db, novel, count);
-  if (_banner != null) return;
+  if (overlay == null || !foreground || _banner != null) {
+    return notifyIfAllowed(db, novel, count);
+  }
+  if (!await newChapterAlertsOn(db, novel)) return;
   // The newest chapter gives the banner's title ("Novel · Ch. N").
   final latest = await db.latestChapter(novel.id);
-  if (_banner != null) return;
+  if (_banner != null) return notifyIfAllowed(db, novel, count);
   _banner = OverlayEntry(
     builder: (_) =>
         _NewChaptersBanner(novel: novel, count: count, latest: latest),
