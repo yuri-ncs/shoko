@@ -136,6 +136,7 @@ void main() {
               c.ord,
         ];
         final reason = '$state, filter $filter';
+        if (filter == 1) expect(n.unread, kept.length, reason: reason);
         expect(
           await db.chapterCount(id, filter: filter),
           kept.length,
@@ -187,6 +188,44 @@ void main() {
     await same('read to here');
     await db.finishChapter(id, 3);
     await same('the reading point read to the end');
+
+    // An old position: the reading point's chapter scrolled to the end but
+    // not marked done, with no progress of its own.
+    await db.close();
+    db = await Db.open(path: inMemoryDatabasePath, factory: databaseFactoryFfi);
+    await db.importData({
+      'app': 'shoko',
+      'novels': [
+        {
+          'slug': 'x',
+          'title': 'X',
+          'cover_url': '',
+          'latest_url': ch(5),
+          'pointer_ord': 3,
+          'pointer_offset': 1.0,
+          'pointer_done': 0,
+          'chapters': [
+            for (final r in refs(1, 5)) {'title': r.title, 'url': r.url},
+          ],
+        },
+      ],
+    }, t1);
+    id = (await db.novels()).single.id;
+    await same('an old position at the end of the reading point');
+  });
+
+  test('thousands of chosen chapters fit in SQLite statements', () async {
+    // 40,000: past the 32,766 values of the desktop SQLite, so this fails
+    // without pieces here too (Android 11 and older stop at 999).
+    final ords = [for (var o = 1; o <= 40000; o++) o];
+    await db.markChapters(id, ords, read: true);
+    expect((await db.novel(id))!.unread, 0);
+    await db.setBookmarked(id, ords, true);
+    expect(await db.chapterCount(id, filter: 3), 5);
+    await db.saveContent((await chapter(2)).id, 'text');
+    final queue = await db.chaptersToDownload(id, 0, 3, ords: ords.toSet());
+    expect(queue.map((c) => c.ord), [1, 3, 4]);
+    expect(await db.clearContentOf(id, ords), 1);
   });
 
   test('small reads: the newest chapter, a stretch, titles ahead', () async {
@@ -283,11 +322,10 @@ void main() {
     expect(chapters.firstWhere((c) => c.ord == 7).addedAt, t1);
     // Home's "Latest chapters": what arrived and hasn't been opened.
     n = (await db.novels()).single;
-    expect([n.fresh, n.lastAdded, n.latestTitle], [
-      2,
-      t1,
-      chapters.firstWhere((c) => c.ord == 7).title,
-    ]);
+    expect(
+      [n.fresh, n.lastAdded, n.latestTitle],
+      [2, t1, chapters.firstWhere((c) => c.ord == 7).title],
+    );
     await db.setPointer(id, 6);
     expect((await db.novels()).single.fresh, 1);
   });
@@ -377,7 +415,7 @@ void main() {
       source: 'someone/site-x',
     );
     final data = await db.exportData();
-    expect(data['version'], 3);
+    expect(data['version'], 4);
 
     final other = await Db.open(
       path: inMemoryDatabasePath,
@@ -439,9 +477,15 @@ void main() {
 
     await db.setSetting('app_theme', 'light');
     await db.setSetting('shelves', '["Isekai"]');
+    for (final k in ['lock_after', 'hide_in_recents', 'always_anonymous']) {
+      await db.setSetting(k, '1');
+    }
     await db.resetSettings();
     expect(await db.getSetting('app_theme'), isNull);
     expect(await db.getSetting('shelves'), '["Isekai"]'); // categories stay
+    for (final k in ['lock_after', 'hide_in_recents', 'always_anonymous']) {
+      expect(await db.getSetting(k), '1', reason: '$k: lock and privacy stay');
+    }
 
     await db.wipe();
     expect(await db.novels(), isEmpty);
@@ -619,15 +663,21 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
         await db.openChapter(id, 3);
         await db.saveScroll(id, 3, 120.0);
         await db.setSetting('font_size', '20');
+        await db.setShelf([id], plannedShelf);
+        await db.setNotifyLevel(id, 2);
+        await db.setBookmarked(id, [4], true);
+        String row(NovelRow n) =>
+            '${n.slug} ${n.title} ${n.pointerOrd} ${n.pointerOffset} '
+            '${n.pointerDone} ${n.unread} ${n.shelf} ${n.notifyLevel}';
+        final was = row((await db.novels()).single);
         final data = await db.exportData();
         await db.close();
         db = await fresh();
         expect(await db.importData(data, t1), 1);
         final n = (await db.novels()).single;
-        expect(
-          (n.slug, n.title, n.pointerOrd, n.pointerOffset, n.unread),
-          ('x', 'X Novel', 3, 120.0, 2),
-        );
+        // Restored as it was: the unread count included.
+        expect(row(n), was);
+        expect((await db.chapter(n.id, 4))!.bookmarked, isTrue);
         expect((await db.chapter(n.id, 5))!.url, ch(5));
         expect(await db.getSetting('font_size'), '20');
       },
@@ -855,6 +905,37 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
       'The end',
     ]);
     await db.deleteNovel(novel);
+  });
+
+  test('a corrected link keeps its row; files of the wrong link go', () async {
+    final novel = await db.addNovel(NovelInfo('k', 'K', '', ''), const [], t0);
+    String link(int n) => 'https://x.example/k/$n';
+    await db.addChapterPage(novel, [
+      for (var n = 1; n <= 4; n++) ChapterRef('Chapter $n', link(n)),
+    ], guessed: true);
+    final ids = [for (var o = 1; o <= 4; o++) (await db.chapter(novel, o))!.id];
+    for (final o in [2, 3, 4]) {
+      await db.saveContent(ids[o - 1], 'text from a guessed link');
+    }
+    await db.setBookmarked(novel, [2, 3], true);
+    await db.markChapters(novel, [2], read: true);
+    File file(int i) => File('${db.files.path}/$novel/${ids[i]}.gz');
+    // The real list: chapter 2's link was the 1st place's, and 4's the 3rd's.
+    await db.addChapterPage(novel, [
+      ChapterRef('One', link(2)),
+      ChapterRef('Two', 'https://x.example/k/2b'),
+    ]);
+    await db.addChapterPage(novel, [ChapterRef('Three', link(4))], first: 3);
+    for (final o in [1, 2, 3]) {
+      expect((await db.chapter(novel, o))!.id, ids[o - 1], reason: 'place $o');
+    }
+    final two = (await db.chapter(novel, 2))!;
+    expect([two.bookmarked, two.progress, two.downloaded], [true, 1.0, false]);
+    expect((await db.chapter(novel, 3))!.bookmarked, isTrue);
+    expect(await db.chapter(novel, 4), isNull); // gave its link to place 3
+    for (final i in [1, 2, 3]) {
+      expect(file(i).existsSync(), isFalse, reason: 'file of place ${i + 1}');
+    }
   });
 
   test('shelves: Reading by default, move and mark as read in bulk', () async {

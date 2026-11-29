@@ -33,7 +33,7 @@ void main() {
     await db.setShelf([d], 'Secret');
     await setShelfHidden(db, 'Secret', true);
     final recent = await recentNovels(db);
-    expect(recent.map((n) => n.slug), ['e', 'c', 'a']);
+    expect(recent.map((n) => n.title), ['e', 'c', 'a']);
   });
 
   test('a shortcut handed over twice at once opens once', () {

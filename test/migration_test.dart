@@ -130,6 +130,19 @@ void main() {
     );
     expect(await db.addNovel(info, const [], DateTime(2026)), 7);
     expect((await db.novels()).length, 2);
+
+    // v20: Home's count of new chapters reads only its own index.
+    final raw = await databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(singleInstance: false),
+    );
+    addTearDown(raw.close);
+    final plan = await raw.rawQuery(
+      'EXPLAIN QUERY PLAN SELECT COUNT(*) FROM chapters c, novels n '
+      'WHERE n.id = 7 AND c.novel_id = n.id AND c.ord > n.pointer_ord '
+      'AND c.added_at IS NOT NULL AND c.progress IS NULL',
+    );
+    expect(plan.map((r) => r['detail']).join(' '), contains('chapters_fresh'));
   });
 
   test('version 16 renames the values stored in Portuguese', () async {

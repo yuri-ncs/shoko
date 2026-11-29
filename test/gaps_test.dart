@@ -81,6 +81,11 @@ void main() {
     );
   });
 
+  test('the number after the chapter word, not the volume', () {
+    final g = findGaps(chapters(['Vol. 3 Episode 40', 'Vol. 3 Episode 43']));
+    expect((g.single.from, g.single.to), (41, 42));
+  });
+
   test('found on another isolate, the same gaps', () async {
     final list = chapters(['Ch 1', 'Ch 2', 'Ch 5', 'Ch 6', 'Ch 9']);
     final apart = await placedGapsApart(list);

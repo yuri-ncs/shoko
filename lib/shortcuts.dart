@@ -41,18 +41,10 @@ class ShortcutOnce {
 
 /// The last [max] novels read, most recent first, leaving out hidden
 /// categories and what left the library.
-Future<List<NovelRow>> recentNovels(Db db, {int max = 3}) async {
-  final hidden = await loadHiddenShelves(db);
-  final library = {for (final n in await db.novels()) n.id: n};
-  final recent = <NovelRow>[];
-  for (final h in await db.history()) {
-    final n = library[h.novelId];
-    if (n == null || hidden.contains(n.shelf) || recent.contains(n)) continue;
-    recent.add(n);
-    if (recent.length == max) break;
-  }
-  return recent;
-}
+Future<List<({int id, String title})>> recentNovels(
+  Db db, {
+  int max = 3,
+}) async => db.recentlyRead(max, except: await loadHiddenShelves(db));
 
 /// Puts the novels read last on the app icon. With the app lock on, titles
 /// stay off the home screen: a single "Continue reading".

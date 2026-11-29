@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -32,11 +33,22 @@ bool autoBackupDue(DateTime now, int? lastMillis, int days) =>
 String _stamp(DateTime t) =>
     '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
 
+/// A backup as the bytes of its file, without a copy of it as text first.
+Uint8List _encode(Map<String, Object?> data) {
+  final bytes = JsonUtf8Encoder().convert(data);
+  return bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
+}
+
+/// Reads a backup file on another isolate: a big one is seconds of work the
+/// screen would feel. Top level so the closure carries only [bytes].
+Future<Object?> _decode(Uint8List bytes) =>
+    Isolate.run(() => utf8.decoder.fuse(json.decoder).convert(bytes));
+
 /// Writes a file to Downloads/Shoko through the system, no permission prompt.
 /// With [share], opens the share sheet. Returns whether it was written.
 Future<bool> saveToDownloads(
   String name,
-  List<int> bytes, {
+  Uint8List bytes, {
   String mime = 'application/octet-stream',
   String prefix = '',
   int keep = 0,
@@ -45,7 +57,7 @@ Future<bool> saveToDownloads(
   try {
     await const MethodChannel('shoko/window').invokeMethod('saveDownload', {
       'name': name,
-      'bytes': Uint8List.fromList(bytes),
+      'bytes': bytes,
       'mime': mime,
       'prefix': prefix,
       'keep': keep,
@@ -75,7 +87,7 @@ Future<void> maybeAutoBackup(Db db) async {
   );
   final ok = await saveToDownloads(
     'shoko-auto-${_stamp(now)}.shoko',
-    utf8.encode(jsonEncode(data)),
+    _encode(data),
     prefix: 'shoko-auto-',
     keep: 3,
   );
@@ -161,7 +173,7 @@ class _BackupPageState extends State<BackupPage> {
           'shoko-${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}.shoko';
       final saved = await FilePicker.saveFile(
         fileName: name,
-        bytes: Uint8List.fromList(utf8.encode(jsonEncode(data))),
+        bytes: _encode(data),
         mimeType: 'application/json',
       );
       if (saved == null) return; // the user cancelled the location picker
@@ -183,10 +195,7 @@ class _BackupPageState extends State<BackupPage> {
     try {
       final bytes = await file.xFile.readAsBytes();
       final before = (await db.sources()).length;
-      final added = await db.importData(
-        jsonDecode(utf8.decode(bytes)),
-        DateTime.now(),
-      );
+      final added = await db.importData(await _decode(bytes), DateTime.now());
       await loadSources(db); // the backup may have brought sources
       final sources = (await db.sources()).length - before;
       libraryChanged.value++;
