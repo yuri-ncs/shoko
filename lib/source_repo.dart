@@ -6,6 +6,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
@@ -203,7 +204,7 @@ List<MangaPage> checkPages(Object? raw, List<String> origins) {
         // The page address and the referer are the source's own: the app
         // asks the script about one and shows the other to the site.
         for (final own in [url, referer]) {
-          if (own.isNotEmpty && !_inOrigins(own, origins)) {
+          if (own.isNotEmpty && !inOrigins(own, origins)) {
             throw SourceResultException(
               t('page address outside the origins: {url}', {'url': own}),
             );
@@ -228,9 +229,21 @@ String checkPageImage(Object? raw) {
 
 const maxChapterBytes = 2 * 1024 * 1024;
 
-bool _inOrigins(String url, List<String> origins) {
+/// Is [url] HTTPS and on one of [origins]?
+bool inOrigins(String url, List<String> origins) {
   final u = Uri.tryParse(url);
   return _https(u) && origins.contains(u!.origin);
+}
+
+/// The whole of [body], or null once it passes [max] bytes (the rest is not
+/// read): what comes from a site is never buffered without a limit.
+Future<Uint8List?> readUpTo(Stream<List<int>> body, int max) async {
+  final out = BytesBuilder(copy: false);
+  await for (final chunk in body) {
+    out.add(chunk);
+    if (out.length > max) return null;
+  }
+  return out.takeBytes();
 }
 
 String _text(Map m, String field, {bool required = true}) {
@@ -259,7 +272,7 @@ List<Map> _list(Object? raw, int max) {
 /// novel gets no cover.
 String _cover(Map m, List<String> origins) {
   final url = _text(m, 'coverUrl', required: false);
-  return _inOrigins(url, origins) ? url : '';
+  return inOrigins(url, origins) ? url : '';
 }
 
 List<SearchResult> checkSearch(
@@ -280,7 +293,7 @@ NovelInfo checkNovelInfo(Object? raw, String key, List<String> origins) {
   final m = _object(raw);
   final title = _text(m, 'title');
   final latest = _text(m, 'latestChapterUrl');
-  if (!_inOrigins(latest, origins)) {
+  if (!inOrigins(latest, origins)) {
     throw SourceResultException(
       t('latestChapterUrl outside the origins of the source'),
     );
@@ -294,7 +307,7 @@ NovelInfo checkNovelInfo(Object? raw, String key, List<String> origins) {
     author: _text(m, 'author', required: false),
     status: _text(m, 'status', required: false),
     synopsis: _text(m, 'synopsis', required: false),
-    url: _inOrigins(url, origins) ? url : '',
+    url: inOrigins(url, origins) ? url : '',
   );
 }
 
@@ -341,7 +354,7 @@ List<ChapterRef> checkChapters(Object? raw, List<String> origins) {
     for (final m in _list(raw, maxChapters))
       () {
         final url = _text(m, 'url');
-        if (!_inOrigins(url, origins)) {
+        if (!inOrigins(url, origins)) {
           throw SourceResultException(
             t('chapter url outside the origins: {url}', {'url': url}),
           );

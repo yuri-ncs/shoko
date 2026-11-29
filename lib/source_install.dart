@@ -10,25 +10,44 @@ import 'source_repo.dart';
 
 const _maxBytes = 1024 * 1024; // repository and script are small text
 
-/// Downloads a text over HTTPS, with a timeout and a maximum size.
+/// Downloads a text over HTTPS, with a timeout and a maximum size. Redirects
+/// are followed here, a few and only to HTTPS: the repository's `.json`
+/// carries the scripts' sha256, so none of it may come in the clear.
 Future<String> _get(Uri url, http.Client? client, String what) async {
-  if (url.scheme != 'https') {
-    throw RepoException(t('{what} must come over HTTPS', {'what': what}));
-  }
   final own = client == null ? http.Client() : null;
-  try {
-    final r = await (client ?? own!)
-        .get(url)
-        .timeout(const Duration(seconds: 20));
-    if (r.statusCode != 200) {
-      throw RepoException(
-        t('{what} answered HTTP {code}', {'what': what, 'code': r.statusCode}),
+  Future<String> get() async {
+    for (var hop = 0; hop < 4; hop++) {
+      if (url.scheme != 'https') {
+        throw RepoException(t('{what} must come over HTTPS', {'what': what}));
+      }
+      final r = await (client ?? own!).send(
+        http.Request('GET', url)..followRedirects = false,
       );
+      final to = r.headers['location'];
+      if (to != null &&
+          const {301, 302, 303, 307, 308}.contains(r.statusCode)) {
+        await r.stream.listen(null).cancel(); // the redirect's body: unread
+        url = url.resolve(to);
+        continue;
+      }
+      if (r.statusCode != 200) {
+        throw RepoException(
+          t('{what} answered HTTP {code}', {
+            'what': what,
+            'code': r.statusCode,
+          }),
+        );
+      }
+      final bytes =
+          await readUpTo(r.stream, _maxBytes) ??
+          (throw RepoException(t('{what} is too large', {'what': what})));
+      return utf8.decode(bytes, allowMalformed: true);
     }
-    if (r.bodyBytes.length > _maxBytes) {
-      throw RepoException(t('{what} is too large', {'what': what}));
-    }
-    return utf8.decode(r.bodyBytes, allowMalformed: true);
+    throw RepoException(t('could not download {what}', {'what': what}));
+  }
+
+  try {
+    return await get().timeout(const Duration(seconds: 20));
   } on RepoException {
     rethrow;
   } on Exception {

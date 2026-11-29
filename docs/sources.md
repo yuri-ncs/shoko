@@ -108,7 +108,8 @@ browser, the way Mihon runs its extensions:
 - `fetch` is a plain connection made by the app. It only reaches the source's
   `origins` (every request and redirect is checked); a relative address is
   relative to the first one. Requests go under the app's own name and carry a
-  cookie jar shared by every source and by the internal browser.
+  cookie jar shared by every source and by the internal browser. An answer
+  larger than 16 MB fails.
 - `DOMParser` is a DOM written in JavaScript (linkedom), loaded only for
   scripts that use it: `parseFromString`, `querySelector`/`All`,
   `textContent`, `getAttribute`, `childNodes`, `remove`, `replaceWith`… work as
@@ -222,7 +223,10 @@ in Advanced → Error logs:
 - No repeated chapter URL in the list.
 - `key` and `title` cannot be empty.
 - Each call has **60 seconds**.
-- The page only navigates within the `origins`.
+- The page only navigates within the `origins`. In the internal browser
+  that is all that is held: the page's `fetch`, pictures and beacons can
+  reach any host, so a script that runs there can send requests to other
+  sites. Read a script before installing it.
 
 What the script returns is treated as **text**. HTML inside `text` shows up as
 text, it is not interpreted: extract the content with `textContent`.
@@ -277,10 +281,12 @@ text, it is not interpreted: extract the content with `textContent`.
 ### Never freeze the page
 
 - All the work must be asynchronous (`await`). A call that keeps the engine
-  busy for 10 seconds without waiting on anything is interrupted and fails. In
-  the internal browser, a loop that never ends (`while (true) {}`) freezes the
-  whole browser: the app detects it, **disables the source** and tells the
-  owner to reopen the app.
+  busy for 10 seconds without waiting on anything is interrupted and fails. A
+  call that runs out of its time (a loop that awaits and never ends, too)
+  restarts the source's engine: the source's other calls running at that
+  moment fail with it. In the internal browser, a loop that never ends
+  (`while (true) {}`) freezes the whole browser: the app detects it,
+  **disables the source** and tells the owner to reopen the app.
 - Don't use `alert`, `confirm`, `prompt`, nor navigate the page
   (`location = …`). Don't open windows.
 - Don't leave timers or listeners hanging between calls.

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart';
@@ -10,6 +9,7 @@ import 'package:jsf/jsf.dart';
 
 import 'l10n.dart';
 import 'script_source.dart';
+import 'source_repo.dart' show readUpTo;
 
 /// What the app says it is when a script talks to its site directly.
 const directUserAgent = 'Shoko/1.0';
@@ -99,11 +99,7 @@ class DeviceCookies implements SiteCookies {
 /// It goes under the app's own name. A site that let the browser through a
 /// check gives a `cf_clearance` cookie, which only holds for the browser that
 /// earned it: with one, the request goes under the browser's name instead.
-///
-/// Answers carrying Cloudflare's challenge header (`cf-mitigated: challenge`,
-/// the documented way to spot one) are counted in [challenges]: the runner
-/// uses that to hand the source over to the internal browser.
-class SiteTransport implements JsStreamingFetchTransport {
+class SiteTransport {
   final http.Client _client;
   final SiteCookies cookies;
 
@@ -116,9 +112,6 @@ class SiteTransport implements JsStreamingFetchTransport {
   }) : _client = client ?? http.Client(),
        cookies = cookies ?? MemoryCookies(),
        browserUserAgent = browserUserAgent ?? (() async => '');
-
-  /// How many challenge pages came so far.
-  int challenges = 0;
 
   Future<http.StreamedResponse> _send(
     String method,
@@ -149,47 +142,7 @@ class SiteTransport implements JsStreamingFetchTransport {
     request.headers['user-agent'] = browser.isEmpty ? directUserAgent : browser;
     final response = await _client.send(request);
     await cookies.store(url, response.headersSplitValues['set-cookie'] ?? []);
-    if (response.headers['cf-mitigated'] == 'challenge') challenges++;
     return response;
-  }
-
-  @override
-  Future<JsFetchResponse> send(
-    JsFetchRequest request,
-    JsFetchCancellation cancellation,
-  ) async {
-    cancellation.throwIfCancelled();
-    final aborted = Completer<void>();
-    final stop = cancellation.onCancel((_) {
-      if (!aborted.isCompleted) aborted.complete();
-    });
-    try {
-      final body =
-          request.body ??
-          (request.bodyStream == null
-              ? null
-              : Uint8List.fromList(
-                  await request.bodyStream!.expand((b) => b).toList(),
-                ));
-      final response = await _send(
-        request.method,
-        request.url,
-        headers: request.headers,
-        body: body,
-        abort: aborted.future,
-      );
-      return JsFetchResponse(
-        status: response.statusCode,
-        statusText: response.reasonPhrase ?? '',
-        headers: [
-          for (final e in response.headersSplitValues.entries)
-            for (final v in e.value) [e.key, v],
-        ],
-        body: response.stream,
-      );
-    } finally {
-      stop();
-    }
   }
 
   /// The bytes at [url] (a cover), or null when it doesn't come.
@@ -197,20 +150,17 @@ class SiteTransport implements JsStreamingFetchTransport {
     try {
       final r = await _send('GET', url).timeout(const Duration(seconds: 30));
       if (r.statusCode != 200) return null;
-      final out = BytesBuilder(copy: false);
-      await for (final chunk in r.stream) {
-        out.add(chunk);
-        if (out.length > max) return null;
-      }
-      return out.takeBytes();
+      return await readUpTo(r.stream, max);
     } on Exception {
       return null;
     }
   }
-
-  @override
-  void close() => _client.close();
 }
+
+/// The most a script's request may bring back. The answer is held whole on its
+/// way to the engine (whose memory is 128 MB), and a source can have 16
+/// requests going at once.
+const _maxAnswerBytes = 16 * 1024 * 1024;
 
 /// What a page in a browser has and the engine doesn't, that scripts (and the
 /// DOM library) count on: base64 in `atob`/`btoa`, on "binary" strings (one
@@ -488,6 +438,7 @@ class DirectScriptRunner extends ScriptRunner {
 
   _Engine? _js;
   Future<_Engine>? _ready;
+  bool _disposed = false;
 
   Future<_Engine> _start() async {
     final watch = Stopwatch()..start();
@@ -511,11 +462,15 @@ globalThis.registerSource = (ops) => { globalThis.__shoko.ops = ops; };''',
       'shoko: ${origins.first} ($lang) started in the app engine in '
       '${watch.elapsedMilliseconds} ms${dom ? ', with the DOM' : ''}',
     );
+    // Disposed while this one started: it goes too.
+    if (_disposed) engine.dispose();
     return _js = engine;
   }
 
   @override
   Future<Object?> call(String op, List<Object?> args) async {
+    // A screen or a download that still holds the old source.
+    if (_disposed) throw ScriptError(t('the source was updated or removed'));
     final _Engine js;
     try {
       js = await (_ready ??= _start());
@@ -528,7 +483,7 @@ globalThis.registerSource = (ops) => { globalThis.__shoko.ops = ops; };''',
       if (bytes == null) throw ScriptError(t('cover: no image'));
       return base64Encode(bytes);
     }
-    final before = transport.challenges;
+    final before = js.challenges;
     final Object? raw;
     try {
       raw = await js.eval('''
@@ -559,15 +514,32 @@ globalThis.registerSource = (ops) => { globalThis.__shoko.ops = ops; };''',
     if (r['ok'] == true) return r['data'];
     throw ScriptError(
       '${r['error']}',
-      blocked: r['blocked'] == true || transport.challenges != before,
+      blocked: r['blocked'] == true || js.challenges != before,
       missing: r['missing'] == true,
     );
   }
 
-  void dispose() {
+  /// A call ran past its time limit. The engine's own limit only counts time
+  /// spent without waiting, so a loop that awaits (`for (;;) await 0;`) would
+  /// spin a core for good: the engine is let go, and the next call starts a
+  /// new one. Only this source's calls are lost; nothing else is held up.
+  @override
+  Future<bool> stuck() async {
+    _restart();
+    return false;
+  }
+
+  void _restart() {
     _js?.dispose();
     _js = null;
     _ready = null;
+  }
+
+  /// Lets go of the engine for good: a later call fails instead of starting
+  /// another one that nobody would let go.
+  void dispose() {
+    _disposed = true;
+    _restart();
   }
 }
 
@@ -592,6 +564,12 @@ class _Engine {
 
   /// The isolate is gone (crashed, out of memory, let go): every call fails.
   bool stopped = false;
+
+  /// How many answers were Cloudflare's challenge (`cf-mitigated: challenge`,
+  /// the documented way to spot one). One during a call hands the source over
+  /// to the internal browser. Counted per engine, so another source's
+  /// challenge never moves this one.
+  int challenges = 0;
 
   _Engine._(
     this._commands,
@@ -684,7 +662,15 @@ class _Engine {
         body: body,
         abort: abort.future,
       );
-      final bytes = await r.stream.toBytes();
+      if (r.headers['cf-mitigated'] == 'challenge') challenges++;
+      final bytes =
+          await readUpTo(r.stream, _maxAnswerBytes) ??
+          (throw http.ClientException(
+            t('the answer is larger than {mb} MB', {
+              'mb': _maxAnswerBytes ~/ (1024 * 1024),
+            }),
+            url,
+          ));
       if (stopped) return;
       _commands.send([
         'response',
@@ -869,9 +855,14 @@ class SourceRunner extends ScriptRunner {
   @override
   Future<bool> stuck() => _inBrowser ? _page.stuck() : direct.stuck();
 
-  /// Lets go of the engine (no source uses this runner any more).
+  /// Lets go of the engine and the page (no source uses this runner any more).
   void dispose() {
-    final d = direct;
+    final d = direct, b = _browser;
     if (d is DirectScriptRunner) d.dispose();
+    if (b is WebScriptRunner) b.dispose();
+    _browser = null;
+    // A late call goes to the engine, which says the source is gone, instead
+    // of opening a new page.
+    _inBrowser = false;
   }
 }

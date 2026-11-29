@@ -8,7 +8,17 @@ import 'l10n.dart';
 
 /// Default User-Agent of the device's WebView: what goes to the site when the
 /// owner hasn't chosen another. Empty if the WebView doesn't respond.
+///
+/// Asked once (each time builds a WebView); an empty answer is asked again.
 Future<String> deviceUserAgent() async {
+  final ua = await (_deviceUa ??= _askUserAgent());
+  if (ua.isEmpty) _deviceUa = null;
+  return ua;
+}
+
+Future<String>? _deviceUa;
+
+Future<String> _askUserAgent() async {
   try {
     return await WebViewController().getUserAgent() ?? '';
   } on Object {
@@ -71,6 +81,11 @@ class HiddenPage {
     final loaded = Completer<void>();
     await web.setNavigationDelegate(
       NavigationDelegate(
+        // shortcut: only the page's own navigations are held to the origins;
+        // its fetch, pictures and beacons reach any host (a script in browser
+        // mode could send what it is asked, the searches, elsewhere). Holding
+        // those needs the native side to intercept every request
+        // (shouldInterceptRequest); do it if scripts from strangers get common.
         onNavigationRequest: (r) =>
             origins == null || origins!.contains(_originOf(r.url))
             ? NavigationDecision.navigate
@@ -86,7 +101,10 @@ class HiddenPage {
         // Cloudflare check) the setup runs again, before any call: the
         // WebView executes in the order it receives.
         onPageFinished: (_) {
-          if (setup.isNotEmpty) web!.runJavaScript(setup).ignore();
+          // Not on the blank page a closed one is left on.
+          if (setup.isNotEmpty && identical(web, _web)) {
+            web!.runJavaScript(setup).ignore();
+          }
           if (!loaded.isCompleted) loaded.complete();
         },
       ),
@@ -97,6 +115,20 @@ class HiddenPage {
 
   /// Reloads the page before the next call.
   void reset() => _ready = null;
+
+  /// Closes the page: a blank one ends the site's scripts and timers, the
+  /// WebView goes with its last reference, and calls still waiting fail.
+  void dispose() {
+    final web = _web;
+    _web = null;
+    _ready = null;
+    web?.loadHtmlString('').ignore();
+    for (final reply in _pending.values) {
+      reply.future.ignore(); // its call may not be listening yet
+      reply.completeError(StateError('the page was closed'));
+    }
+    _pending.clear();
+  }
 
   /// Runs [js] (which receives the call number) and waits for the page to send
   /// `Shoko.postMessage(JSON.stringify({id, ...}))` with that number.

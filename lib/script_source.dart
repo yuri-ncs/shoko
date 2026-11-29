@@ -98,11 +98,6 @@ class ScriptSource
     ifMissing: () => null,
   );
 
-  bool _mine(String url) {
-    final u = Uri.tryParse(url);
-    return u != null && u.scheme == 'https' && row.origins.contains(u.origin);
-  }
-
   Future<T> _run<T>(
     String op,
     List<Object?> args,
@@ -143,24 +138,12 @@ class ScriptSource
   @override
   Future<List<SearchResult>?> list(String kind) async {
     if (_dead || !sourceLists.containsKey(kind)) return null;
-    try {
-      return checkSearch(
-        await runner.call(kind, const []).timeout(timeout),
-        id,
-        row.origins,
-      );
-    } on ScriptError catch (e) {
-      if (e.missing) return null;
-      throw FetchException('$name: ${e.message}', blocked: e.blocked);
-    } on TimeoutException {
-      throw FetchException(
-        t('{name}: the source did not answer in time', {'name': name}),
-      );
-    } on http.ClientException catch (e) {
-      throw FetchException('$name: ${e.message}');
-    } on SourceResultException catch (e) {
-      throw ParseException('$name: ${e.message}');
-    }
+    return _run(
+      kind,
+      const [],
+      (raw) => checkSearch(raw, id, row.origins),
+      ifMissing: () => null,
+    );
   }
 
   @override
@@ -213,7 +196,7 @@ class ScriptSource
 
   @override
   Future<ChapterContent> chapter(String url) async {
-    if (!_mine(url)) {
+    if (!inOrigins(url, row.origins)) {
       throw ParseException(
         t('{name}: chapter outside the sites of the source', {'name': name}),
       );
@@ -227,7 +210,7 @@ class ScriptSource
   /// Through the `pages(chapterUrl)` operation.
   @override
   Future<List<MangaPage>> pages(String chapterUrl) async {
-    if (!_mine(chapterUrl)) {
+    if (!inOrigins(chapterUrl, row.origins)) {
       throw ParseException(
         t('{name}: chapter outside the sites of the source', {'name': name}),
       );
@@ -242,7 +225,7 @@ class ScriptSource
 
   @override
   Future<Uint8List?> cover(String url) async {
-    if (_dead || !_mine(url)) return null;
+    if (_dead || !inOrigins(url, row.origins)) return null;
     // A picture on another host than the page the script runs on can't be read
     // from that page (the browser keeps one site's page from reading another
     // site's answers), so the app fetches it itself.
@@ -298,6 +281,9 @@ class WebScriptRunner extends ScriptRunner {
          setup: '$_prelude\nconst SOURCE_LANG = ${jsonEncode(lang)};\n$script',
        );
 
+  /// Closes the page (no source uses this runner any more).
+  void dispose() => _page.dispose();
+
   @override
   Future<bool> stuck() async {
     try {
@@ -327,7 +313,7 @@ class WebScriptRunner extends ScriptRunner {
       }
       return body;
     }
-    // ponytail: there is a single block flag per page; two calls at the same
+    // shortcut: there is a single block flag per page; two calls at the same
     // time can swap the signal between them. Becomes per-call if sources
     // start running operations in parallel.
     final r = await _page.eval(

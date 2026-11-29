@@ -3,12 +3,15 @@
 // (the package ships it). Without it these tests are skipped.
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:jsf/jsf.dart';
+import 'package:shoko/db.dart';
 import 'package:shoko/direct_runner.dart';
+import 'package:shoko/models.dart';
 import 'package:shoko/script_source.dart';
 
 String? _noEngine() {
@@ -314,4 +317,158 @@ registerSource({
     expect(await runner.call('latest', const []), 'still here');
     runner.dispose();
   }, skip: skip);
+
+  test('a call that awaits in an endless loop loses its engine when it runs '
+      'out of time, and the next call gets a new one', () async {
+    final runner = DirectScriptRunner(
+      ['https://spin.example'],
+      '''
+const spin = async () => {
+  for (;;) {
+    globalThis.turns = (globalThis.turns || 0) + 1;
+    await 0;
+  }
+};
+registerSource({
+  search: spin,
+  popular: spin,
+  async turns() { return globalThis.turns || 0; },
+});''',
+      transport: SiteTransport(
+        client: MockClient((_) async => http.Response('', 200)),
+      ),
+      domSource: _dom,
+    );
+    final source = ScriptSource(
+      const SourceRow(
+        id: 'someone/spin',
+        name: 'Spin',
+        lang: 'en',
+        origins: ['https://spin.example'],
+        version: 1,
+      ),
+      runner,
+      timeout: const Duration(milliseconds: 500),
+    );
+    await expectLater(source.search('x'), throwsA(isA<FetchException>()));
+    // A new engine: the loop is not running anywhere any more.
+    expect(await runner.call('turns', const []), 0);
+    // The lists go through the same time limit.
+    await expectLater(source.list('popular'), throwsA(isA<FetchException>()));
+    expect(await runner.call('turns', const []), 0);
+    runner.dispose();
+  }, skip: skip);
+
+  test('an answer larger than 16 MB fails the request, without reading the '
+      'rest', () async {
+    var sent = 0;
+    final runner = DirectScriptRunner(
+      ['https://big.example'],
+      '''
+registerSource({
+  async search() {
+    try {
+      await (await fetch('/')).arrayBuffer();
+      return 'read';
+    } catch (e) {
+      return String(e);
+    }
+  },
+});''',
+      transport: SiteTransport(
+        client: MockClient.streaming(
+          (_, _) async => http.StreamedResponse(
+            Stream.fromIterable(
+              Iterable.generate(64, (_) {
+                sent++;
+                return Uint8List(1024 * 1024);
+              }),
+            ),
+            200,
+          ),
+        ),
+      ),
+      domSource: _dom,
+    );
+    expect(await runner.call('search', const []), startsWith('TypeError'));
+    expect(sent, lessThan(20));
+    runner.dispose();
+  }, skip: skip);
+
+  test('a challenge on one source does not move another source to the '
+      'browser', () async {
+    final asked = Completer<void>(), release = Completer<void>();
+    final transport = SiteTransport(
+      client: MockClient((r) async {
+        if (r.url.host == 'guarded.example') {
+          return http.Response(
+            '<title>Just a moment...</title>',
+            403,
+            headers: {'cf-mitigated': 'challenge'},
+          );
+        }
+        asked.complete();
+        await release.future;
+        return http.Response('down', 500);
+      }),
+    );
+    DirectScriptRunner runner(String origin) => DirectScriptRunner(
+      [origin],
+      '''
+registerSource({
+  async search() {
+    const r = await fetch('/');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return 'ok';
+  },
+});''',
+      transport: transport,
+      domSource: _dom,
+    );
+    final guarded = runner('https://guarded.example');
+    final plain = runner('https://plain.example');
+    // The plain source's call is under way when the other meets its check.
+    final failing = plain.call('search', const []);
+    await asked.future;
+    await expectLater(
+      guarded.call('search', const []),
+      throwsA(isA<ScriptError>().having((e) => e.blocked, 'blocked', isTrue)),
+    );
+    release.complete();
+    await expectLater(
+      failing,
+      throwsA(isA<ScriptError>().having((e) => e.blocked, 'blocked', isFalse)),
+    );
+    guarded.dispose();
+    plain.dispose();
+  }, skip: skip);
+
+  test('a source let go stays gone: a late call fails instead of starting '
+      'an engine or a page again', () async {
+    final browser = _FakeBrowser();
+    final runner = SourceRunner(
+      direct: DirectScriptRunner(
+        ['https://gone.example'],
+        'registerSource({ async search() { return 1; } })',
+        transport: SiteTransport(
+          client: MockClient((_) async => http.Response('', 200)),
+        ),
+        domSource: _dom,
+      ),
+      browser: () => browser,
+      browserOnly: true,
+    );
+    runner.dispose();
+    await expectLater(
+      runner.call('search', const []),
+      throwsA(
+        isA<ScriptError>().having(
+          (e) => e.message,
+          'message',
+          'the source was updated or removed',
+        ),
+      ),
+    );
+    expect(browser.calls, isEmpty);
+  });
 }

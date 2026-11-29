@@ -157,4 +157,6 @@ const ptSources = <String, String>{
       'O site pediu uma verificação de navegador. Aguarde a página carregar, resolva o desafio se aparecer, e toque em Concluir.',
   'Browser': 'Navegador',
   'Reload': 'Recarregar',
+  'the source was updated or removed': 'a fonte foi atualizada ou removida',
+  'the answer is larger than {mb} MB': 'a resposta passa de {mb} MB',
 };
