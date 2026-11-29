@@ -157,6 +157,7 @@ int swipeTab(int at, double dx, double velocity, int count) {
 
 /// The island's sizes in navigation mode: active item = 62 + name width.
 const _itemSize = 50.0, _itemGap = 2.0, _activeExtra = 62.0;
+const _labelStyle = TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
 
 /// The island ("Shoko Ilha", variation 1h): the pill slides with a slight
 /// stretch — the leading edge leaves 50 ms earlier —, the old name blurs
@@ -200,6 +201,29 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
     _trail.dispose();
     _box.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Measured when the language, text size or font change, not on every
+    // frame of a tab switch.
+    Localizations.localeOf(context); // t() follows the app language
+    final style = DefaultTextStyle.of(context).style.merge(_labelStyle);
+    final scaler = MediaQuery.textScalerOf(context);
+    _labelWidths = [
+      for (final (_, label) in _tabs)
+        () {
+          final painter = TextPainter(
+            text: TextSpan(text: t(label), style: style),
+            textDirection: TextDirection.ltr,
+            textScaler: scaler,
+          )..layout();
+          final width = painter.width.ceilToDouble();
+          painter.dispose();
+          return width;
+        }(),
+    ];
   }
 
   bool get _reduced => MediaQuery.disableAnimationsOf(context);
@@ -279,17 +303,6 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
 
   /// The navigation layer and the width it takes up now.
   (Widget, double) _nav(ColorScheme scheme) {
-    const labelStyle = TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
-    final scaler = MediaQuery.textScalerOf(context);
-    final family = DefaultTextStyle.of(context).style;
-    _labelWidths = [
-      for (final (_, label) in _tabs)
-        (TextPainter(
-          text: TextSpan(text: t(label), style: family.merge(labelStyle)),
-          textDirection: TextDirection.ltr,
-          textScaler: scaler,
-        )..layout()).width.ceilToDouble(),
-    ];
     final idle = palette.light ? palette.muted : shokoSoft;
     final now = _now(widget.index);
     final inner =
@@ -372,7 +385,7 @@ class _IslandState extends State<_Island> with TickerProviderStateMixin {
                                           alignment: Alignment.centerLeft,
                                           child: Text(
                                             t(label),
-                                            style: labelStyle.copyWith(
+                                            style: _labelStyle.copyWith(
                                               color: color,
                                             ),
                                           ),

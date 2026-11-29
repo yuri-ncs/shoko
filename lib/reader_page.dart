@@ -23,10 +23,7 @@ import 'translator.dart';
 import 'shortcuts.dart';
 import 'verify_page.dart';
 
-const _fontKey = 'font_size',
-    _lineKey = 'line_height',
-    _themeKey = 'reader_theme',
-    _serifKey = 'reader_serif',
+const _lineKey = 'line_height',
     _ttsRateKey = 'tts_rate'; // 1 = the voice's normal speed
 
 /// The voice chosen for a language ("en", "pt"…): "name|locale".
@@ -121,10 +118,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   void dispose() {
     updateShortcuts(db); // this novel goes first on the app icon
     WidgetsBinding.instance.removeObserver(this);
-    WakelockPlus.disable();
+    // Going to another chapter, the next reader starts before this one is
+    // disposed of: the screen and the voice are its own by now.
+    if (!_leaving) WakelockPlus.disable();
     _pages = false; // gives the volume buttons back
     _captureVolume();
-    _tts?.stop();
+    if (_speaking != null) _tts?.stop();
     _scroll?.dispose();
     translationPartial.removeListener(_onPartial);
     _progress.dispose();
@@ -206,8 +205,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     try {
       // A work read as pictures has its own reader. Everything that opens a
       // chapter comes through here, so this is where the two part ways.
-      final work = await db.novel(widget.novelId);
-      if (work != null && readsPages(work.source)) {
+      final novel = await db.novel(widget.novelId);
+      if (novel != null && readsPages(novel.source)) {
         if (!mounted || _leaving) return;
         _leaving = true;
         Navigator.pushReplacement(
@@ -231,9 +230,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           ? first
           : await db.chapter(widget.novelId, widget.ord) ?? first;
       if (chapter.content == null) {
-        final owner = await db.novel(widget.novelId);
-        if (owner == null) throw ParseException(t('novel removed'));
-        final content = await sourceOf(owner).chapter(chapter.url);
+        if (novel == null) throw ParseException(t('novel removed'));
+        final content = await sourceOf(novel).chapter(chapter.url);
         await db.saveContent(chapter.id, content.text, published: content.date);
         chapter = await db.chapter(widget.novelId, widget.ord);
       }
@@ -247,7 +245,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           DateTime.now(),
         );
       }
-      final novel = await db.novel(widget.novelId);
       final next = await db.chapter(widget.novelId, widget.ord + 1);
       final autoAdvance = await db.getSetting(autoAdvanceKey) != '0';
       Gap? gapAhead;
@@ -258,12 +255,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           await db.chapterTitles(widget.novelId, from: widget.ord - 20),
         ).where((g) => g.beforeOrd > widget.ord).firstOrNull;
       }
-      final font = double.tryParse(await db.getSetting(_fontKey) ?? '') ?? 18;
+      final font =
+          double.tryParse(await db.getSetting(readerFontKey) ?? '') ?? 18;
       final line =
           double.tryParse(await db.getSetting(_lineKey) ?? '') ??
           readerLineHeights[1];
-      final theme = await db.getSetting(_themeKey);
-      final fontId = await db.getSetting(_serifKey) ?? '1';
+      final theme = await db.getSetting(readerThemeKey);
+      final fontId = await db.getSetting(readerSerifKey) ?? '1';
       _volumeKeys = await db.getSetting(readerVolumeKeysKey) != '0';
       _ttsRate = double.tryParse(await db.getSetting(_ttsRateKey) ?? '') ?? 1;
       _follow = await db.getSetting(readerFollowAppKey) == '1';
@@ -280,17 +278,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       }
       _to = await translateTo(db);
       // A novel from a source in that language is already in it.
-      final from = sourceRegistry.byId(
-        (await db.novel(widget.novelId))?.source ?? '',
-      );
-      final auto =
-          await db.getSetting(autoTranslateKey) == '1' &&
-          await db.getSetting(translatorKey) != 'off' &&
-          (from == null || translatesSource(from, _to));
-      _from = from?.lang ?? 'en';
+      final from = sourceRegistry.byId(novel?.source ?? '');
       _offerTranslation =
           (await db.getSetting(translatorKey) ?? 'off') != 'off' &&
           (from == null || translatesSource(from, _to));
+      final auto =
+          _offerTranslation && await db.getSetting(autoTranslateKey) == '1';
+      _from = from?.lang ?? 'en';
       if (!mounted) return;
       final themeIndex = readerPalettes.indexWhere((p) => p.label == theme);
       setState(() {
@@ -317,6 +311,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _theme = themeIndex < 0 ? 2 : themeIndex;
         _fontId = fontId;
         _translated = auto && chapter?.translated != null;
+        // [novel] was read before openChapter, which only moves the pointer
+        // forward to this chapter at its start: 0 either way.
         final saved = novel?.pointerOrd == widget.ord
             ? novel!.pointerOffset
             : 0.0;
@@ -806,6 +802,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   /// Pages mode: moves one screen forward or back.
   void _turnPage(bool forward) {
+    _anchor = null; // turned by hand: the stored position no longer counts
     final s = _scroll;
     if (s == null || !s.hasClients) return;
     // A bit less than the full screen: the last line becomes the first.
@@ -901,7 +898,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   customBorder: StadiumBorder(),
                   onTap: () {
                     final v = (_font + delta).clamp(14, 26).toDouble();
-                    change(_fontKey, '$v', () => _font = v);
+                    change(readerFontKey, '$v', () => _font = v);
                   },
                   child: SizedBox(
                     width: 48,
@@ -965,8 +962,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             selected: i == _theme,
                             label: t('{name} theme', {'name': th.name}),
                             child: GestureDetector(
-                              onTap: () =>
-                                  change(_themeKey, th.label, () => _theme = i),
+                              onTap: () => change(
+                                readerThemeKey,
+                                th.label,
+                                () => _theme = i,
+                              ),
                               child: Container(
                                 height: 66,
                                 decoration: BoxDecoration(
@@ -1053,8 +1053,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                               'name': readerFontNames[i],
                             }),
                             child: GestureDetector(
-                              onTap: () =>
-                                  change(_serifKey, id, () => _fontId = id),
+                              onTap: () => change(
+                                readerSerifKey,
+                                id,
+                                () => _fontId = id,
+                              ),
                               child: Container(
                                 width: 48,
                                 height: 40,

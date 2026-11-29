@@ -47,7 +47,8 @@ class MangaReaderPage extends StatefulWidget {
   State<MangaReaderPage> createState() => _MangaReaderState();
 }
 
-class _MangaReaderState extends State<MangaReaderPage> {
+class _MangaReaderState extends State<MangaReaderPage>
+    with WidgetsBindingObserver {
   String _novelTitle = '', _chapterTitle = '', _nextTitle = '', _sourceId = '';
   List<MangaPage>? _pages;
   PagesSource? _source;
@@ -79,7 +80,13 @@ class _MangaReaderState extends State<MangaReaderPage> {
   void initState() {
     super.initState();
     _scroll.addListener(_onScrolled);
+    WidgetsBinding.instance.addObserver(this);
     _load();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) _savePosition();
   }
 
   @override
@@ -91,8 +98,11 @@ class _MangaReaderState extends State<MangaReaderPage> {
   @override
   void dispose() {
     updateShortcuts(db); // this work goes first on the app icon
+    WidgetsBinding.instance.removeObserver(this);
     _queue?.close();
-    WakelockPlus.disable();
+    // Going to another chapter, the next reader starts before this one is
+    // disposed of: the screen is its own by now.
+    if (!_leaving) WakelockPlus.disable();
     _scroll.dispose();
     _pager?.dispose();
     _zoom.dispose();
