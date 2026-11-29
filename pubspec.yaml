@@ -55,6 +55,8 @@ dependencies:
   local_auth: ^3.0.2
   crypto: ^3.0.8
   flutter_tts: ^4.2.5
+  jsf: ^1.2.1
+  quick_actions: ^1.1.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -85,6 +87,8 @@ flutter:
     - assets/icon/shoko-kanji-1024.png
     # Bundled design fonts: work offline and in the screen tests.
     - google_fonts/
+    # DOM for source scripts that run in the app's JavaScript engine.
+    - assets/js/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -27,7 +27,7 @@ import 'permission_sheet.dart';
 import 'reader_page.dart';
 import 'settings_pages.dart' show addShelfKey, chaptersDescKey;
 import 'settings_widgets.dart' show SegBar, pickOption, shokoDanger;
-import 'shell.dart' show libraryChanged;
+import 'shell.dart' show libraryChanged, pageRoutes;
 import 'shelves.dart';
 import 'theme.dart';
 import 'translator.dart' show autoTranslator;
@@ -123,7 +123,7 @@ class NovelPage extends StatefulWidget {
   State<NovelPage> createState() => _NovelPageState();
 }
 
-class _NovelPageState extends State<NovelPage> {
+class _NovelPageState extends State<NovelPage> with RouteAware {
   bool _more = false; // synopsis expanded
   NovelRow? _novel;
   List<ChapterRow> _chapters = []; // newest first, as the database returns it
@@ -154,7 +154,20 @@ class _NovelPageState extends State<NovelPage> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute) pageRoutes.subscribe(this, route);
+  }
+
+  /// Back from the reader (after however many chapters) or any other page:
+  /// what was read there shows in the list.
+  @override
+  void didPopNext() => _load();
+
+  @override
   void dispose() {
+    pageRoutes.unsubscribe(this);
     chaptersArrived.removeListener(_onArrived);
     _reloadLater?.cancel();
     _scroll.dispose();
@@ -235,15 +248,13 @@ class _NovelPageState extends State<NovelPage> {
     }
   }
 
-  Future<void> _read(int ord) async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => ReaderPage(novelId: widget.novelId, ord: ord),
-      ),
-    );
-    await _load();
-  }
+  // The list reloads in [didPopNext] when the reader closes.
+  void _read(int ord) => Navigator.push(
+    context,
+    MaterialPageRoute<void>(
+      builder: (_) => ReaderPage(novelId: widget.novelId, ord: ord),
+    ),
+  );
 
   /// Downloads the next chapters from the reading point: asks how many.
   Future<void> _download() async {
@@ -349,7 +360,7 @@ class _NovelPageState extends State<NovelPage> {
   }
 
   bool _shown(NovelRow novel, ChapterRow c) => switch (_filter) {
-    1 => !novel.isRead(c.ord),
+    1 => !novel.isRead(c),
     2 => c.downloaded,
     3 => c.bookmarked,
     _ => true,
@@ -387,6 +398,22 @@ class _NovelPageState extends State<NovelPage> {
   /// ones count as read, later ones go back to unread.
   Future<void> _readUpTo() async {
     await db.setPointer(widget.novelId, _picked.single);
+    _clearPicked();
+    await _load();
+  }
+
+  /// Are all the checked chapters read? Then the action marks them unread.
+  bool _pickedRead(NovelRow novel) =>
+      _chapters.where((c) => _picked.contains(c.ord)).every(novel.isRead);
+
+  Future<void> _markPicked() async {
+    final novel = _novel;
+    if (novel == null) return;
+    await db.markChapters(
+      widget.novelId,
+      _picked.toList(),
+      read: !_pickedRead(novel),
+    );
     _clearPicked();
     await _load();
   }
@@ -540,13 +567,12 @@ class _NovelPageState extends State<NovelPage> {
     String label,
     VoidCallback? onTap, {
     Color? color,
-  }) => Opacity(
-    opacity: onTap == null ? .35 : 1,
-    child: InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: onTap,
-      child: SizedBox(
-        width: 76,
+  }) => Expanded(
+    child: Opacity(
+      opacity: onTap == null ? .35 : 1,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Column(
@@ -554,13 +580,16 @@ class _NovelPageState extends State<NovelPage> {
             children: [
               Icon(icon, color: color ?? palette.fg),
               const SizedBox(height: 3),
-              Text(
-                label,
-                maxLines: 1,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: color ?? palette.fg,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: color ?? palette.fg,
+                  ),
                 ),
               ),
             ],
@@ -613,6 +642,17 @@ class _NovelPageState extends State<NovelPage> {
                   t('Read to here'),
                   _picked.length == 1 ? _readUpTo : null,
                 ),
+                _pickedRead(_novel!)
+                    ? _pickAction(
+                        Symbols.remove_done_rounded,
+                        t('Mark unread'),
+                        _markPicked,
+                      )
+                    : _pickAction(
+                        Symbols.check_rounded,
+                        t('Mark read'),
+                        _markPicked,
+                      ),
                 _pickAction(
                   Symbols.download_rounded,
                   t('Download'),
@@ -1211,7 +1251,8 @@ class _NovelPageState extends State<NovelPage> {
 
   Widget _chapterRow(NovelRow novel, ChapterRow c) {
     final scheme = Theme.of(context).colorScheme;
-    final read = novel.isRead(c.ord);
+    final done = novel.progressOf(c);
+    final read = done >= 1;
     final picked = _picked.contains(c.ord);
     return InkWell(
       onTap: () => _picked.isEmpty ? _read(c.ord) : _pick(c.ord),
@@ -1249,8 +1290,20 @@ class _NovelPageState extends State<NovelPage> {
                           semanticLabel: t('Favorite chapter'),
                         ),
                       ],
-                      // NEW: arrived in a check and hasn't been read yet.
-                      if (c.addedAt != null && !read) ...[
+                      // Stopped halfway: how far.
+                      if (done > 0 && !read) ...[
+                        SizedBox(width: 8),
+                        Text(
+                          '${(done * 100).round().clamp(1, 99)}%',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: accentText,
+                          ),
+                        ),
+                      ],
+                      // NEW: arrived in a check and hasn't been opened yet.
+                      if (c.addedAt != null && done == 0) ...[
                         SizedBox(width: 8),
                         Container(
                           padding: EdgeInsets.symmetric(
@@ -1348,51 +1401,53 @@ class _NovelPageState extends State<NovelPage> {
         bottomNavigationBar: _picked.isEmpty ? null : _pickBar(),
         // Visible, draggable scrollbar: with hundreds of chapters, scrolling by
         // finger doesn't cut it.
-        body: RefreshIndicator(
-          onRefresh: _refresh,
-          child: RawScrollbar(
-            controller: _scroll,
-            interactive: true,
-            thumbVisibility: true,
-            thickness: 6,
-            minThumbLength: 64,
-            crossAxisMargin: 3,
-            mainAxisMargin: 8,
-            radius: Radius.circular(3),
-            thumbColor: palette.ink(.38),
-            child: CustomScrollView(
+        body: BackToTop(
+          child: RefreshIndicator(
+            onRefresh: _refresh,
+            child: RawScrollbar(
               controller: _scroll,
-              // Pullable even when the list is shorter than the screen.
-              physics: AlwaysScrollableScrollPhysics(),
-              slivers: [
-                SliverToBoxAdapter(
-                  child: KeyedSubtree(key: _headerKey, child: _header(novel)),
-                ),
-                if (entries.isEmpty && _chapters.isNotEmpty)
+              interactive: true,
+              thumbVisibility: true,
+              thickness: 6,
+              minThumbLength: 64,
+              crossAxisMargin: 3,
+              mainAxisMargin: 8,
+              radius: Radius.circular(3),
+              thumbColor: palette.ink(.38),
+              child: CustomScrollView(
+                controller: _scroll,
+                // Pullable even when the list is shorter than the screen.
+                physics: AlwaysScrollableScrollPhysics(),
+                slivers: [
                   SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(40, 36, 40, 0),
-                      child: Text(
-                        t('No chapters in this filter.'),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 14, color: shokoSoft),
-                      ),
-                    ),
-                  )
-                else if (entries.isNotEmpty)
-                  // Rows are built only as they come on screen (a novel can
-                  // have thousands), all with the height of a chapter row.
-                  SliverPrototypeExtentList.builder(
-                    prototypeItem: _chapterRow(novel, _chapters.first),
-                    itemCount: entries.length,
-                    itemBuilder: (_, i) => switch (entries[i]) {
-                      Gap g => _gapRow(g),
-                      ChapterRow c => _chapterRow(novel, c),
-                      _ => SizedBox.shrink(),
-                    },
+                    child: KeyedSubtree(key: _headerKey, child: _header(novel)),
                   ),
-                SliverToBoxAdapter(child: SizedBox(height: 40)),
-              ],
+                  if (entries.isEmpty && _chapters.isNotEmpty)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(40, 36, 40, 0),
+                        child: Text(
+                          t('No chapters in this filter.'),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 14, color: shokoSoft),
+                        ),
+                      ),
+                    )
+                  else if (entries.isNotEmpty)
+                    // Rows are built only as they come on screen (a novel can
+                    // have thousands), all with the height of a chapter row.
+                    SliverPrototypeExtentList.builder(
+                      prototypeItem: _chapterRow(novel, _chapters.first),
+                      itemCount: entries.length,
+                      itemBuilder: (_, i) => switch (entries[i]) {
+                        Gap g => _gapRow(g),
+                        ChapterRow c => _chapterRow(novel, c),
+                        _ => SizedBox.shrink(),
+                      },
+                    ),
+                  SliverToBoxAdapter(child: SizedBox(height: 40)),
+                ],
+              ),
             ),
           ),
         ),

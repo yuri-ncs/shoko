@@ -14,7 +14,7 @@ import 'models.dart';
 import 'novel_page.dart';
 import 'permission_sheet.dart';
 import 'settings_widgets.dart' show SegBar;
-import 'shell.dart' show libraryChanged, shellTab;
+import 'shell.dart' show aboveIsland, libraryChanged, shellTab;
 import 'sources_page.dart';
 import 'theme.dart';
 import 'verify_page.dart';
@@ -62,6 +62,16 @@ class _ExplorePageState extends State<ExplorePage> {
     super.initState();
     _loadRecent();
     shellTab.addListener(_onTab);
+    sourcesChanged.addListener(_onSources);
+    _onTab();
+  }
+
+  /// A source came, went, or was turned on or off: the lists shown were
+  /// asked of the old set, so they are asked again (now, if Explore is in
+  /// front; otherwise when it comes to the front).
+  void _onSources() {
+    _listed.clear();
+    if (mounted) setState(() {});
     _onTab();
   }
 
@@ -109,6 +119,7 @@ class _ExplorePageState extends State<ExplorePage> {
   @override
   void dispose() {
     shellTab.removeListener(_onTab);
+    sourcesChanged.removeListener(_onSources);
     _text.dispose();
     super.dispose();
   }
@@ -624,202 +635,205 @@ class _ExplorePageState extends State<ExplorePage> {
             ),
           ),
           Expanded(
-            child: ListView(
-              padding: EdgeInsets.only(bottom: 130),
-              children: [
-                // Skeleton shaped like the results while the search runs.
-                if (_busy)
-                  for (var i = 0; i < 4; i++) const SkeletonRow()
-                else if (results == null) ...[
-                  if (_recent.isNotEmpty) ...[
+            child: BackToTop(
+              bottom: aboveIsland,
+              child: ListView(
+                padding: EdgeInsets.only(bottom: 130),
+                children: [
+                  // Skeleton shaped like the results while the search runs.
+                  if (_busy)
+                    for (var i = 0; i < 4; i++) const SkeletonRow()
+                  else if (results == null) ...[
+                    if (_recent.isNotEmpty) ...[
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(22, 22, 22, 10),
+                        child: Kicker(t('RECENT SEARCHES')),
+                      ),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        padding: EdgeInsets.symmetric(horizontal: 22),
+                        child: Row(
+                          children: [
+                            for (final r in _recent)
+                              Padding(
+                                padding: EdgeInsets.only(right: 8),
+                                child: ActionChip(
+                                  avatar: Icon(
+                                    Symbols.history_rounded,
+                                    size: 17,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                  label: Text(
+                                    r,
+                                    style: TextStyle(fontSize: 13.5),
+                                  ),
+                                  shape: StadiumBorder(
+                                    side: BorderSide(color: palette.ink(.18)),
+                                  ),
+                                  backgroundColor: Colors.transparent,
+                                  onPressed: () => _submit(r),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
                     Padding(
-                      padding: EdgeInsets.fromLTRB(22, 22, 22, 10),
-                      child: Kicker(t('RECENT SEARCHES')),
+                      padding: EdgeInsets.fromLTRB(22, 26, 22, 0),
+                      child: Text(
+                        t(
+                          'Search for a novel by title, or paste the link to its page to add it directly.',
+                        ),
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          height: 1.5,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
                     ),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      padding: EdgeInsets.symmetric(horizontal: 22),
-                      child: Row(
-                        children: [
-                          for (final r in _recent)
-                            Padding(
-                              padding: EdgeInsets.only(right: 8),
-                              child: ActionChip(
-                                avatar: Icon(
-                                  Symbols.history_rounded,
-                                  size: 17,
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                                label: Text(
-                                  r,
-                                  style: TextStyle(fontSize: 13.5),
-                                ),
-                                shape: StadiumBorder(
-                                  side: BorderSide(color: palette.ink(.18)),
-                                ),
-                                backgroundColor: Colors.transparent,
-                                onPressed: () => _submit(r),
+                    // To discover without knowing a name: what the sources list.
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(22, 26, 22, 4),
+                      child: SegBar(
+                        [for (final label in sourceLists.values) t(label)],
+                        sourceLists.keys.toList().indexOf(_kind),
+                        (i) {
+                          setState(() => _kind = sourceLists.keys.elementAt(i));
+                          _loadList(_kind);
+                        },
+                      ),
+                    ),
+                    if (lists == null)
+                      for (var i = 0; i < 4; i++) const SkeletonRow()
+                    else if (sourceRegistry.all.isEmpty)
+                      // The app ships with no source: say so, and where to add one.
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(22, 16, 22, 0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              t(
+                                'No source installed yet. Shoko reads novels through sources you add: each one teaches it a site.',
+                              ),
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                height: 1.5,
+                                color: shokoSoft,
                               ),
                             ),
-                        ],
+                            TextButton(
+                              onPressed: () async {
+                                await Navigator.push(
+                                  context,
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const SourcesPage(),
+                                  ),
+                                );
+                                // A source may have been added: ask it for lists.
+                                _listed.clear();
+                                _loadList(_kind);
+                              },
+                              child: Text(t('Open Sources')),
+                            ),
+                          ],
+                        ),
+                      )
+                    else if (lists.isEmpty)
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(22, 16, 22, 0),
+                        child: Text(
+                          t('No enabled source offers this list.'),
+                          style: TextStyle(fontSize: 13.5, color: shokoSoft),
+                        ),
+                      )
+                    else
+                      ..._groups(
+                        lists,
+                        view: _kind,
+                        failure: (g) =>
+                            _failure(g, () => _loadList(_kind, again: true)),
+                        cap: 15,
                       ),
-                    ),
-                  ],
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(22, 26, 22, 0),
-                    child: Text(
-                      t(
-                        'Search for a novel by title, or paste the link to its page to add it directly.',
-                      ),
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        height: 1.5,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  // To discover without knowing a name: what the sources list.
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(22, 26, 22, 4),
-                    child: SegBar(
-                      [for (final label in sourceLists.values) t(label)],
-                      sourceLists.keys.toList().indexOf(_kind),
-                      (i) {
-                        setState(() => _kind = sourceLists.keys.elementAt(i));
-                        _loadList(_kind);
-                      },
-                    ),
-                  ),
-                  if (lists == null)
-                    for (var i = 0; i < 4; i++) const SkeletonRow()
-                  else if (sourceRegistry.all.isEmpty)
-                    // The app ships with no source: say so, and where to add one.
+                  ] else ...[
                     Padding(
-                      padding: EdgeInsets.fromLTRB(22, 16, 22, 0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            t(
-                              'No source installed yet. Shoko reads novels through sources you add: each one teaches it a site.',
+                      padding: EdgeInsets.fromLTRB(22, 16, 22, 4),
+                      child: Text(
+                        searching
+                            ? t('Searching…')
+                            : results.length > 1
+                            ? (total == 1
+                                  ? t('1 result in {n} sources', {
+                                      'n': results.length,
+                                    })
+                                  : t('{total} results in {n} sources', {
+                                      'total': total,
+                                      'n': results.length,
+                                    }))
+                            : (total == 1
+                                  ? t('1 result')
+                                  : t('{total} results', {'total': total})),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    if (results.isEmpty)
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(40, 50, 40, 0),
+                        child: Column(
+                          children: [
+                            Text(
+                              t('No enabled source to search.'),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 14,
+                                height: 1.5,
+                                color: scheme.onSurfaceVariant,
+                              ),
                             ),
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              height: 1.5,
-                              color: shokoSoft,
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () async {
-                              await Navigator.push(
+                            TextButton(
+                              onPressed: () => Navigator.push(
                                 context,
                                 MaterialPageRoute<void>(
                                   builder: (_) => const SourcesPage(),
                                 ),
-                              );
-                              // A source may have been added: ask it for lists.
-                              _listed.clear();
-                              _loadList(_kind);
-                            },
-                            child: Text(t('Open Sources')),
-                          ),
-                        ],
-                      ),
-                    )
-                  else if (lists.isEmpty)
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(22, 16, 22, 0),
-                      child: Text(
-                        t('No enabled source offers this list.'),
-                        style: TextStyle(fontSize: 13.5, color: shokoSoft),
-                      ),
-                    )
-                  else
-                    ..._groups(
-                      lists,
-                      view: _kind,
-                      failure: (g) =>
-                          _failure(g, () => _loadList(_kind, again: true)),
-                      cap: 15,
-                    ),
-                ] else ...[
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(22, 16, 22, 4),
-                    child: Text(
-                      searching
-                          ? t('Searching…')
-                          : results.length > 1
-                          ? (total == 1
-                                ? t('1 result in {n} sources', {
-                                    'n': results.length,
-                                  })
-                                : t('{total} results in {n} sources', {
-                                    'total': total,
-                                    'n': results.length,
-                                  }))
-                          : (total == 1
-                                ? t('1 result')
-                                : t('{total} results', {'total': total})),
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  if (results.isEmpty)
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(40, 50, 40, 0),
-                      child: Column(
-                        children: [
-                          Text(
-                            t('No enabled source to search.'),
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 14,
-                              height: 1.5,
-                              color: scheme.onSurfaceVariant,
+                              ),
+                              child: Text(t('Open Sources')),
                             ),
-                          ),
-                          TextButton(
-                            onPressed: () => Navigator.push(
-                              context,
-                              MaterialPageRoute<void>(
-                                builder: (_) => const SourcesPage(),
+                          ],
+                        ),
+                      )
+                    else if (total == 0 && !failed && !searching)
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(40, 50, 40, 0),
+                        child: Column(
+                          children: [
+                            Text(
+                              t('No results for “{query}”.', {'query': _query}),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 14,
+                                height: 1.5,
+                                color: scheme.onSurfaceVariant,
                               ),
                             ),
-                            child: Text(t('Open Sources')),
-                          ),
-                        ],
-                      ),
-                    )
-                  else if (total == 0 && !failed && !searching)
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(40, 50, 40, 0),
-                      child: Column(
-                        children: [
-                          Text(
-                            t('No results for “{query}”.', {'query': _query}),
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 14,
-                              height: 1.5,
-                              color: scheme.onSurfaceVariant,
+                            TextButton(
+                              onPressed: _clear,
+                              child: Text(t('Clear search')),
                             ),
-                          ),
-                          TextButton(
-                            onPressed: _clear,
-                            child: Text(t('Clear search')),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
+                    ..._groups(
+                      results,
+                      view: 'search',
+                      failure: (g) => _failure(g, () => _submit(_query)),
                     ),
-                  ..._groups(
-                    results,
-                    view: 'search',
-                    failure: (g) => _failure(g, () => _submit(_query)),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ],

@@ -820,7 +820,7 @@ class _AddSourceState extends State<AddSourceSheet> {
               const SizedBox(height: 12),
               Text(
                 t(
-                  'A source is third-party code that runs on its own site. It receives what you search for and the novels you open in it — nothing else from the app. The code and the content belong to whoever maintains the repository: only add what you trust.',
+                  'A source is third-party code that runs apart inside the app and only reaches its own sites. It receives what you search for and the works you open in it — nothing else from the app. The code and the content belong to whoever maintains the repository: only add what you trust.',
                 ),
                 style: TextStyle(fontSize: 12, height: 1.45, color: shokoDim),
               ),

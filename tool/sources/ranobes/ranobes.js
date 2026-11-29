@@ -2,7 +2,7 @@
 // @id      shoko/ranobes
 // @name    Ranobes
 // @lang    en
-// @version 3
+// @version 4
 // @origin  https://ranobes.top
 // ==/ShokoSource==
 //
@@ -169,7 +169,13 @@ const indexes = new Map();
 registerSource({
   // -> [{ key, title, coverUrl }]
   async search(query) {
-    return rows(await dom(`${BASE}/search/${encodeURIComponent(query)}/`));
+    try {
+      return rows(await dom(`${BASE}/search/${encodeURIComponent(query)}/`));
+    } catch (e) {
+      // Nothing found: the site answers 404, with a page saying "found 0".
+      if (/HTTP 404/.test(String(e))) return [];
+      throw e;
+    }
   },
 
   // Optional: lists for Explore.

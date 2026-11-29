@@ -309,9 +309,11 @@ class _InboxPageState extends State<InboxPage> {
                         ),
                       ),
                     )
-                  : ListView(
-                      padding: const EdgeInsets.only(bottom: 40),
-                      children: rows,
+                  : BackToTop(
+                      child: ListView(
+                        padding: const EdgeInsets.only(bottom: 40),
+                        children: rows,
+                      ),
                     ),
             ),
           ],

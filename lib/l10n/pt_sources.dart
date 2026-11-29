@@ -61,8 +61,8 @@ const ptSources = <String, String>{
   'Installing…': 'Instalando…',
   'Add 1 source': 'Adicionar 1 fonte',
   'Add {n} sources': 'Adicionar {n} fontes',
-  'A source is third-party code that runs on its own site. It receives what you search for and the novels you open in it — nothing else from the app. The code and the content belong to whoever maintains the repository: only add what you trust.':
-      'Uma fonte é código de terceiros que roda no site dela. Ela recebe o que você busca e as obras que abre nela — nada mais do app. O código e o conteúdo são de quem mantém o repositório: só adicione o que você confia.',
+  'A source is third-party code that runs apart inside the app and only reaches its own sites. It receives what you search for and the works you open in it — nothing else from the app. The code and the content belong to whoever maintains the repository: only add what you trust.':
+      'Uma fonte é código de terceiros que roda isolado dentro do app e só alcança os sites dela. Ela recebe o que você busca e as obras que abre nela — nada mais do app. O código e o conteúdo são de quem mantém o repositório: só adicione o que você confia.',
   'Could not load.': 'Não deu para carregar.',
   'Try again': 'Tentar de novo',
   'search: {error}': 'busca: {error}',

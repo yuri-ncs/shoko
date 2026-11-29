@@ -13,6 +13,7 @@ import 'db.dart';
 import 'l10n.dart';
 import 'lock.dart';
 import 'shell.dart';
+import 'shortcuts.dart';
 import 'sources.dart';
 import 'shelves.dart';
 import 'novel_page.dart';
@@ -90,6 +91,9 @@ Future<void> main() async {
       );
     }
     await lockIfNeeded();
+    // After the lock: a shortcut that opened the app goes in behind it.
+    unawaited(initShortcuts((id) => openNovel(id, true)));
+    unawaited(updateShortcuts(db));
     unawaited(runTourIfAsked());
     // What's new (screen 53): once after updating; a fresh install only
     // records the version.
@@ -170,7 +174,7 @@ class _ShokoAppState extends State<ShokoApp> with WidgetsBindingObserver {
       supportedLocales: const [Locale('en'), Locale('pt', 'BR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       navigatorKey: navigatorKey,
-      navigatorObservers: [_RefreshOnBack()],
+      navigatorObservers: [_RefreshOnBack(), pageRoutes],
       theme: buildShokoTheme(),
       home: const Shell(),
     ),

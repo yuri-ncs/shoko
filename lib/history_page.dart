@@ -225,9 +225,11 @@ class _HistoryPageState extends State<HistoryPage> {
                           ],
                         ),
                       )
-                    : ListView(
-                        padding: const EdgeInsets.only(bottom: 40),
-                        children: items,
+                    : BackToTop(
+                        child: ListView(
+                          padding: const EdgeInsets.only(bottom: 40),
+                          children: items,
+                        ),
                       ),
               ),
             ),

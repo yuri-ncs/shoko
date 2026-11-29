@@ -161,6 +161,7 @@ Future<int> _seed(Db db) async {
     );
   }
   await db.setBookmarked(first, [39], true);
+  await db.setPointer(first, 38); // read up to 37
   await db.openChapter(first, 38);
   await db.saveScroll(first, 38, .38);
   await db.addHistory(first, 38, 'Chapter 38: The missing step', now);

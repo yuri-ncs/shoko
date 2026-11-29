@@ -85,8 +85,9 @@ the request for the picture; some sites only hand their pictures to their own
 pages.
 
 `chapter` is still required by the contract, but a manga source's is never
-called: make it throw. Chapters of pictures are read online for now; the app
-does not download them yet.
+called: make it throw. Downloading a chapter of pictures calls `pages` and
+fetches every picture (through `image` when a page only has its `url`), so a
+chapter of 60 pages costs that many requests once.
 
 Optional: `fromUrl(url)`, which returns the `key` of the novel a page address
 is about, or `null`. With it the reader can add a novel by pasting its link
@@ -99,10 +100,35 @@ has it; if only the chapter page has it, return it in `chapter` and the date
 appears after the chapter is opened or downloaded. A date the app doesn't
 understand is ignored, without error.
 
-The script runs inside a page of the site itself: the app opens
-`<first origin>/robots.txt` in an invisible browser and injects the script
-there. That is why `fetch` and `DOMParser` are the browser's own, requests are
-same-origin and carry the site's cookies.
+### Where the script runs
+
+The app runs the script in its own JavaScript engine (QuickJS), with no
+browser, the way Mihon runs its extensions:
+
+- `fetch` is a plain connection made by the app. It only reaches the source's
+  `origins` (every request and redirect is checked); a relative address is
+  relative to the first one. Requests go under the app's own name and carry a
+  cookie jar shared by every source and by the internal browser.
+- `DOMParser` is a DOM written in JavaScript (linkedom), loaded only for
+  scripts that use it: `parseFromString`, `querySelector`/`All`,
+  `textContent`, `getAttribute`, `childNodes`, `remove`, `replaceWith`… work as
+  in a browser. Layout doesn't exist (no sizes, no styles computed).
+- `location` is the first origin; `URL`, `URLSearchParams`, `TextEncoder`,
+  `TextDecoder`, `setTimeout`, `atob` and `btoa` are there. `window`,
+  `document`, `localStorage` and `XMLHttpRequest` are not.
+
+When the site answers with a browser check (Cloudflare's challenge, or an
+error the script marks `blocked`, see below), the source moves to the internal
+browser for as long as the app runs: the app opens `<first origin>/robots.txt`
+in an invisible WebView and runs the script there, where the check can be
+solved. A script that needs the browser from the start says so in its header:
+
+```js
+// @engine browser
+```
+
+Write the script so it works in both: use only `fetch`, `DOMParser` and the
+globals above, and absolute or relative addresses on your own sites.
 
 The app only passes the script what is in the table: the search term, the
 novel's key and URLs. It has no access to the library, the history or any
@@ -250,9 +276,11 @@ text, it is not interpreted: extract the content with `textContent`.
 
 ### Never freeze the page
 
-- All the work must be asynchronous (`await`). A loop that never ends
-  (`while (true) {}`) freezes the entire internal browser. The app detects it,
-  **disables the source** and tells the owner to reopen the app.
+- All the work must be asynchronous (`await`). A call that keeps the engine
+  busy for 10 seconds without waiting on anything is interrupted and fails. In
+  the internal browser, a loop that never ends (`while (true) {}`) freezes the
+  whole browser: the app detects it, **disables the source** and tells the
+  owner to reopen the app.
 - Don't use `alert`, `confirm`, `prompt`, nor navigate the page
   (`location = …`). Don't open windows.
 - Don't leave timers or listeners hanging between calls.
@@ -276,9 +304,10 @@ text, it is not interpreted: extract the content with `textContent`.
 ### Browser verification (Cloudflare)
 
 Don't try to get around it. If the site responds 403 or 503 with a challenge,
-the `fetch` fails, you throw the error normally and the app offers the owner
-the verification screen on the source's site. After it, the cookies are valid
-for the script.
+the `fetch` fails, you throw the error normally, and the app moves the source
+to the internal browser and offers the owner the verification screen on the
+source's site. After it, the cookies are valid for the script, in the browser
+and, when the site accepts the clearance from the app too, directly.
 
 The app recognizes the Cloudflare challenge on its own. If the site has its
 own verification (a "checking the browser" page in another format), signal it

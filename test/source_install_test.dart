@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shoko/db.dart';
+import 'package:shoko/script_source.dart';
 import 'package:shoko/source_install.dart';
 import 'package:shoko/source_repo.dart';
 import 'package:shoko/sources.dart';
@@ -313,6 +314,17 @@ registerSource({});''';
     await loadSources(db);
     expect(sourceRegistry.enabled.map((s) => s.id), ['test/many-pt']);
     expect(sourceRegistry.byId('test/many-en'), isNotNull);
+
+    // Rebuilding the registry keeps each language's engine (nothing changed in
+    // the script) and tells the screens to ask the sources again.
+    ScriptRunner runnerOf(String id) =>
+        (sourceRegistry.byId(id)! as ScriptSource).runner;
+    final before = runnerOf('test/many-pt');
+    final changes = sourcesChanged.value;
+    await loadSources(db);
+    expect(identical(runnerOf('test/many-pt'), before), isTrue);
+    expect(identical(runnerOf('test/many-en'), before), isFalse);
+    expect(sourcesChanged.value, changes + 1);
 
     // The novels of both languages count as this source's.
     expect(await db.novelsOfSource(['test/many-en', 'test/many-pt']), 0);

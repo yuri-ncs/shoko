@@ -2,6 +2,8 @@
 /// and from screen 11 (app theme and accent color).
 library;
 
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -857,4 +859,129 @@ class SkeletonRow extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// A round button in the bottom right corner that brings a long list back to
+/// its top. It shows once [child]'s list is two screens down, and only
+/// follows the page's own vertical list (not a row of covers inside it).
+class BackToTop extends StatefulWidget {
+  final Widget child;
+
+  /// Space under the button; by default 24 above the screen's bottom inset.
+  /// The shell's tabs put it above the island.
+  final double? bottom;
+  const BackToTop({super.key, required this.child, this.bottom});
+
+  @override
+  State<BackToTop> createState() => _BackToTopState();
+}
+
+class _BackToTopState extends State<BackToTop> {
+  BuildContext? _list;
+  bool _shown = false;
+
+  bool _update(int depth, ScrollMetrics m, BuildContext? list) {
+    if (depth != 0 || m.axis != Axis.vertical) return false;
+    _list = list;
+    final shown = m.pixels > m.viewportDimension * 2;
+    if (shown != _shown) setState(() => _shown = shown);
+    return false;
+  }
+
+  void _toTop() {
+    // The list may have been replaced (another shelf, a new search) since.
+    final list = _list;
+    final position = list != null && list.mounted
+        ? Scrollable.maybeOf(list)?.position
+        : null;
+    if (position == null) return setState(() => _shown = false);
+    position.animateTo(
+      0,
+      duration: Duration(
+        milliseconds: MediaQuery.disableAnimationsOf(context) ? 1 : 450,
+      ),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    return NotificationListener<ScrollMetricsNotification>(
+      // A list that is built again (filter, shelf) starts at its top.
+      onNotification: (n) => _update(n.depth, n.metrics, n.context),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) => _update(n.depth, n.metrics, n.context),
+        child: Stack(
+          children: [
+            widget.child,
+            Positioned(
+              right: 16,
+              bottom:
+                  widget.bottom ?? 24 + MediaQuery.paddingOf(context).bottom,
+              child: IgnorePointer(
+                ignoring: !_shown,
+                child: AnimatedScale(
+                  scale: _shown || still ? 1 : .6,
+                  duration: const Duration(milliseconds: 450),
+                  curve: shokoSpring,
+                  child: AnimatedOpacity(
+                    opacity: _shown ? 1 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    child: Semantics(
+                      button: true,
+                      label: t('Back to top'),
+                      excludeSemantics: true,
+                      child: Press(
+                        child: GestureDetector(
+                          onTap: _toTop,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: palette.light
+                                      ? const Color(0x401F1B17)
+                                      : const Color(0x99000000),
+                                  blurRadius: 24,
+                                  offset: const Offset(0, 10),
+                                  spreadRadius: -8,
+                                ),
+                              ],
+                            ),
+                            child: ClipOval(
+                              child: BackdropFilter(
+                                filter: ImageFilter.blur(
+                                  sigmaX: 20,
+                                  sigmaY: 20,
+                                ),
+                                child: Container(
+                                  width: 48,
+                                  height: 48,
+                                  decoration: BoxDecoration(
+                                    color: palette.pill,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: palette.ink(.09)),
+                                  ),
+                                  child: Icon(
+                                    Symbols.arrow_upward_rounded,
+                                    size: 22,
+                                    color: palette.fg,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

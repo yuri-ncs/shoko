@@ -16,13 +16,21 @@ import 'translation_settings.dart';
 import 'translator.dart';
 
 // Keys for the new reader and library settings.
-const readerFollowAppKey = 'reader_follow_app', readerMarginKey = 'reader_margin', // 0 narrow, 1 medium, 2 wide
-readerJustifyKey = 'reader_justify', readerProgressKey = 'reader_progress', // on by default
-readerLineKey = 'line_height', readerModeKey = 'reader_mode', // '0' scroll, '1' pages
-readerHoldOriginalKey = 'reader_hold_original', // on by default
-readerVolumeKeysKey = 'reader_volume_keys', // on by default; only acts in Pages
-readerWpmKey = 'reader_wpm', // words per minute, for the time left
-chaptersDescKey = 'chapters_desc'; // chapter list order; newest first by default
+const readerFollowAppKey = 'reader_follow_app',
+    readerMarginKey =
+        'reader_margin', // 0 narrow, 1 medium, 2 wide
+    readerJustifyKey = 'reader_justify',
+    readerProgressKey =
+        'reader_progress', // on by default
+    readerLineKey = 'line_height',
+    readerModeKey =
+        'reader_mode', // '0' scroll, '1' pages
+    readerHoldOriginalKey =
+        'reader_hold_original', // on by default
+    readerVolumeKeysKey =
+        'reader_volume_keys', // on by default; only acts in Pages
+    chaptersDescKey =
+        'chapters_desc'; // chapter list order; newest first by default
 const libLayoutKey =
         'lib_layout', // 0 grid, 1 compact, 2 list
     libColsKey = 'lib_cols',
@@ -32,6 +40,12 @@ const libLayoutKey =
         'lib_type', // on by default
     libSortKey = 'lib_sort',
     addShelfKey = 'add_shelf'; // 'ask' or the category name
+
+// Manga reader: '0' strip (pages one under the other), '1' one page at a
+// time; right to left and taps on the sides are on by default.
+const mangaModeKey = 'manga_mode',
+    mangaRtlKey = 'manga_rtl',
+    mangaTapsKey = 'manga_taps';
 
 /// Side margins of the text in the reader, by [readerMarginKey].
 const readerMargins = [18.0, 28.0, 38.0];
@@ -52,6 +66,63 @@ Widget _page(String title, List<Widget> children) => Scaffold(
     ),
   ),
 );
+
+/// How chapters made of pictures are read.
+class MangaReaderSettingsPage extends StatefulWidget {
+  const MangaReaderSettingsPage({super.key});
+
+  @override
+  State<MangaReaderSettingsPage> createState() => _MangaReaderSettingsState();
+}
+
+class _MangaReaderSettingsState extends State<MangaReaderSettingsPage>
+    with Prefs {
+  @override
+  List<String> get prefKeys => const [mangaModeKey, mangaRtlKey, mangaTapsKey];
+
+  @override
+  Widget build(BuildContext context) {
+    final paged = isOn(mangaModeKey);
+    return _page(t('Manga reader'), [
+      GroupTitle(t('MODE')),
+      GroupCard(
+        children: [
+          SegRow(
+            Symbols.view_day_rounded,
+            t('Reading mode'),
+            [t('Strip'), t('Pages')],
+            paged ? 1 : 0,
+            (i) => setPref(mangaModeKey, '$i'),
+          ),
+          if (paged) ...[
+            SegRow(
+              Symbols.swap_horiz_rounded,
+              t('Direction'),
+              [t('Right to left'), t('Left to right')],
+              isOn(mangaRtlKey, fallback: true) ? 0 : 1,
+              (i) => setPref(mangaRtlKey, i == 0 ? '1' : '0'),
+            ),
+            SettingRow(
+              Symbols.touch_app_rounded,
+              t('Tap the sides to turn pages'),
+              toggle: isOn(mangaTapsKey, fallback: true),
+              onToggle: (v) => setPref(mangaTapsKey, v ? '1' : '0'),
+            ),
+          ],
+        ],
+      ),
+      SettingNote(
+        paged
+            ? t(
+                'One page at a time. Pinch to zoom; while zoomed in, drag to look around. Tapping the middle hides or shows the bars.',
+              )
+            : t(
+                'The pages one under the other, for webtoons and long chapters. Pinch to zoom.',
+              ),
+      ),
+    ]);
+  }
+}
 
 /// Screen 44: novel reader defaults, with a live preview.
 class NovelReaderSettingsPage extends StatefulWidget {
@@ -77,7 +148,6 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
     readerModeKey,
     readerHoldOriginalKey,
     readerVolumeKeysKey,
-    readerWpmKey,
     translateToKey,
     autoTranslateKey,
     translatorKey,
@@ -94,10 +164,6 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
     final font = readerFontIds
         .indexOf(pref(readerSerifKey, '1'))
         .clamp(0, readerFontIds.length - 1);
-    const speeds = [150, 200, 250, 300];
-    final speed = speeds
-        .indexOf(int.tryParse(pref(readerWpmKey, '200')) ?? 200)
-        .clamp(0, speeds.length - 1);
     final size = (double.tryParse(pref(readerFontKey, '18')) ?? 18).clamp(
       14.0,
       26.0,
@@ -316,13 +382,6 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
             t('Show progress'),
             toggle: isOn(readerProgressKey, fallback: true),
             onToggle: (v) => setPref(readerProgressKey, v ? '1' : '0'),
-          ),
-          SegRow(
-            Symbols.speed_rounded,
-            t('Words per minute'),
-            [for (final s in speeds) '$s'],
-            speed,
-            (i) => setPref(readerWpmKey, '${speeds[i]}'),
           ),
           SettingRow(
             Symbols.volume_up_rounded,

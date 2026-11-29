@@ -14,7 +14,8 @@ import 'sources.dart';
 import 'lock.dart' show confirmPin;
 import 'main.dart' show db;
 import 'novel_page.dart';
-import 'shell.dart' show islandBar, islandHidden, libraryChanged, shellTab;
+import 'shell.dart'
+    show aboveIsland, islandBar, islandHidden, libraryChanged, shellTab;
 import 'shelves.dart';
 import 'settings_pages.dart';
 import 'settings_widgets.dart';
@@ -225,8 +226,10 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
+  /// Pull to refresh: checks the category on screen (the Updates screen
+  /// checks them all).
   Future<void> _refresh() async {
-    final result = await checkAll(db, onNew: announceNew);
+    final result = await checkAll(db, onNew: announceNew, shelf: _shelf);
     await _load();
     if (result.failed > 0 && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1236,53 +1239,61 @@ class _LibraryPageState extends State<LibraryPage> {
                   ),
                 if (_working) const LinearProgressIndicator(minHeight: 2),
                 Expanded(
-                  child: novels == null
-                      // Loading: skeleton, never an empty screen or a spinner.
-                      ? ListView(
-                          physics: const NeverScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(22, 18, 22, 0),
-                          children: const [
-                            SkeletonRow(),
-                            SkeletonRow(),
-                            SkeletonRow(),
-                            SkeletonRow(),
-                          ],
-                        )
-                      : GestureDetector(
-                          onHorizontalDragEnd: _swipeShelf,
-                          child: RefreshIndicator(
-                            onRefresh: _refresh,
-                            child: shown.isEmpty
-                                // ListView so the pull gesture works even when empty.
-                                ? ListView(
-                                    padding: const EdgeInsets.only(bottom: 130),
-                                    children: [
-                                      visible.isEmpty
-                                          ? _empty()
-                                          : _emptyShelf(),
-                                    ],
-                                  )
-                                : _grid
-                                ? GridView.count(
-                                    crossAxisCount: _cols + (_compact ? 1 : 0),
-                                    mainAxisSpacing: _compact ? 14 : 18,
-                                    crossAxisSpacing: 12,
-                                    // 2:3 cover plus two title lines and the check notice.
-                                    childAspectRatio: _cardRatio(context),
-                                    padding: const EdgeInsets.fromLTRB(
-                                      22,
-                                      0,
-                                      22,
-                                      130,
+                  child: BackToTop(
+                    bottom: aboveIsland,
+                    child: novels == null
+                        // Loading: skeleton, never an empty screen or a spinner.
+                        ? ListView(
+                            physics: const NeverScrollableScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(22, 18, 22, 0),
+                            children: const [
+                              SkeletonRow(),
+                              SkeletonRow(),
+                              SkeletonRow(),
+                              SkeletonRow(),
+                            ],
+                          )
+                        : GestureDetector(
+                            onHorizontalDragEnd: _swipeShelf,
+                            child: RefreshIndicator(
+                              onRefresh: _refresh,
+                              child: shown.isEmpty
+                                  // ListView so the pull gesture works even when empty.
+                                  ? ListView(
+                                      padding: const EdgeInsets.only(
+                                        bottom: 130,
+                                      ),
+                                      children: [
+                                        visible.isEmpty
+                                            ? _empty()
+                                            : _emptyShelf(),
+                                      ],
+                                    )
+                                  : _grid
+                                  ? GridView.count(
+                                      crossAxisCount:
+                                          _cols + (_compact ? 1 : 0),
+                                      mainAxisSpacing: _compact ? 14 : 18,
+                                      crossAxisSpacing: 12,
+                                      // 2:3 cover plus two title lines and the check notice.
+                                      childAspectRatio: _cardRatio(context),
+                                      padding: const EdgeInsets.fromLTRB(
+                                        22,
+                                        0,
+                                        22,
+                                        130,
+                                      ),
+                                      children: shown.map(_card).toList(),
+                                    )
+                                  : ListView(
+                                      padding: const EdgeInsets.only(
+                                        bottom: 130,
+                                      ),
+                                      children: shown.map(_row).toList(),
                                     ),
-                                    children: shown.map(_card).toList(),
-                                  )
-                                : ListView(
-                                    padding: const EdgeInsets.only(bottom: 130),
-                                    children: shown.map(_row).toList(),
-                                  ),
+                            ),
                           ),
-                        ),
+                  ),
                 ),
               ],
             ),

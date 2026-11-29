@@ -29,6 +29,15 @@ final islandHidden = ValueNotifier<bool>(false);
 /// the strip that fades the content; inside the screen it would be dimmed too.
 final islandBar = ValueNotifier<Widget?>(null);
 
+/// Where a floating button sits on the tabs: just above the island (30 from
+/// the bottom, 64 high) with a gap.
+const aboveIsland = 108.0;
+
+/// Tells a screen that the page above it closed ([RouteAware.didPopNext]).
+/// The reader replaces itself chapter after chapter, so whoever opened it
+/// can't just wait for the page it pushed.
+final pageRoutes = RouteObserver<PageRoute<dynamic>>();
+
 const _tabs = [
   (Symbols.home_rounded, 'Home'),
   (Symbols.book_5_rounded, 'Library'),

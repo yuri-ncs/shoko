@@ -208,6 +208,8 @@ void main() {
       expect(scriptKind(script('// @type  Manga \n')), 'manga');
       expect(scriptKind(script('// @type novel\n')), 'novel');
       expect(scriptKind(script('')), 'novel');
+      expect(scriptHeader(script('// @engine browser\n'), 'engine'), 'browser');
+      expect(scriptHeader(script(''), 'engine'), isNull);
       // Only the header counts: the word in the code doesn't.
       expect(scriptKind('// @type manga\nregisterSource({});'), 'novel');
     });

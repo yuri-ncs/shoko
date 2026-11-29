@@ -37,22 +37,70 @@ void main() {
   });
   tearDown(() => db.close());
 
+  Future<ChapterRow> chapter(int ord) async => (await db.chapter(id, ord))!;
+
   test('opening does not mark as read; reaching the end does', () async {
-    await db.openChapter(id, 5); // opened the last one and left midway
+    await db.setPointer(id, 5); // "Read to here" on the last one
+    await db.openChapter(id, 5); // opened it and left midway
     var n = (await db.novels()).single;
     expect(n.unread, 1);
-    expect(n.isRead(4), isTrue);
-    expect(n.isRead(5), isFalse);
+    expect(n.isRead(await chapter(4)), isTrue);
+    expect(n.isRead(await chapter(5)), isFalse);
     expect(n.stoppedAt, ''); // opened and has not scrolled yet
     await db.saveScroll(id, 5, .38);
     expect((await db.novels()).single.stoppedAt, '38%');
-    await db.finishChapter(id, 4); // the end of another chapter does not count
+    await db.finishChapter(id, 4); // already read: nothing changes
     expect((await db.novels()).single.unread, 1);
     await db.finishChapter(id, 5);
     n = (await db.novels()).single;
     expect(n.unread, 0);
-    expect(n.isRead(5), isTrue);
+    expect(n.isRead(await chapter(5)), isTrue);
     expect(n.stoppedAt, 'Read');
+  });
+
+  test(
+    'each chapter keeps where it was left; moving on reads nothing',
+    () async {
+      await db.openChapter(id, 2);
+      await db.saveScroll(id, 2, .6);
+      await db.openChapter(id, 4); // leaves 2 at 60% and jumps over 3
+      var n = (await db.novel(id))!;
+      expect(n.progressOf(await chapter(2)), .6);
+      expect(n.isRead(await chapter(2)), isFalse);
+      expect(n.isRead(await chapter(3)), isFalse);
+      expect(n.unread, 5); // 1 was jumped over too, opening 2
+      expect((await db.history()), isEmpty);
+
+      // The end of a chapter behind the reading point still counts, and going
+      // back up in it later doesn't undo that.
+      await db.finishChapter(id, 2);
+      await db.saveScroll(id, 2, .1);
+      n = (await db.novel(id))!;
+      expect(n.isRead(await chapter(2)), isTrue);
+      expect(n.unread, 4);
+
+      await db.markChapters(id, [1, 3], read: true);
+      expect((await db.novel(id))!.unread, 2); // 4 and 5
+      await db.markChapters(id, [2, 4], read: false);
+      n = (await db.novel(id))!;
+      expect(n.progressOf(await chapter(2)), 0);
+      expect(n.unread, 3);
+      await db.markChapters(id, [4], read: true); // the reading point's own
+      n = (await db.novel(id))!;
+      expect(n.pointerDone, isTrue);
+      expect(n.stoppedAt, 'Read');
+      expect(n.unread, 2);
+    },
+  );
+
+  test('history shows how far each chapter was read', () async {
+    await db.openChapter(id, 1);
+    await db.addHistory(id, 1, 'one', t0);
+    await db.saveScroll(id, 1, .25);
+    await db.openChapter(id, 2);
+    await db.addHistory(id, 2, 'two', t1);
+    final rows = await db.history();
+    expect(rows.map((h) => h.progress), ['', '25%']);
   });
 
   test('switching translators clears the stored translations', () async {
@@ -272,8 +320,8 @@ void main() {
 
   test('pointer only moves forward on its own', () async {
     await db.openChapter(id, 3);
-    // Opened but not finished: 3 still counts as unread.
-    expect((await db.novel(id))!.unread, 3);
+    // Opened but not finished, and 1 and 2 were jumped over: all unread.
+    expect((await db.novel(id))!.unread, 5);
     await db.openChapter(id, 1);
     expect((await db.novel(id))!.pointerOrd, 3);
   });
@@ -503,6 +551,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     await db.saveTranslation((await db.chapter(id, 2))!.id, 'y' * 5);
     // Size is the on-disk one: three originals and a translation, compressed.
     expect(await db.downloadSizes(), {id: 3 * gz('x' * 10) + gz('y' * 5)});
+    await db.setPointer(id, 3); // "Read to here"
     await db.openChapter(id, 3);
     // By default the last 3 read are kept: with the pointer at 3, nothing goes.
     expect(await db.clearReadContent(id), 0);
@@ -515,6 +564,36 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     expect((await db.chapter(id, 4))!.content, isNotNull);
     expect(await db.downloadSizes(), {id: gz('x' * 10)});
   });
+
+  test(
+    'a chapter of pictures is stored whole, read back, and deleted',
+    () async {
+      final c = await chapter(2);
+      final pic = Uint8List.fromList([1, 2, 3]);
+      // A page that fails leaves nothing behind.
+      await expectLater(
+        db.savePages(c.id, 3, (i) async {
+          if (i == 2) throw Exception('page 3 did not come');
+          return pic;
+        }),
+        throwsException,
+      );
+      expect((await chapter(2)).downloaded, isFalse);
+      expect(db.storedPages(await chapter(2)), isNull);
+
+      await db.savePages(c.id, 3, (i) async => pic);
+      final stored = db.storedPages(await chapter(2))!;
+      expect(stored, hasLength(3));
+      expect(await stored.last.readAsBytes(), pic);
+      expect((await db.downloadSizes())[id], greaterThanOrEqualTo(9));
+      // A chapter of text isn't mistaken for one of pictures.
+      await db.saveContent((await chapter(1)).id, 'text');
+      expect(db.storedPages(await chapter(1)), isNull);
+
+      expect(await db.clearContentOf(id, [2]), 1);
+      expect(stored.first.existsSync(), isFalse);
+    },
+  );
 
   test('per-novel bell: on by default and persisted', () async {
     expect((await db.novel(id))!.notify, isTrue);
@@ -547,10 +626,14 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     for (final ord in [1, 2, 4]) {
       await db.saveContent((await db.chapter(id, ord))!.id, 'x' * 10);
     }
-    await db.openChapter(id, 3);
+    await db.setPointer(id, 3); // "Read to here"
     expect(await db.readDownloadSize(), 2 * gz('x' * 10));
-    expect(await db.clearAllReadContent(), 2);
+    // A chapter marked unread again isn't among the read ones.
+    await db.markChapters(id, [2], read: false);
+    expect(await db.readDownloadSize(), gz('x' * 10));
+    expect(await db.clearAllReadContent(), 1);
     expect(await db.readDownloadSize(), 0);
+    expect((await db.chapter(id, 2))!.content, isNotNull);
     expect((await db.chapter(id, 4))!.content, isNotNull);
   });
 

@@ -8,6 +8,7 @@ import android.os.Build
 import android.provider.MediaStore
 import android.content.pm.PackageManager
 import android.view.KeyEvent
+import android.webkit.CookieManager
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -39,7 +40,19 @@ class MainActivity : FlutterFragmentActivity() {
         // "Esconder na troca de apps": FLAG_SECURE keeps the content out of the app switcher and screenshots.
         channel!!
             .setMethodCallHandler { call, result ->
-                if (call.method == "volumeKeys") {
+                if (call.method == "cookies") {
+                    // The WebView's cookies for an address, as a Cookie header: the
+                    // app's direct requests share the jar with the internal browser.
+                    result.success(CookieManager.getInstance().getCookie(call.arguments as String) ?: "")
+                } else if (call.method == "setCookies") {
+                    val manager = CookieManager.getInstance()
+                    val url = call.argument<String>("url")!!
+                    for (cookie in call.argument<List<String>>("cookies").orEmpty()) {
+                        manager.setCookie(url, cookie)
+                    }
+                    manager.flush()
+                    result.success(null)
+                } else if (call.method == "volumeKeys") {
                     volumeTurnsPages = call.arguments == true
                     result.success(null)
                 } else if (call.method == "secure") {

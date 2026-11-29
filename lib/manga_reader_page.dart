@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:google_fonts/google_fonts.dart';
@@ -10,8 +11,10 @@ import 'l10n.dart';
 import 'main.dart' show db;
 import 'models.dart';
 import 'page_images.dart';
+import 'settings_pages.dart' show mangaModeKey, mangaRtlKey, mangaTapsKey;
 import 'shelves.dart' show anonymous;
 import 'source.dart';
+import 'shortcuts.dart';
 import 'sources.dart' show sourceOrigin;
 import 'theme.dart';
 import 'verify_page.dart';
@@ -24,8 +27,17 @@ import 'verify_page.dart';
 /// came without its picture's address has it looked up at that moment, so a
 /// site that works page by page costs a request per page seen, not per page
 /// of the chapter.
-// shortcut: one reading mode (the vertical strip) and no zoom; paged modes and
-// pinch-zoom come with the reader's own settings.
+///
+/// Settings → Manga reader can switch to one page at a time, right to left or
+/// left to right. Both modes zoom with a pinch.
+/// Paged mode: what a tap at [x] on a screen [width] wide does. The outer
+/// thirds turn the page (1 forward, -1 back, in reading order; right to left
+/// the story moves on to the left); the middle third gives 0.
+int sideTurn(double x, double width, {required bool rtl}) {
+  if (width <= 0 || (x >= width / 3 && x <= width * 2 / 3)) return 0;
+  return (x < width / 3) == rtl ? 1 : -1;
+}
+
 class MangaReaderPage extends StatefulWidget {
   final int novelId, ord;
   const MangaReaderPage({super.key, required this.novelId, required this.ord});
@@ -38,6 +50,9 @@ class _MangaReaderState extends State<MangaReaderPage> {
   String _novelTitle = '', _chapterTitle = '', _sourceId = '';
   List<MangaPage>? _pages;
   PagesSource? _source;
+
+  /// The chapter's pictures on disk, when it was downloaded.
+  List<File>? _stored;
   PageQueue? _queue;
   String? _error; // why the chapter didn't open
   bool _hasNext = false, _chrome = true, _leaving = false, _finished = false;
@@ -50,6 +65,12 @@ class _MangaReaderState extends State<MangaReaderPage> {
 
   final _scroll = ScrollController();
   final _progress = ValueNotifier<double>(0);
+
+  /// One page at a time instead of the strip; [_at] is the page on screen.
+  bool _paged = false, _rtl = true, _taps = true, _zoomed = false;
+  PageController? _pager;
+  int _at = 0;
+  final _zoom = TransformationController();
   double _resumeAt = 0;
   DateTime _savedAt = DateTime(0);
 
@@ -68,14 +89,21 @@ class _MangaReaderState extends State<MangaReaderPage> {
 
   @override
   void dispose() {
+    updateShortcuts(db); // this work goes first on the app icon
     _queue?.close();
     WakelockPlus.disable();
     _scroll.dispose();
+    _pager?.dispose();
+    _zoom.dispose();
     _progress.dispose();
     super.dispose();
   }
 
   double? get _fraction {
+    if (_paged) {
+      final n = _pages?.length ?? 0;
+      return n == 0 ? null : (n == 1 ? 1.0 : _at / (n - 1));
+    }
     if (!_scroll.hasClients) return null;
     final max = _scroll.position.maxScrollExtent;
     return max <= 0 ? null : (_scroll.offset / max).clamp(0.0, 1.0);
@@ -98,12 +126,56 @@ class _MangaReaderState extends State<MangaReaderPage> {
       _lastWanted = (f * pages.length).floor().clamp(0, pages.length - 1);
       _queue?.focusOn(_lastWanted);
     }
+    _reached(f);
+  }
+
+  /// Saves where the chapter is (every 3 s) and marks it read at its end:
+  /// the bottom of the strip or the last page.
+  void _reached(double f) {
     if (DateTime.now().difference(_savedAt).inSeconds >= 3) _savePosition();
-    // Read = reached the end of the strip.
     if (!_finished && f >= .97 && !anonymous.value) {
       _finished = true;
       db.finishChapter(widget.novelId, widget.ord);
     }
+  }
+
+  /// Paged mode: page [i] came on screen (the last index is the chapter's end).
+  void _onPage(int i) {
+    final pages = _pages;
+    if (pages == null || pages.isEmpty) return;
+    _at = i.clamp(0, pages.length - 1);
+    _lastWanted = _at;
+    _queue?.focusOn(_at);
+    _zoom.value = Matrix4.identity();
+    if (_zoomed) setState(() => _zoomed = false);
+    final f = _fraction ?? 0;
+    _progress.value = f;
+    _reached(f);
+  }
+
+  /// Paged mode: one page forward ([step] 1) or back (-1), in reading order.
+  void _turn(int step) {
+    final pager = _pager;
+    final pages = _pages;
+    if (pager == null || pages == null || !pager.hasClients) return;
+    final to = (pager.page ?? 0).round() + step;
+    if (to < 0 || to > pages.length) return;
+    pager.animateToPage(
+      to,
+      duration: Duration(
+        milliseconds: MediaQuery.disableAnimationsOf(context) ? 1 : 250,
+      ),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  /// A tap: on the sides it turns the page (with that setting on, in paged
+  /// mode); in the middle, or anywhere otherwise, it hides or shows the bars.
+  void _onTap(TapUpDetails d) {
+    final turn = _paged && _taps
+        ? sideTurn(d.localPosition.dx, context.size?.width ?? 0, rtl: _rtl)
+        : 0;
+    turn == 0 ? setState(() => _chrome = !_chrome) : _turn(turn);
   }
 
   Future<void> _load({bool retried = false}) async {
@@ -114,11 +186,19 @@ class _MangaReaderState extends State<MangaReaderPage> {
       if (novel == null) throw ParseException(t('novel removed'));
       if (chapter == null) throw ParseException(t('chapter removed'));
       _sourceId = novel.source;
-      final source = sourceOf(novel);
-      if (source is! PagesSource) {
-        throw ParseException(t('this source does not read pages'));
+      // Downloaded: read from disk, with no source and no internet.
+      final stored = db.storedPages(chapter);
+      PagesSource? source;
+      if (stored == null) {
+        final found = sourceOf(novel);
+        if (found is! PagesSource) {
+          throw ParseException(t('this source does not read pages'));
+        }
+        source = found as PagesSource;
       }
-      final pages = await (source as PagesSource).pages(chapter.url);
+      final pages =
+          stored?.map((_) => const MangaPage()).toList() ??
+          await source!.pages(chapter.url);
       final next = await db.chapter(widget.novelId, widget.ord + 1);
       if (!anonymous.value) {
         await db.openChapter(widget.novelId, widget.ord);
@@ -130,21 +210,35 @@ class _MangaReaderState extends State<MangaReaderPage> {
         );
       }
       if (await db.getSetting(keepScreenOnKey) != '0') WakelockPlus.enable();
+      final paged = await db.getSetting(mangaModeKey) == '1';
+      final rtl = await db.getSetting(mangaRtlKey) != '0';
+      final taps = await db.getSetting(mangaTapsKey) != '0';
       if (!mounted) return;
       final saved = novel.pointerOrd == widget.ord ? novel.pointerOffset : 0.0;
       setState(() {
         _novelTitle = novel.title;
         _chapterTitle = chapter.title;
-        _source = source as PagesSource;
+        _source = source;
+        _stored = stored;
         _pages = pages;
         _hasNext = next != null;
         _resumeAt = saved > 0 && saved <= 1 ? saved : 0;
+        _paged = paged;
+        _rtl = rtl;
+        _taps = taps;
+        _at = pages.isEmpty
+            ? 0
+            : (_resumeAt * (pages.length - 1)).round().clamp(
+                0,
+                pages.length - 1,
+              );
+        if (paged) _pager = PageController(initialPage: _at);
         _queue = PageQueue(count: pages.length, load: _loadPage)
-          ..focusOn((_resumeAt * pages.length).floor());
+          ..focusOn(paged ? _at : (_resumeAt * pages.length).floor());
       });
       // Back where it was left, by the measure the strip has before the
       // pictures come (every page a placeholder of the same height).
-      if (_resumeAt > 0) {
+      if (_resumeAt > 0 && !paged) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!_scroll.hasClients) return;
           _scroll.jumpTo(_resumeAt * _scroll.position.maxScrollExtent);
@@ -177,8 +271,14 @@ class _MangaReaderState extends State<MangaReaderPage> {
   Future<void> _loadPage(int index) async {
     final page = _pages![index];
     try {
-      final image = page.image ?? await _source!.pageImage(page.url);
-      final bytes = await pageImages.get(image, referer: page.referer);
+      final stored = _stored;
+      final Uint8List bytes;
+      if (stored != null) {
+        bytes = await stored[index].readAsBytes();
+      } else {
+        final image = page.image ?? await _source!.pageImage(page.url);
+        bytes = await pageImages.get(image, referer: page.referer);
+      }
       if (!mounted) return;
       setState(() {
         _bytes[index] = bytes;
@@ -233,8 +333,9 @@ class _MangaReaderState extends State<MangaReaderPage> {
     if (bytes != null) {
       return Image.memory(
         bytes,
-        width: double.infinity,
-        fit: BoxFit.fitWidth,
+        // The strip fills the width; a page on its own fits the screen.
+        width: _paged ? null : double.infinity,
+        fit: _paged ? BoxFit.contain : BoxFit.fitWidth,
         gaplessPlayback: true,
         // Decoded at the screen's width: a page scanned large doesn't cost its
         // full size in memory.
@@ -468,72 +569,149 @@ class _MangaReaderState extends State<MangaReaderPage> {
           else
             GestureDetector(
               behavior: HitTestBehavior.translucent,
-              // A tap hides or shows the bars.
-              onTap: () => setState(() => _chrome = !_chrome),
-              child: ListView.builder(
-                controller: _scroll,
-                padding: EdgeInsets.zero,
-                // The queue asks for the next pages by itself: no need to
-                // build far ahead.
-                itemCount: pages.length + 1,
-                itemBuilder: (_, i) => i < pages.length ? _page(i) : _end(),
-              ),
+              onTapUp: _onTap,
+              child: _paged
+                  ? PageView.builder(
+                      controller: _pager,
+                      reverse: _rtl,
+                      // Zoomed in, a drag looks around the page instead.
+                      physics: _zoomed
+                          ? const NeverScrollableScrollPhysics()
+                          : null,
+                      onPageChanged: _onPage,
+                      itemCount: pages.length + 1,
+                      itemBuilder: (_, i) => i < pages.length
+                          ? InteractiveViewer(
+                              transformationController: _zoom,
+                              maxScale: 4,
+                              onInteractionEnd: (_) {
+                                final zoomed =
+                                    _zoom.value.getMaxScaleOnAxis() > 1.01;
+                                if (zoomed != _zoomed) {
+                                  setState(() => _zoomed = zoomed);
+                                }
+                              },
+                              child: Center(child: _page(i)),
+                            )
+                          : Center(child: SingleChildScrollView(child: _end())),
+                    )
+                  // Reading on (scrolling down the strip) puts the bars away.
+                  : NotificationListener<ScrollUpdateNotification>(
+                      onNotification: (n) {
+                        if (n.dragDetails != null &&
+                            (n.scrollDelta ?? 0) > 2 &&
+                            _chrome) {
+                          setState(() => _chrome = false);
+                        }
+                        return false;
+                      },
+                      // A pinch zooms the whole strip; it still scrolls.
+                      child: InteractiveViewer(
+                        maxScale: 4,
+                        child: ListView.builder(
+                          controller: _scroll,
+                          padding: EdgeInsets.zero,
+                          // The queue asks for the next pages by itself: no
+                          // need to build far ahead.
+                          itemCount: pages.length + 1,
+                          itemBuilder: (_, i) =>
+                              i < pages.length ? _page(i) : _end(),
+                        ),
+                      ),
+                    ),
             ),
-          if (_chrome || error != null || pages == null)
-            Positioned(top: 0, left: 0, right: 0, child: _topBar()),
-          if (_chrome && pages != null)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: _slide(
+              shown: _chrome || error != null || pages == null,
+              from: -1,
+              child: _topBar(),
+            ),
+          ),
+          if (pages != null)
             Positioned(
               left: 0,
               right: 0,
               bottom: 0,
-              child: IgnorePointer(
-                child: Container(
-                  padding: EdgeInsets.fromLTRB(
-                    22,
-                    8,
-                    22,
-                    10 + MediaQuery.paddingOf(context).bottom,
-                  ),
-                  color: const Color(0xE6141210),
-                  child: ValueListenableBuilder<double>(
-                    valueListenable: _progress,
-                    builder: (_, value, _) => Row(
-                      children: [
-                        Text(
-                          // Which page, by how far down the strip.
-                          t('Page {n} of {total}', {
-                            'n':
-                                (value * pages.length).floor().clamp(
-                                  0,
-                                  pages.length - 1,
-                                ) +
-                                1,
-                            'total': pages.length,
-                          }),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Color(0x99F2EDE4),
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(1),
-                            child: LinearProgressIndicator(
-                              value: value,
-                              minHeight: 2,
-                              backgroundColor: const Color(0x33F2EDE4),
-                              color: accent,
+              child: _slide(
+                shown: _chrome,
+                from: 1,
+                child: IgnorePointer(
+                  child: Container(
+                    padding: EdgeInsets.fromLTRB(
+                      22,
+                      8,
+                      22,
+                      10 + MediaQuery.paddingOf(context).bottom,
+                    ),
+                    color: const Color(0xE6141210),
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: _progress,
+                      builder: (_, value, _) => Row(
+                        children: [
+                          Text(
+                            // Which page, by how far down the strip.
+                            t('Page {n} of {total}', {
+                              'n':
+                                  (value * pages.length).floor().clamp(
+                                    0,
+                                    pages.length - 1,
+                                  ) +
+                                  1,
+                              'total': pages.length,
+                            }),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Color(0x99F2EDE4),
                             ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(1),
+                              child: LinearProgressIndicator(
+                                value: value,
+                                minHeight: 2,
+                                backgroundColor: const Color(0x33F2EDE4),
+                                color: accent,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  /// A bar that slides out of the screen ([from] -1 up, 1 down) and fades
+  /// when hidden, and lets taps through while it is away.
+  Widget _slide({
+    required bool shown,
+    required double from,
+    required Widget child,
+  }) {
+    final motion = Duration(
+      milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 220,
+    );
+    return IgnorePointer(
+      ignoring: !shown,
+      child: AnimatedSlide(
+        offset: Offset(0, shown ? 0 : from),
+        duration: motion,
+        curve: Curves.easeOutCubic,
+        child: AnimatedOpacity(
+          opacity: shown ? 1 : 0,
+          duration: motion,
+          child: child,
+        ),
       ),
     );
   }

@@ -36,9 +36,10 @@ The name is 書庫 (*shoko*), Japanese for "library stacks".
 
 Shoko ships with **no source**: the app carries no code for any site. A site
 comes from a script the reader installs, which registers four functions —
-`search`, `novel`, `chapters` and `chapter` — and runs inside an invisible
-WebView on a page of the site itself, so requests are same-origin and are made
-by a real browser.
+`search`, `novel`, `chapters` and `chapter`. Scripts run in the app's own
+JavaScript engine (QuickJS) with a plain HTTP connection and a DOM written in
+JavaScript, as Mihon runs its extensions; a site that demands a browser check
+moves its source to an invisible WebView, where the check can be solved.
 The script only ever receives the search text, novel keys and URLs; it has no
 access to the library or any other app data.
 
@@ -64,6 +65,14 @@ flutter build apk --release --split-per-abi # one small APK per CPU type; signed
 ```sh
 flutter analyze
 flutter test
+```
+
+The tests of the JavaScript engine (`test/direct_runner_test.dart`) need its
+native library, which the `jsf` package ships for Windows. Point
+`JSF_LIBRARY_PATH` at it, or those tests are skipped:
+
+```sh
+JSF_LIBRARY_PATH=<pub cache>/hosted/pub.dev/jsf-<version>/windows/jsf.dll flutter test
 ```
 
 `test/screens_test.dart` is a tool rather than a regression test: it renders

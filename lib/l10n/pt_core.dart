@@ -264,6 +264,7 @@ const ptCore = <String, String>{
       'Aparelhos {maker} costumam encerrar tarefas em segundo plano. Para o Shoko avisar de capítulos novos todo dia, libere-o da otimização de bateria.',
   'Do not show again': 'Não mostrar de novo',
   'Not now': 'Agora não',
+  'Back to top': 'Voltar ao topo',
   'Allow': 'Liberar',
   'Notify when a new chapter comes out?': 'Avisar quando sair capítulo novo?',
   'Only for the novels you choose': 'Só das obras que você escolher',

@@ -1,12 +1,18 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
+
 import 'db.dart';
 import 'l10n.dart';
 import 'models.dart';
+import 'package:crypto/crypto.dart' show sha256;
+
+import 'browser_client.dart' show deviceUserAgent;
+import 'direct_runner.dart';
 import 'script_source.dart';
 import 'session.dart' show customUserAgent;
 import 'source.dart';
-import 'source_repo.dart' show scriptKind;
+import 'source_repo.dart' show scriptHeader, scriptKind;
 
 /// The installed sources. Loaded from the database when the app opens and in
 /// the background task.
@@ -35,14 +41,26 @@ class SourceRegistry {
 
 final sourceRegistry = SourceRegistry();
 
+/// Changes every time the registry is rebuilt (a source added, removed,
+/// turned on or off, a language chosen): screens that list what the sources
+/// offer ask them again.
+final sourcesChanged = ValueNotifier<int>(0);
+
+/// The runners of the sources, by what makes them different: a source whose
+/// script didn't change keeps its engine (and its page, if it has one) across
+/// rebuilds instead of starting a new one each time.
+final _runners = <String, SourceRunner>{};
+final _retired = <(DateTime, SourceRunner)>[];
+
 /// Builds the registry from the database: when the app opens, in the
 /// background task and whenever the sources change.
 Future<void> loadSources(Db db) async {
   final rows = await db.sources();
   final all = <Source>[];
+  final kept = <String>{};
   for (final row in rows) {
     try {
-      all.addAll(await _build(db, row));
+      all.addAll(await _build(db, row, kept));
     } on Object catch (e) {
       await db.addLog(
         logError,
@@ -62,22 +80,76 @@ Future<void> loadSources(Db db) async {
           if (langs == null || langs.contains(langOf(l))) row.sourceIdFor(l),
   };
   sourceRegistry.set(all, on);
+  // The runners no source uses any more (removed, updated). A call may still
+  // be on its way through one, so each goes at a later rebuild, once every
+  // call would have timed out.
+  // shortcut: without a later rebuild, the last ones stay until the app
+  // closes; a timer would free them on time.
+  final now = DateTime.now();
+  _retired.removeWhere((r) {
+    if (now.difference(r.$1) < const Duration(minutes: 3)) return false;
+    r.$2.dispose();
+    return true;
+  });
+  for (final key in _runners.keys.toList()) {
+    if (!kept.contains(key)) _retired.add((now, _runners.remove(key)!));
+  }
+  sourcesChanged.value++;
 }
 
 /// The sources a row gives: one, or one per language when its script offers
 /// several. Each has its own page to run on; a page only opens when its
 /// source is first used.
-Future<List<Source>> _build(Db db, SourceRow row) async {
+/// The one way every source reaches its site when it runs directly: one HTTP
+/// client and one cookie jar, the device's (shared with the internal browser).
+SiteTransport? _transport;
+String _browserUa = '';
+
+/// Each source runs in the app's own JavaScript engine, and only goes to the
+/// internal browser when its site asks for a browser check (or its script
+/// says `// @engine browser`). See [SourceRunner].
+Future<List<Source>> _build(Db db, SourceRow row, Set<String> kept) async {
   if ((await stuckSources(db)).contains(row.id)) return const [];
   final script = await db.sourceScript(row.id);
   if (script == null || row.origins.isEmpty) return const [];
   final userAgent = await customUserAgent(db);
+  _browserUa = userAgent;
+  final transport = _transport ??= SiteTransport(
+    cookies: DeviceCookies(),
+    // The browser's own name, for requests carrying the clearance it earned.
+    browserUserAgent: () async =>
+        _browserUa.isNotEmpty ? _browserUa : await deviceUserAgent(),
+  );
   final kind = scriptKind(script);
+  final browserOnly =
+      scriptHeader(script, 'engine')?.toLowerCase() == 'browser';
+  SourceRunner runner(String lang) {
+    final key = [
+      row.id,
+      lang,
+      row.origins.join(' '),
+      userAgent,
+      sha256.convert(utf8.encode(script)),
+    ].join('|');
+    kept.add(key);
+    return _runners[key] ??= SourceRunner(
+      direct: DirectScriptRunner(
+        row.origins,
+        script,
+        transport: transport,
+        lang: lang,
+      ),
+      browser: () =>
+          WebScriptRunner(row.origins, script, userAgent, lang: lang),
+      browserOnly: browserOnly,
+    );
+  }
+
   return [
     for (final lang in row.langs)
       ScriptSource(
         row,
-        WebScriptRunner(row.origins, script, userAgent, lang: lang),
+        runner(lang),
         onStuck: () => markStuck(db, row),
         kind: kind,
         language: lang,

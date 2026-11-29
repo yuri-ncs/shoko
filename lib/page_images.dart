@@ -37,7 +37,12 @@ class PageImages {
 
   /// The picture at [url] (https only). [referer] goes along when the site
   /// only hands its pictures to its own pages.
-  Future<Uint8List> get(String url, {String? referer}) async {
+  /// [cache] = false for a download, which stores the picture itself.
+  Future<Uint8List> get(
+    String url, {
+    String? referer,
+    bool cache = true,
+  }) async {
     final uri = Uri.tryParse(url);
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
       throw ParseException(t('page picture with an invalid address'));
@@ -49,6 +54,7 @@ class PageImages {
       // An unreadable copy: fetch it again.
     }
     final bytes = await _fetch(uri, referer);
+    if (!cache) return bytes;
     try {
       await _dir.create(recursive: true);
       // Written whole or not at all: a half picture must not look cached.

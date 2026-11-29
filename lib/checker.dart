@@ -10,6 +10,7 @@ import 'package:workmanager/workmanager.dart';
 import 'db.dart';
 import 'l10n.dart';
 import 'models.dart';
+import 'page_images.dart' show pageImages;
 import 'source.dart';
 import 'sources.dart';
 import 'theme.dart' show notificationsEnabledKey;
@@ -206,10 +207,14 @@ Future<int> downloadChapters(
   } on SourceMissing {
     return 0; // "no source" novel: nowhere to download from
   }
-  // shortcut: chapters made of pictures aren't downloaded yet (they are read
-  // online, through the page cache); storing them needs its own layout on disk.
-  if (src is PagesSource && (src as PagesSource).readsPages) return 0;
-  if (!translatesSource(src, await translateTo(db))) translate = null;
+  // A chapter of pictures is stored picture by picture; there is no text to
+  // translate.
+  final pictures = src is PagesSource && (src as PagesSource).readsPages
+      ? src as PagesSource
+      : null;
+  if (pictures != null || !translatesSource(src, await translateTo(db))) {
+    translate = null;
+  }
   // With [ords], downloads only the chosen chapters (afterOrd and limit don't
   // apply).
   final pending = ords == null
@@ -231,6 +236,19 @@ Future<int> downloadChapters(
       }
       if (done > 0) await Future<void>.delayed(gap); // don't hammer the site
       try {
+        if (pictures != null) {
+          final pages = await pictures.pages(c.url);
+          await db.savePages(c.id, pages.length, (i) async {
+            final page = pages[i];
+            return pageImages.get(
+              page.image ?? await pictures.pageImage(page.url),
+              referer: page.referer,
+              cache: false,
+            );
+          });
+          done++;
+          continue;
+        }
         final fetched = await src.chapter(c.url);
         final text = fetched.text;
         await db.saveContent(c.id, text, published: fetched.date);
@@ -306,6 +324,7 @@ Future<CheckResult> checkAll(
   void Function(int done, int total)? onProgress,
   bool announceDownloads = false,
   SourceRegistry? registry,
+  String? shelf,
 }) async {
   final added = <NovelRow, int>{};
   var failed = 0, missing = 0;
@@ -315,11 +334,14 @@ Future<CheckResult> checkAll(
   final streak = <String, int>{};
   final readingOnly = await db.getSetting(checkReadingOnlyKey) == '1';
   final skipDone = await db.getSetting(checkSkipDoneKey) != '0';
+  // A category asked for by hand is checked whole: the automatic check's
+  // filters don't apply to it.
   final novels = (await db.novels())
       .where(
-        (n) =>
-            !(readingOnly && n.shelf != readingShelf) &&
-            !(skipDone && n.shelf == finishedShelf),
+        (n) => shelf != null
+            ? n.shelf == shelf
+            : !(readingOnly && n.shelf != readingShelf) &&
+                  !(skipDone && n.shelf == finishedShelf),
       )
       .toList();
   final next = int.tryParse(await db.getSetting(downloadNextKey) ?? '') ?? 10;

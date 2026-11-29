@@ -38,6 +38,11 @@ TranslateLanguage _language(String code) =>
 /// English name of the language with [code] ("Portuguese"); show it through
 /// `t`.
 String languageName(String code) {
+  // The Portuguese of the device model and of the AI instructions is
+  // Brazil's: say so, as the rest of the app does ("PT-BR").
+  if (_language(code) == TranslateLanguage.portuguese) {
+    return 'Portuguese (Brazil)';
+  }
   final name = _language(code).name;
   return name[0].toUpperCase() + name.substring(1);
 }

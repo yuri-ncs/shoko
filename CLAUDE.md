@@ -1,0 +1,60 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Shoko is a web novel and manga reader built with Flutter, for Android only. Everything runs on the phone: there is no backend and no account. The app carries **no code for any site**. Every site comes from a JavaScript source script that the user installs.
+
+## Commands
+
+```sh
+flutter pub get
+flutter run                                         # debug build on a connected device
+flutter build apk --release --split-per-abi         # signed with the debug key
+flutter analyze
+flutter test
+flutter test test/db_test.dart                      # one file
+flutter test test/db_test.dart --name "migrat"      # tests whose name matches
+```
+
+- `test/direct_runner_test.dart` needs the QuickJS native library from the `jsf` package. Without it those tests are **skipped silently**. Run them on this Windows machine like this:
+  `JSF_LIBRARY_PATH="$LOCALAPPDATA/Pub/Cache/hosted/pub.dev/jsf-1.2.1/windows/jsf.dll" flutter test test/direct_runner_test.dart`
+- `test/screens_test.dart` is a tool, not a regression test. It renders every screen to `test/screens/*.png` with made-up data, and only runs when you pass `--update-goldens`.
+- Source scripts: check syntax with `node --check file.js`. To run a script against the real site, use `tool/sources/test.mjs` with headless Chrome (the steps are in `tool/sources/README.md`). `tool/probe/` builds a separate app (`app.shoko.shoko.probe`, built with `--android-project-arg probe=1`) that runs a script end to end on a phone and writes the results to logcat.
+
+## Architecture
+
+### Sources (the core of the app)
+
+- `lib/source.dart`: the `Source` interface. No screen or background task talks to a site directly; everything goes through this interface. `PagedSource` (the chapter list delivered in pieces through `chapterPage`) and `PagesSource` (manga, where chapters are pictures) are optional extensions.
+- `lib/sources.dart`: `loadSources(db)` builds the global `sourceRegistry` from the `sources` table. It runs when the app opens, in the background task, and whenever the sources change. A script with several `@lang` header lines becomes one source per language, with id `<id>-<lang>`.
+- How a script runs: a `SourceRunner` (`lib/direct_runner.dart`) tries a `DirectScriptRunner` first. That runner uses QuickJS through `jsf`, makes plain HTTP calls through `SiteTransport` (which only allows the source's declared origins), shares one cookie jar, and loads the linkedom DOM from `assets/js/dom.js` only when a script needs it. When a call fails with `ScriptError.blocked` (a Cloudflare challenge, or the script throwing `{blocked: true}`), or the script header says `// @engine browser`, the runner switches to `WebScriptRunner` (`lib/script_source.dart`). That runner uses a hidden WebView opened on `<first origin>/robots.txt`, through `HiddenPage` in `lib/browser_client.dart`. The source stays in the browser until the app restarts.
+- `lib/script_source.dart` `ScriptSource` turns script results into models. Every result goes through the `check*` validators in `lib/source_repo.dart`, which is the trust boundary: results must use HTTPS, stay within the declared origins, and respect size and count limits. A result that breaks a rule is rejected whole.
+- Installing: `lib/source_install.dart` reads a repository `.json` (from a URL or from local files) and checks each script's sha256. It can also read a single `.js` file with a `// ==ShokoSource==` header. Updates are only offered, never applied automatically.
+- The script contract is documented for script authors in `docs/sources.md`. **If you change the contract, update that guide and `tool/sources-example/` in the same change.** Scripts in `tool/sources/` are not bundled in the app.
+
+### Data and background work
+
+- `lib/db.dart`: one sqflite database (its schema version is in `Db.open`). Chapter text is **not** stored in the database; each chapter is a gzip file in a folder next to it. A downloaded manga chapter is one picture file per page in `<novel>/<chapter>/`, and its gzip file holds only the page count. The UI and the Workmanager task open the same file with `singleInstance: false`.
+- Reading progress has two layers. The novel's pointer (`pointer_ord`, `pointer_offset`, `pointer_done`) is the furthest chapter opened: "Continue" and "download next" work from it. Each chapter also has `chapters.progress`, from 0 to 1. A chapter counts as read only when it reached the end (`progress >= 1`). When `progress` is NULL the chapter goes by the pointer: read if it comes before it. Opening a later chapter leaves the earlier ones unread. "Read to here" and "mark novel read" reset every chapter to NULL. Use `NovelRow.progressOf` / `isRead` in Dart; the unread-count SQL in `_novelCols` follows the same rule.
+- To add a schema version: bump `version`, add an `if (from < N)` step in `onUpgrade`, **and also run that step in `onCreate`**, because a fresh install replays the migrations there. Cover it in `test/migration_test.dart` or `test/db_test.dart`.
+- Values stored in the database and in settings are English strings, such as the shelf names `'Reading'` and `'Planned'` in `lib/l10n.dart`. They are translated only for display, through `storedLabel`.
+- `lib/checker.dart`: the new-chapter check, downloads, notifications, and the Workmanager `callbackDispatcher`. The dispatcher runs in a separate background isolate, so it reopens the database and calls `loadSources` again; it cannot rely on state held by the UI.
+- `lib/translator.dart`: translation on the device (ML Kit) or through an AI endpoint in the chat-completions format. The API key lives in secure storage, not in the database or in backups.
+
+### UI and text
+
+- Widgets import `package:material_ui/material_ui.dart`, not `package:flutter/material.dart`. Follow that in new files.
+- Screens are the `lib/*_page.dart` files. The design comes from `design/` (`Shoko Guide.dc.html` and the numbered mockups `design/screens/sNN.html`). Code and commit messages often refer to screens by number ("screen 06").
+- Every UI string is written in English inside `t('...')` from `lib/l10n.dart`, with `{name}` placeholders. The English text is also the lookup key. When you add or change a string, add its Portuguese entry to the matching `lib/l10n/pt_*.dart` table.
+
+### Tests
+
+- Database tests use `sqflite_common_ffi`: `Db.open(path: inMemoryDatabasePath, factory: databaseFactoryFfi)`, after calling `sqfliteFfiInit()`.
+- Source logic is tested with fake `ScriptRunner` subclasses and made-up sites. There are no saved copies of real sites' pages.
+
+## Conventions
+
+- Source scripts are verified by sha256 over their exact bytes, and `.gitattributes` forces LF line endings for `*.js` and `*.mjs`. Any change to a published script needs a higher `version` and a new `sha256` in its repository `.json`. Never change a source's `id`, or the format of its keys and chapter URLs: novels already in users' libraries point to them.
+- Known limits are marked in the code with `// shortcut: <limit>, <when to upgrade>`.
+- Code, comments and docs are in English.
+- Commit messages: a plain sentence as the subject (no `feat:` prefixes), then a body grouped under short headings that describe the change from the user's side.

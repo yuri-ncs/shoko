@@ -131,7 +131,7 @@ class _SettingsState extends State<SettingsPage> {
       Symbols.auto_stories_rounded,
       'Manga reader',
       t('Direction, taps, image'),
-      null,
+      () => const MangaReaderSettingsPage(),
     ),
     (
       'READING',

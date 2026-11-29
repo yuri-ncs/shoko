@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shoko/backup_page.dart' show autoBackupDue;
 import 'package:shoko/checker.dart';
 import 'package:shoko/db.dart';
+import 'package:shoko/l10n.dart' show finishedShelf;
 import 'package:shoko/models.dart';
 import 'package:shoko/source.dart';
 import 'package:shoko/sources.dart';
@@ -90,6 +91,25 @@ void main() {
     expect(r.failed, 1);
     expect(r.added.map((k, v) => MapEntry(k.id, v)), {b.id: 1});
   });
+
+  test(
+    'checkAll with a category checks only it, whatever the filters',
+    () async {
+      site['a'] = 6;
+      site['b'] = 6;
+      final a = await add('a', 5);
+      await add('b', 5);
+      await db.setShelf([a.id], finishedShelf);
+      await db.setSetting(checkSkipDoneKey, '1'); // automatic: skips finished
+      final r = await checkAll(
+        db,
+        registry: reg,
+        gap: Duration.zero,
+        shelf: finishedShelf,
+      );
+      expect(r.added.map((k, v) => MapEntry(k.id, v)), {a.id: 1});
+    },
+  );
 
   test('notificationText', () {
     expect(

@@ -162,16 +162,20 @@ const maxSearchResults = 200, maxChapters = 20000, maxPages = 2000;
 /// What kind of work a source's script says it reads, in its header
 /// (`// @type manga`): 'manga' (chapters are pictures) or 'novel' (text, and
 /// what a script that says nothing is).
-String scriptKind(String script) {
+String scriptKind(String script) =>
+    scriptHeader(script, 'type')?.toLowerCase() == 'manga' ? 'manga' : 'novel';
+
+/// The first value of `// @[field]` in a script's `==ShokoSource==` header, or
+/// null. Only the header counts: the same words in the code don't.
+String? scriptHeader(String script, String field) {
   final header = RegExp(
     r'==ShokoSource==(.*?)==/ShokoSource==',
     dotAll: true,
   ).firstMatch(script)?.group(1);
-  final kind = RegExp(
-    r'^\s*//\s*@type\s+(\w+)\s*$',
+  return RegExp(
+    '^\\s*//\\s*@${RegExp.escape(field)}\\s+(\\S+)\\s*\$',
     multiLine: true,
   ).firstMatch(header ?? '')?.group(1);
-  return kind?.toLowerCase() == 'manga' ? 'manga' : 'novel';
 }
 
 bool _httpsUrl(String url) => _https(Uri.tryParse(url));

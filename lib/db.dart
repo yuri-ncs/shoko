@@ -73,9 +73,19 @@ class NovelRow {
       ? '${(pointerOffset * 100).round()}%'
       : '';
 
-  /// Has chapter [ord] been read to the end?
-  bool isRead(int ord) =>
-      ord < pointerOrd || (ord == pointerOrd && pointerDone);
+  /// How far chapter [c] has been read, from 0 to 1 (1 = to the end). A
+  /// chapter opened in the reader keeps its own; the others go by the reading
+  /// point: read before it, unread after it.
+  double progressOf(ChapterRow c) =>
+      c.progress ??
+      (c.ord < pointerOrd || (c.ord == pointerOrd && pointerDone)
+          ? 1
+          : c.ord == pointerOrd && pointerOffset <= 1
+          ? pointerOffset
+          : 0);
+
+  /// Has chapter [c] been read to the end?
+  bool isRead(ChapterRow c) => progressOf(c) >= 1;
 
   NovelRow.fromMap(Map<String, Object?> m)
     : id = m['id'] as int,
@@ -129,6 +139,10 @@ class ChapterRow {
   /// Bookmarked by the owner, to find later.
   final bool bookmarked;
 
+  /// Where the reader left this chapter, 0 to 1 (1 = read to the end); null
+  /// when it goes by the novel's reading point ([NovelRow.progressOf]).
+  final double? progress;
+
   ChapterRow.fromMap(Map<String, Object?> m)
     : id = m['id'] as int,
       novelId = m['novel_id'] as int,
@@ -145,7 +159,8 @@ class ChapterRow {
       publishedAt = m['published_at'] == null
           ? null
           : DateTime.fromMillisecondsSinceEpoch(m['published_at'] as int),
-      bookmarked = m['bookmarked'] == 1;
+      bookmarked = m['bookmarked'] == 1,
+      progress = (m['progress'] as num?)?.toDouble();
 }
 
 /// An item in the notification center.
@@ -216,6 +231,21 @@ Future<void> _v15(DatabaseExecutor db) async {
   await db.execute('ALTER TABLE chapters ADD COLUMN size INTEGER');
   await db.execute('ALTER TABLE chapters ADD COLUMN tsize INTEGER');
 }
+
+/// Version 18: how far each chapter was read. NULL = by the reading point,
+/// which is what every chapter had until now. The index serves the unread
+/// count, which looks for chapters left unfinished before the reading point.
+Future<void> _v18(DatabaseExecutor db) async {
+  await db.execute('ALTER TABLE chapters ADD COLUMN progress REAL');
+  await db.execute(
+    'CREATE INDEX chapters_unfinished ON chapters(novel_id, ord) '
+    'WHERE progress < 1',
+  );
+}
+
+/// Leaves out the chapters opened and left unfinished: the "read" ones are
+/// those before the reading point that weren't.
+const _notUnfinished = 'AND (progress IS NULL OR progress >= 1)';
 
 /// Stored values that were Portuguese words until version 15, and their
 /// English replacements.
@@ -463,6 +493,11 @@ class Db {
   File _text(int novelId, int chapterId, {bool translated = false}) =>
       File('${files.path}/$novelId/$chapterId${translated ? '.pt' : ''}.gz');
 
+  /// Where the pictures of a downloaded chapter of pictures live, one file
+  /// per page ("0", "1"…). Its text file holds the page count.
+  Directory _pages(int novelId, int chapterId) =>
+      Directory('${files.path}/$novelId/$chapterId');
+
   /// Writes [text] compressed and returns the bytes on disk.
   static Future<int> _write(File file, String text) async {
     await file.parent.create(recursive: true);
@@ -490,6 +525,8 @@ class Db {
         );
         if (f.existsSync()) await f.delete();
       }
+      final pages = _pages(r['novel_id'] as int, r['id'] as int);
+      if (pages.existsSync()) await pages.delete(recursive: true);
     }
   }
 
@@ -558,7 +595,7 @@ class Db {
     final db = await f.openDatabase(
       where,
       options: OpenDatabaseOptions(
-        version: 17,
+        version: 18,
         // The UI and the daily task open the same file; with a single instance,
         // one's close() would close the other's connection.
         singleInstance: false,
@@ -606,6 +643,7 @@ class Db {
           if (from < 17) {
             await db.execute('DELETE FROM sources WHERE script IS NULL');
           }
+          if (from < 18) await _v18(db);
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -634,6 +672,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
           await db.execute(_v14);
           await _v15(db);
           await _v16(db);
+          await _v18(db);
         },
       ),
     );
@@ -655,8 +694,12 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
   Future<void> close() => _db.close();
 
   static const _novelCols = '''
-n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.pointer_ord)
-    + (n.pointer_ord > 0 AND n.pointer_done = 0) AS unread,
+n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.pointer_ord
+      AND (c.progress IS NULL OR c.progress < 1))
+    + (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord = n.pointer_ord
+      AND CASE WHEN c.progress IS NULL THEN n.pointer_done = 0 ELSE c.progress < 1 END)
+    + (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord < n.pointer_ord
+      AND c.progress < 1) AS unread,
   (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id) AS total,
   (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.size IS NOT NULL) AS downloaded,
   EXISTS(SELECT 1 FROM chapters c WHERE c.novel_id = n.id AND c.ord = MAX(n.pointer_ord, 1)
@@ -915,6 +958,7 @@ LIMIT 1''',
         'added_at',
         'published_at',
         'bookmarked',
+        'progress',
         'size IS NOT NULL AS downloaded',
       ],
       where: 'novel_id = ?',
@@ -1029,7 +1073,7 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
   /// before the reading point (to go back a bit without downloading again).
   /// Returns how many.
   Future<int> clearReadContent(int novelId, {int keep = 3}) => _clear(
-    'novel_id = ? AND size IS NOT NULL '
+    'novel_id = ? AND size IS NOT NULL $_notUnfinished '
     'AND ord < (SELECT pointer_ord FROM novels WHERE id = ?) - ?',
     [novelId, novelId, keep],
   );
@@ -1094,7 +1138,10 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
                   'url': c['url'],
                   'published_at': c['published_at'],
                   // The text lives in a file; in the backup it goes in full.
-                  if (content && c['size'] != null) ...{
+                  // Pictures don't go: their chapters download again.
+                  if (content &&
+                      c['size'] != null &&
+                      !_pages(n['id'] as int, c['id'] as int).existsSync()) ...{
                     'content': await _read(
                       _text(n['id'] as int, c['id'] as int),
                     ),
@@ -1320,13 +1367,42 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
     );
   }
 
-  /// Puts the reading point on the last chapter of each novel.
+  /// Puts the reading point on the last chapter of each novel; every chapter
+  /// then goes by it, so all count as read.
+  // shortcut: the undo ([restorePointer]) brings back the reading point, not
+  // the chapters left halfway before it; keep a copy of them if that matters.
   Future<void> markNovelsRead(List<int> novelIds) async {
     if (novelIds.isEmpty) return;
-    await _db.rawUpdate('''
+    await _db.transaction((tx) async {
+      await tx.rawUpdate('''
 UPDATE novels SET pointer_offset = 0, pointer_done = 1,
   pointer_ord = COALESCE((SELECT MAX(ord) FROM chapters WHERE chapters.novel_id = novels.id), 0)
 WHERE id IN (${_marks(novelIds)})''', novelIds);
+      await tx.rawUpdate(
+        'UPDATE chapters SET progress = NULL '
+        'WHERE novel_id IN (${_marks(novelIds)})',
+        novelIds,
+      );
+    });
+  }
+
+  /// Marks chapters [ords] as read to the end, or as not started.
+  Future<void> markChapters(int novelId, List<int> ords, {required bool read}) {
+    if (ords.isEmpty) return Future.value();
+    return _db.transaction((tx) async {
+      await tx.rawUpdate(
+        'UPDATE chapters SET progress = ? '
+        'WHERE novel_id = ? AND ord IN (${_marks(ords)})',
+        [read ? 1.0 : 0.0, novelId, ...ords],
+      );
+      // The reading point's own chapter: its flag and position follow.
+      await tx.rawUpdate(
+        'UPDATE novels SET pointer_done = ?, '
+        'pointer_offset = CASE WHEN ? THEN pointer_offset ELSE 0 END '
+        'WHERE id = ? AND pointer_ord IN (${_marks(ords)})',
+        [read ? 1 : 0, read ? 1 : 0, novelId, ...ords],
+      );
+    });
   }
 
   /// Puts a reading point back as it was: the undo of [markNovelsRead].
@@ -1363,6 +1439,9 @@ WHERE id IN (${_marks(novelIds)})''', novelIds);
 SELECT h.id, h.novel_id, h.ord, h.title, h.read_at,
   n.title AS novel_title, n.cover_url, n.cover, n.source,
   CASE
+    WHEN c.progress >= 1 THEN 'finished'
+    WHEN c.progress > 0 THEN CAST(ROUND(c.progress * 100) AS INTEGER) || '%'
+    WHEN c.progress IS NOT NULL THEN ''
     WHEN h.ord < n.pointer_ord OR (h.ord = n.pointer_ord AND n.pointer_done = 1)
       THEN 'finished'
     WHEN h.ord = n.pointer_ord AND n.pointer_offset > 0 AND n.pointer_offset <= 1
@@ -1370,6 +1449,7 @@ SELECT h.id, h.novel_id, h.ord, h.title, h.read_at,
     ELSE ''
   END AS progress
 FROM history h JOIN novels n ON n.id = h.novel_id
+LEFT JOIN chapters c ON c.novel_id = h.novel_id AND c.ord = h.ord
 ORDER BY h.read_at DESC, h.id DESC LIMIT 300''');
     return rows.map(HistoryRow.fromMap).toList();
   }
@@ -1449,14 +1529,15 @@ ORDER BY h.read_at DESC, h.id DESC LIMIT 300''');
     final rows = await _db.rawQuery('''
 SELECT SUM(c.size + COALESCE(c.tsize, 0)) AS size
 FROM chapters c JOIN novels n ON n.id = c.novel_id
-WHERE c.size IS NOT NULL AND c.ord < n.pointer_ord''');
+WHERE c.size IS NOT NULL AND c.ord < n.pointer_ord
+  AND (c.progress IS NULL OR c.progress >= 1)''');
     return (rows.first['size'] as int?) ?? 0;
   }
 
   /// Deletes the text of everything already read, in every novel. Returns how
   /// many chapters.
   Future<int> clearAllReadContent() => _clear(
-    'size IS NOT NULL AND ord < '
+    'size IS NOT NULL $_notUnfinished AND ord < '
     '(SELECT pointer_ord FROM novels WHERE novels.id = chapters.novel_id)',
     const [],
   );
@@ -1557,6 +1638,48 @@ WHERE c.size IS NOT NULL AND c.ord < n.pointer_ord''');
     );
   }
 
+  /// Stores a chapter made of pictures: [count] pages, each fetched by [fetch]
+  /// and written as it comes. Half a chapter isn't kept: if a page fails,
+  /// what was written goes and the error goes on.
+  Future<void> savePages(
+    int chapterId,
+    int count,
+    Future<Uint8List> Function(int index) fetch,
+  ) async {
+    final novelId = await _novelOf(chapterId);
+    if (novelId == null) return;
+    final dir = _pages(novelId, chapterId);
+    try {
+      await dir.create(recursive: true);
+      var size = 0;
+      for (var i = 0; i < count; i++) {
+        final bytes = await fetch(i);
+        await File('${dir.path}/$i').writeAsBytes(bytes, flush: true);
+        size += bytes.length;
+      }
+      size += await _write(_text(novelId, chapterId), '$count');
+      await _db.update(
+        'chapters',
+        {'size': size},
+        where: 'id = ?',
+        whereArgs: [chapterId],
+      );
+    } on Object {
+      if (dir.existsSync()) await dir.delete(recursive: true);
+      rethrow;
+    }
+  }
+
+  /// The downloaded pictures of [chapter], in page order; null when it isn't
+  /// downloaded whole (or is a chapter of text).
+  List<File>? storedPages(ChapterRow chapter) {
+    final count = int.tryParse(chapter.content ?? '');
+    if (count == null) return null;
+    final dir = _pages(chapter.novelId, chapter.id).path;
+    final pages = [for (var i = 0; i < count; i++) File('$dir/$i')];
+    return pages.every((f) => f.existsSync()) ? pages : null;
+  }
+
   /// Stores a piece of a novel's first chapter list: [refs] in order, the first
   /// being chapter number [first]. Pieces may come in any order. [guessed]
   /// pieces (see [ChapterPage]) only fill what is missing; the others also
@@ -1653,35 +1776,95 @@ WHERE c.size IS NOT NULL AND c.ord < n.pointer_ord''');
 
   /// The pointer only moves forward on its own: opening an earlier chapter
   /// changes nothing. A chapter just opened hasn't been read yet: only
-  /// [finishChapter] marks it.
-  Future<void> openChapter(int novelId, int ord) => _db.update(
-    'novels',
-    {'pointer_ord': ord, 'pointer_offset': 0.0, 'pointer_done': 0},
-    where: 'id = ? AND pointer_ord < ?',
-    whereArgs: [novelId, ord],
-  );
+  /// [finishChapter] marks it. Moving on reads nothing that is left behind:
+  /// the chapter you were in keeps where you stopped, and the ones jumped
+  /// over stay unread ("Read to here" marks them).
+  Future<void> openChapter(int novelId, int ord) => _db.transaction((tx) async {
+    final rows = await tx.query(
+      'novels',
+      columns: ['pointer_ord', 'pointer_offset', 'pointer_done'],
+      where: 'id = ?',
+      whereArgs: [novelId],
+    );
+    if (rows.isEmpty) return;
+    final at = rows.first['pointer_ord'] as int;
+    if (ord <= at) return;
+    final offset = (rows.first['pointer_offset'] as num).toDouble();
+    final left = rows.first['pointer_done'] != 0
+        ? 1.0
+        : offset <= 1
+        ? offset
+        : 0.0; // an old position, in pixels: how far is unknown
+    await tx.rawUpdate(
+      'UPDATE chapters SET progress = CASE WHEN ord = ? THEN ? ELSE 0 END '
+      'WHERE novel_id = ? AND ord >= ? AND ord < ? AND progress IS NULL',
+      [at, left, novelId, at, ord],
+    );
+    await tx.update(
+      'novels',
+      {'pointer_ord': ord, 'pointer_offset': 0.0, 'pointer_done': 0},
+      where: 'id = ?',
+      whereArgs: [novelId],
+    );
+  });
 
-  /// Reached the end of the pointer's chapter: now it counts as read.
-  Future<void> finishChapter(int novelId, int ord) => _db.update(
-    'novels',
-    {'pointer_done': 1},
-    where: 'id = ? AND pointer_ord = ?',
-    whereArgs: [novelId, ord],
-  );
+  /// Reached the end of chapter [ord]: now it counts as read.
+  Future<void> finishChapter(int novelId, int ord) =>
+      _db.transaction((tx) async {
+        await tx.update(
+          'chapters',
+          {'progress': 1.0},
+          where: 'novel_id = ? AND ord = ?',
+          whereArgs: [novelId, ord],
+        );
+        await tx.update(
+          'novels',
+          {'pointer_done': 1},
+          where: 'id = ? AND pointer_ord = ?',
+          whereArgs: [novelId, ord],
+        );
+      });
 
-  Future<void> setPointer(int novelId, int ord) => _db.update(
-    'novels',
-    {'pointer_ord': ord, 'pointer_offset': 0.0, 'pointer_done': 0},
-    where: 'id = ?',
-    whereArgs: [novelId],
-  );
+  /// "Read to here": earlier chapters count as read, [ord] and later ones as
+  /// unread. Every chapter goes by the reading point again.
+  Future<void> setPointer(int novelId, int ord) => _db.transaction((tx) async {
+    await tx.update(
+      'novels',
+      {'pointer_ord': ord, 'pointer_offset': 0.0, 'pointer_done': 0},
+      where: 'id = ?',
+      whereArgs: [novelId],
+    );
+    await tx.update(
+      'chapters',
+      {'progress': null},
+      where: 'novel_id = ?',
+      whereArgs: [novelId],
+    );
+  });
 
-  Future<void> saveScroll(int novelId, int ord, double offset) => _db.update(
-    'novels',
-    {'pointer_offset': offset},
-    where: 'id = ? AND pointer_ord = ?',
-    whereArgs: [novelId, ord],
-  );
+  /// Where you are in chapter [ord] ([offset] from 0 to 1). A chapter already
+  /// read to the end stays read when you scroll back in it.
+  Future<void> saveScroll(int novelId, int ord, double offset) =>
+      _db.transaction((tx) async {
+        await tx.update(
+          'novels',
+          {'pointer_offset': offset},
+          where: 'id = ? AND pointer_ord = ?',
+          whereArgs: [novelId, ord],
+        );
+        if (offset > 1) return; // an old position, in pixels
+        await tx.rawUpdate(
+          '''
+UPDATE chapters SET progress = CASE
+  WHEN progress >= 1 THEN 1
+  WHEN progress IS NULL AND EXISTS(SELECT 1 FROM novels n WHERE n.id = chapters.novel_id
+    AND (chapters.ord < n.pointer_ord OR (chapters.ord = n.pointer_ord AND n.pointer_done = 1)))
+    THEN 1
+  ELSE ? END
+WHERE novel_id = ? AND ord = ?''',
+          [offset, novelId, ord],
+        );
+      });
 
   // ----------------------------------------------------------------- sources
 

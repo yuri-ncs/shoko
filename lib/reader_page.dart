@@ -19,12 +19,20 @@ import 'shelves.dart';
 import 'settings_pages.dart';
 import 'theme.dart';
 import 'translator.dart';
+import 'shortcuts.dart';
 import 'verify_page.dart';
 
 const _fontKey = 'font_size',
     _lineKey = 'line_height',
     _themeKey = 'reader_theme',
-    _serifKey = 'reader_serif';
+    _serifKey = 'reader_serif',
+    _ttsRateKey = 'tts_rate'; // 1 = the voice's normal speed
+
+/// The voice chosen for a language ("en", "pt"…): "name|locale".
+String _ttsVoiceKey(String lang) => 'tts_voice_${lang.split('-').first}';
+
+/// Read-aloud speeds, as multiples of the normal one.
+const _ttsRates = [.5, .75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
 /// How far to drag past the end of the chapter to open the next one.
 const _pullToAdvance = 140.0;
@@ -59,17 +67,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool _failed = false, _hasNext = false, _leaving = false, _sheetOpen = false;
   String _fontId = '1'; // one of readerFontIds
   String _to = 'pt'; // language the chapter is translated into
-  int _wpm = 200; // reading speed, for the time left
   bool _volumeKeys = true; // in Pages, the volume buttons turn the page
 
-  // Top bar and translation strip: a tap on the text hides or shows them.
+  // Top bar and translation strip: they float over the text. A tap on the
+  // text hides or shows them; reading on (scrolling forward) hides them.
   bool _chrome = true;
   final _chromeKey = GlobalKey();
-  double _chromeHeight = 0;
+  double _chromeHeight = 0; // measured; the text starts below it
 
   // Read aloud: the paragraph being spoken, null when silent.
   FlutterTts? _tts;
   int? _speaking;
+  double _ttsRate = 1;
   final _spokenKey = GlobalKey();
   bool _translated = false,
       _translating = false; // showing the translation / translating right now
@@ -105,6 +114,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    updateShortcuts(db); // this novel goes first on the app icon
     WidgetsBinding.instance.removeObserver(this);
     WakelockPlus.disable();
     _pages = false; // gives the volume buttons back
@@ -248,8 +258,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           readerLineHeights[1];
       final theme = await db.getSetting(_themeKey);
       final fontId = await db.getSetting(_serifKey) ?? '1';
-      _wpm = int.tryParse(await db.getSetting(readerWpmKey) ?? '') ?? 200;
       _volumeKeys = await db.getSetting(readerVolumeKeysKey) != '0';
+      _ttsRate = double.tryParse(await db.getSetting(_ttsRateKey) ?? '') ?? 1;
       _follow = await db.getSetting(readerFollowAppKey) == '1';
       _justify = await db.getSetting(readerJustifyKey) == '1';
       _pages = await db.getSetting(readerModeKey) == '1';
@@ -538,11 +548,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (_hasNext) _go(widget.ord + 1, speak: true);
       return;
     }
-    final tts = _tts ??= FlutterTts()
-      ..setCompletionHandler(() {
-        final at = _speaking;
-        if (at != null && mounted) _speak(at + 1);
-      });
+    final tts = _engine;
     setState(() => _speaking = i);
     _captureVolume();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -556,13 +562,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       }
     });
     try {
-      await tts.setLanguage(
-        !_translated
-            ? 'en-US'
-            : _to == 'pt'
-            ? 'pt-BR'
-            : _to,
-      );
+      await tts.setLanguage(_ttsLang);
+      // Speed and voice are read on every paragraph: a change made while
+      // listening is heard from the next one. The plugin doubles the rate on
+      // Android, where 1 is the normal speed.
+      await tts.setSpeechRate(_ttsRate / 2);
+      final voice = (await db.getSetting(_ttsVoiceKey(_ttsLang)))?.split('|');
+      if (voice != null && voice.length == 2) {
+        await tts.setVoice({'name': voice[0], 'locale': voice[1]});
+      }
       await tts.speak(paragraphs[i]);
     } on Exception catch (e) {
       _stopSpeaking();
@@ -579,19 +587,86 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   /// Starts reading aloud at the paragraph closest to where you are.
+  FlutterTts get _engine => _tts ??= FlutterTts()
+    ..setCompletionHandler(() {
+      final at = _speaking;
+      if (at != null && mounted) _speak(at + 1);
+    });
+
+  /// The language the text on screen is read in.
+  String get _ttsLang => !_translated
+      ? 'en-US'
+      : _to == 'pt'
+      ? 'pt-BR'
+      : _to;
+
+  /// Picks the voice for the language being read; the first option is the
+  /// device's own.
+  Future<void> _pickVoice() async {
+    final lang = _ttsLang;
+    final base = lang.split('-').first;
+    final all = await _engine.getVoices;
+    final voices = [
+      for (final v in (all is List ? all : const []).whereType<Map>())
+        if ('${v['locale']}'.split('-').first == base)
+          (
+            name: '${v['name']}',
+            locale: '${v['locale']}',
+            online: v['network_required'] == '1',
+          ),
+    ]..sort((a, b) => a.name.compareTo(b.name));
+    final chosen = await db.getSetting(_ttsVoiceKey(lang));
+    if (!mounted) return;
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      sheetAnimationStyle: shokoSheetMotion,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          children: [
+            ListTile(
+              title: Text(t('Device default')),
+              trailing: chosen == null
+                  ? Icon(Symbols.check_rounded, color: accentText)
+                  : null,
+              onTap: () => Navigator.pop(ctx, ''),
+            ),
+            for (final (i, v) in voices.indexed)
+              ListTile(
+                title: Text(t('Voice {n}', {'n': i + 1})),
+                subtitle: Text(
+                  v.online ? '${v.locale} · ${t('needs internet')}' : v.locale,
+                ),
+                trailing: chosen == '${v.name}|${v.locale}'
+                    ? Icon(Symbols.check_rounded, color: accentText)
+                    : null,
+                onTap: () => Navigator.pop(ctx, '${v.name}|${v.locale}'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (pick == null) return;
+    pick.isEmpty
+        ? await db.deleteSetting(_ttsVoiceKey(lang))
+        : await db.setSetting(_ttsVoiceKey(lang), pick);
+    if (pick.isEmpty) await _engine.clearVoice();
+  }
+
   void _speakFromHere() =>
       _speak(((_fraction ?? 0) * _text.split('\n\n').length).floor());
 
-  /// Hides or shows the bars, keeping the text where it is on the screen.
-  void _toggleChrome() {
-    final s = _scroll;
-    final height = _chromeKey.currentContext?.size?.height ?? _chromeHeight;
-    if (_chrome) _chromeHeight = height;
-    if (s != null && s.hasClients) {
-      final shift = _chrome ? -_chromeHeight : _chromeHeight;
-      s.jumpTo((s.offset + shift).clamp(0.0, s.position.maxScrollExtent));
+  /// Hides or shows the bars. They float over the text, so it doesn't move.
+  void _toggleChrome() => setState(() => _chrome = !_chrome);
+
+  /// Keeps [_chromeHeight] equal to the bars' height (it changes when the
+  /// translation strip comes in), so the text starts just below them.
+  void _measureChrome() {
+    final h = _chromeKey.currentContext?.size?.height;
+    if (h != null && (h - _chromeHeight).abs() > .5) {
+      setState(() => _chromeHeight = h);
     }
-    setState(() => _chrome = !_chrome);
   }
 
   /// A tap on the text. In Pages the sides turn the page; anywhere else it
@@ -723,6 +798,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool _onScroll(ScrollNotification n) {
     // Scrolled by finger: from here on its position counts, not the stored one.
     if (n is UserScrollNotification) _anchor = null;
+    // Reading on: the bars step aside (a tap brings them back).
+    if (n is ScrollUpdateNotification &&
+        n.dragDetails != null &&
+        (n.scrollDelta ?? 0) > 2 &&
+        _chrome &&
+        !_sheetOpen) {
+      setState(() => _chrome = false);
+    }
     if (n is OverscrollNotification &&
         n.overscroll > 0 &&
         _hasNext &&
@@ -1069,6 +1152,69 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         ),
                       ),
                     ],
+                  ),
+                ),
+                SizedBox(height: 14),
+                row(
+                  t('Voice speed'),
+                  Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(21),
+                      border: Border.all(color: p.line),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final (step, icon, label) in [
+                          (-1, Symbols.remove_rounded, t('Slower')),
+                          (1, Symbols.add_rounded, t('Faster')),
+                        ]) ...[
+                          if (step > 0)
+                            SizedBox(
+                              width: 52,
+                              child: Text(
+                                '${_ttsRate.toString().replaceAll(RegExp(r'\.0$'), '')}×',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: p.fg,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ),
+                          IconButton(
+                            icon: Icon(icon, size: 20, color: p.fg),
+                            tooltip: label,
+                            onPressed: () {
+                              final at = _ttsRates.indexOf(_ttsRate);
+                              final next =
+                                  _ttsRates[((at < 0 ? 2 : at) + step).clamp(
+                                    0,
+                                    _ttsRates.length - 1,
+                                  )];
+                              change(
+                                _ttsRateKey,
+                                '$next',
+                                () => _ttsRate = next,
+                              );
+                            },
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                SizedBox(height: 6),
+                InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: _pickVoice,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: 10),
+                    child: row(
+                      t('Voice'),
+                      Icon(Symbols.chevron_right_rounded, color: p.mute),
+                    ),
                   ),
                 ),
               ],
@@ -1537,7 +1683,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   Widget _body(ReaderPalette p, ChapterRow chapter) {
     final text = _text;
-    final words = text.split(RegExp(r'\s+')).length;
     final style = readerTextStyle(
       _fontId,
     ).copyWith(fontSize: _font, height: readerLineHeights[_line], color: p.fg);
@@ -1569,7 +1714,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   physics: AlwaysScrollableScrollPhysics(),
                   padding: EdgeInsets.fromLTRB(
                     readerMargins[_margin],
-                    26,
+                    26 + _chromeHeight,
                     readerMargins[_margin],
                     120,
                   ),
@@ -1659,27 +1804,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 valueListenable: _progress,
                 builder: (_, value, _) {
                   if (!_showProgress) return SizedBox.shrink();
-                  final minutes = (words * (1 - value) / _wpm).ceil();
                   return Column(
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            '${(value * 100).round()}%',
-                            style: TextStyle(fontSize: 12, color: p.mute),
-                          ),
-                          Text(
-                            minutes <= 0
-                                ? t('End of the chapter')
-                                : minutes == 1
-                                ? t('1 min left in the chapter')
-                                : t('{n} min left in the chapter', {
-                                    'n': minutes,
-                                  }),
-                            style: TextStyle(fontSize: 12, color: p.mute),
-                          ),
-                        ],
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          '${(value * 100).round()}%',
+                          style: TextStyle(fontSize: 12, color: p.mute),
+                        ),
                       ),
                       SizedBox(height: 8),
                       ClipRRect(
@@ -1706,6 +1838,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final chapter = _chapter;
     final p = _p;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measureChrome());
+    // The bars always show while loading or on the error card.
+    final shown = _chrome || _failed || chapter == null;
+    final still = MediaQuery.disableAnimationsOf(context);
+    final motion = Duration(milliseconds: still ? 0 : 220);
     return AnimatedTheme(
       // The reader's notices and buttons follow the reading theme.
       data: Theme.of(context).copyWith(
@@ -1715,28 +1852,57 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         backgroundColor: p.bg,
         body: SafeArea(
           bottom: false,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: Stack(
             children: [
-              // The bars always show while loading or on the error card.
-              if (_chrome || _failed || chapter == null)
-                Column(
-                  key: _chromeKey,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _topBar(p, chapter),
-                    if (chapter != null) _translationStrip(p),
-                  ],
-                ),
-              Expanded(
+              Positioned.fill(
                 child: _failed
-                    ? _errorCard(p)
+                    ? Padding(
+                        padding: EdgeInsets.only(top: _chromeHeight),
+                        child: _errorCard(p),
+                      )
                     : chapter == null
                     ? Padding(
-                        padding: EdgeInsets.fromLTRB(28, 40, 28, 0),
+                        padding: EdgeInsets.fromLTRB(
+                          28,
+                          40 + _chromeHeight,
+                          28,
+                          0,
+                        ),
                         child: Skeleton(color: p.chip),
                       )
                     : _body(p, chapter),
+              ),
+              // Over the text, sliding up out of the way when hidden.
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: IgnorePointer(
+                  ignoring: !shown,
+                  child: AnimatedSlide(
+                    offset: Offset(0, shown ? 0 : -1),
+                    duration: motion,
+                    curve: Curves.easeOutCubic,
+                    child: AnimatedOpacity(
+                      opacity: shown ? 1 : 0,
+                      duration: motion,
+                      child: ColoredBox(
+                        color: p.bg,
+                        child: Column(
+                          key: _chromeKey,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _topBar(p, chapter),
+                            if (chapter != null) ...[
+                              _translationStrip(p),
+                              SizedBox(height: 6),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ],
           ),

@@ -65,6 +65,7 @@ void main() {
       expect(translateLanguages, contains('es'));
       expect(translateLanguages, isNot(contains('en')));
       expect(languageName('ja'), 'Japanese');
+      expect(languageName('pt'), 'Portuguese (Brazil)');
     });
 
     test(
