@@ -21,13 +21,17 @@ class PageImages {
   final http.Client _client;
   final Directory _dir;
 
-  /// How long a picture stays on disk since it was fetched.
+  /// How long a picture stays on disk since it was last used.
   final Duration keep;
+
+  /// Most the cache holds; past it, the pictures used longest ago go first.
+  final int maxBytes;
 
   PageImages({
     http.Client? client,
     Directory? dir,
     this.keep = const Duration(days: 1),
+    this.maxBytes = 300 * 1024 * 1024,
   }) : _client = client ?? http.Client(),
        _dir =
            dir ?? Directory('${Directory.systemTemp.path}/shoko-page-images');
@@ -49,7 +53,12 @@ class PageImages {
     }
     final file = _file(url);
     try {
-      if (await file.exists()) return await file.readAsBytes();
+      if (await file.exists()) {
+        final bytes = await file.readAsBytes();
+        // Used now: the size cap drops the ones used longest ago first.
+        file.setLastModified(DateTime.now()).ignore();
+        return bytes;
+      }
     } on FileSystemException {
       // An unreadable copy: fetch it again.
     }
@@ -94,20 +103,37 @@ class PageImages {
     }
   }
 
-  /// Deletes the pictures kept for longer than [keep]. Returns how many went.
+  /// Deletes the pictures unused for longer than [keep], then the ones used
+  /// longest ago until the rest fits in [maxBytes]. Returns how many went.
   Future<int> sweep({DateTime? now}) async {
     if (!await _dir.exists()) return 0;
     final limit = (now ?? DateTime.now()).subtract(keep);
-    var gone = 0;
+    var gone = 0, total = 0;
+    final kept = <(File, FileStat)>[];
     await for (final entry in _dir.list()) {
       if (entry is! File) continue;
       try {
-        if ((await entry.lastModified()).isBefore(limit)) {
+        final stat = await entry.stat();
+        if (stat.modified.isBefore(limit)) {
           await entry.delete();
           gone++;
+        } else {
+          kept.add((entry, stat));
+          total += stat.size;
         }
       } on FileSystemException {
         // In use or already gone: the next sweep deals with it.
+      }
+    }
+    kept.sort((a, b) => a.$2.modified.compareTo(b.$2.modified));
+    for (final (file, stat) in kept) {
+      if (total <= maxBytes) break;
+      try {
+        await file.delete();
+        gone++;
+        total -= stat.size;
+      } on FileSystemException {
+        // Same as above.
       }
     }
     return gone;
@@ -160,6 +186,12 @@ class PageQueue {
   /// is nearer to the page being looked at.
   void want(int index) {
     if (_closed || index < 0 || index >= count || _settled(index)) return;
+    // A strip resumed at page N builds every page before it once; those far
+    // behind load when scrolled back to, not all at once now.
+    // shortcut: "far" is 10 pages behind the estimated page; a strip whose
+    // page heights throw the estimate off by more would leave earlier pages
+    // blank until scrolled, upgrade to visibility-based wants if that shows up.
+    if (index < _focus - 10) return;
     _wanted.add(index);
     _pump();
   }

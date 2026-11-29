@@ -18,6 +18,7 @@ import 'sources.dart';
 import 'shelves.dart';
 import 'novel_page.dart';
 import 'onboarding_page.dart';
+import 'page_images.dart' show pageImages;
 import 'settings_page.dart';
 import 'reader_page.dart';
 import 'theme.dart';
@@ -95,6 +96,7 @@ Future<void> main() async {
     unawaited(initShortcuts((id) => openNovel(id, true)));
     unawaited(updateShortcuts(db));
     unawaited(runTourIfAsked());
+    unawaited(pageImages.sweep()); // the page picture cache: age and size cap
     // What's new (screen 53): once after updating; a fresh install only
     // records the version.
     final version = (await PackageInfo.fromPlatform()).version;

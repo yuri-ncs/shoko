@@ -28,7 +28,20 @@ import 'verify_page.dart';
 const _sortReversedKey = 'lib_sort_reversed'; // '1' flips the "Sort by" order
 
 /// Search result covers, in memory only. Library covers live in the database.
+/// The newest 300 (each search result adds one); one that didn't come is
+/// dropped, so it is asked again the next time it shows.
 final _covers = <String, Future<Uint8List?>>{};
+
+Future<Uint8List?> _cachedCover(String url, String source) {
+  final hit = _covers.remove(url);
+  if (hit != null) return _covers[url] = hit; // now the newest
+  if (_covers.length >= 300) _covers.remove(_covers.keys.first);
+  final load = _covers[url] = loadCover(url, source: source);
+  load.then((b) {
+    if (b == null && identical(_covers[url], load)) _covers.remove(url);
+  });
+  return load;
+}
 
 /// The cover comes via the novel's source (each source fetches its own site).
 Future<Uint8List?> loadCover(String url, {required String source}) async {
@@ -78,7 +91,7 @@ Widget coverImage(String url, Uint8List? saved, String source) {
   return saved != null || url.isEmpty
       ? _image(saved)
       : FutureBuilder<Uint8List?>(
-          future: _covers[url] ??= loadCover(url, source: source),
+          future: _cachedCover(url, source),
           builder: (_, snap) => _image(snap.data),
         );
 }
@@ -121,10 +134,9 @@ Widget blurredCover(String url, Uint8List? saved, String source) {
   if (_blurred.length > 8) _blurred.remove(_blurred.keys.first);
   return FutureBuilder<ui.Image?>(
     future: _blurred[key] ??=
-        (bytes != null
-                ? Future.value(bytes)
-                : _covers[url] ??= loadCover(url, source: source))
-            .then((b) => b == null ? null : blurPicture(b)),
+        (bytes != null ? Future.value(bytes) : _cachedCover(url, source)).then(
+          (b) => b == null ? null : blurPicture(b),
+        ),
     builder: (_, snap) => snap.data == null
         ? const SizedBox.shrink()
         : RawImage(

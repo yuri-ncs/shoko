@@ -83,9 +83,55 @@ void main() {
         expect(dir.listSync(), isEmpty);
       },
     );
+
+    test(
+      'sweep keeps the cache under its size, the least used going first',
+      () async {
+        final images = PageImages(
+          dir: dir,
+          maxBytes: 2,
+          client: MockClient((_) async => http.Response.bytes([1], 200)),
+        );
+        for (final n in ['a', 'b', 'c']) {
+          await images.get('https://cdn.example/$n.png');
+        }
+        final old = DateTime.now().subtract(const Duration(minutes: 5));
+        for (final f in dir.listSync().whereType<File>()) {
+          f.setLastModifiedSync(old);
+        }
+        await images.get('https://cdn.example/a.png'); // used again: kept
+        await pumpEventQueue();
+        expect(await images.sweep(), 1);
+        expect(dir.listSync().length, 2);
+        // "a" is still on disk: asking again doesn't hit the network.
+        var calls = 0;
+        final again = PageImages(
+          dir: dir,
+          client: MockClient((_) async {
+            calls++;
+            return http.Response.bytes([1], 200);
+          }),
+        );
+        await again.get('https://cdn.example/a.png');
+        expect(calls, 0);
+      },
+    );
   });
 
   group('PageQueue', () {
+    test('a strip resumed far in loads near where it resumed, not every page '
+        'before it', () async {
+      final started = <int>[];
+      final queue = PageQueue(count: 200, load: (i) async => started.add(i))
+        ..focusOn(150);
+      for (var i = 0; i < 150; i++) {
+        queue.want(i);
+      }
+      await pumpEventQueue();
+      expect(started.every((i) => i >= 140), isTrue, reason: '$started');
+      expect(started.take(3), [150, 151, 152]);
+    });
+
     test('loads from the page being looked at onwards, a few at a time, and a '
         'jump moves the order with it', () async {
       final started = <int>[];
