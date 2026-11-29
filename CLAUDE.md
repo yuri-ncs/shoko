@@ -59,6 +59,7 @@ flutter test test/db_test.dart --name "migrat"      # tests whose name matches
 ## Conventions
 
 - Source scripts are verified by sha256 over their exact bytes, and `.gitattributes` forces LF line endings for `*.js` and `*.mjs`. Any change to a published script needs a higher `version` and a new `sha256` in its repository `.json`. Never change a source's `id`, or the format of its keys and chapter URLs: novels already in users' libraries point to them.
+- Every APK handed to the user gets a higher `version` in `pubspec.yaml` (the name and the `+build` number) and an entry in `WhatsNewPage.releases` (`lib/settings_page.dart`), with its Portuguese strings. Same version = no way to tell builds apart.
 - Known limits are marked in the code with `// shortcut: <limit>, <when to upgrade>`.
 - Code, comments and docs are in English.
 - Commit messages: a plain sentence as the subject (no `feat:` prefixes), then a body grouped under short headings that describe the change from the user's side.

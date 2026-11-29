@@ -156,6 +156,20 @@ const ptSettings = <String, String>{
   'Sample draft — the final text needs to be reviewed by a lawyer.':
       'Rascunho de exemplo — o texto final precisa ser revisado por um advogado.',
   'Nov 22, 2026': '22 nov 2026',
+  'Nov 29, 2026': '29 nov 2026',
+  'Manga: chapters made of pictures, a reader in strip or pages, and downloads':
+      'Mangá: capítulos feitos de imagens, leitor em tira ou páginas, e downloads',
+  'Sources are scripts you install; the app ships with none':
+      'Fontes são scripts que você instala; o app não vem com nenhuma',
+  'Reading progress per chapter, with the percentage in the list':
+      'Progresso de leitura por capítulo, com a porcentagem na lista',
+  'Novels with thousands of chapters open and scroll smoothly':
+      'Obras com milhares de capítulos abrem e rolam sem travar',
+  'Read aloud: pick the voice and the speed':
+      'Leitura em voz alta: escolha a voz e a velocidade',
+  'Swipe the bottom bar to change tabs; a button back to the top of long lists':
+      'Deslize a barra inferior para trocar de aba; um botão volta ao topo das listas longas',
+  'Smoother scrolling everywhere': 'Rolagem mais suave em todo o app',
   'All settings gathered on one screen, with search':
       'Todas as configurações reunidas numa tela, com busca',
   'Novel reader defaults with a live preview':

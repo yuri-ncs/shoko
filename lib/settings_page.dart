@@ -1466,6 +1466,19 @@ class WhatsNewPage extends StatelessWidget {
   /// (version, date, items), from newest to oldest.
   static const releases = [
     (
+      '1.1.0',
+      'Nov 29, 2026',
+      [
+        'Manga: chapters made of pictures, a reader in strip or pages, and downloads',
+        'Sources are scripts you install; the app ships with none',
+        'Reading progress per chapter, with the percentage in the list',
+        'Novels with thousands of chapters open and scroll smoothly',
+        'Read aloud: pick the voice and the speed',
+        'Swipe the bottom bar to change tabs; a button back to the top of long lists',
+        'Smoother scrolling everywhere',
+      ],
+    ),
+    (
       '1.0.0',
       'Nov 22, 2026',
       [
