@@ -1466,6 +1466,11 @@ class WhatsNewPage extends StatelessWidget {
   /// (version, date, items), from newest to oldest.
   static const releases = [
     (
+      '1.1.1',
+      'Nov 29, 2026',
+      ['Fixed: a novel page stayed black with missing-chapter detection on'],
+    ),
+    (
       '1.1.0',
       'Nov 29, 2026',
       [

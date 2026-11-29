@@ -170,6 +170,8 @@ const ptSettings = <String, String>{
   'Swipe the bottom bar to change tabs; a button back to the top of long lists':
       'Deslize a barra inferior para trocar de aba; um botão volta ao topo das listas longas',
   'Smoother scrolling everywhere': 'Rolagem mais suave em todo o app',
+  'Fixed: a novel page stayed black with missing-chapter detection on':
+      'Corrigido: a página da obra ficava preta com a detecção de capítulos faltando ligada',
   'All settings gathered on one screen, with search':
       'Todas as configurações reunidas numa tela, com busca',
   'Novel reader defaults with a live preview':

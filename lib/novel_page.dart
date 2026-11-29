@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:isolate';
 
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -219,7 +218,7 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
       (gaps, total) = (const [], null);
     } else if (total != novel.total && !chaptersLoading.value.contains(id)) {
       final titles = await db.chapterTitles(id, from: 0, limit: null);
-      gaps = await Isolate.run(() => placedGaps(titles));
+      gaps = await placedGapsApart(titles);
       total = titles.length;
     }
     _window.desc = desc;

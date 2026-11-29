@@ -1,6 +1,8 @@
 /// Detection of missing chapters from the numbering in the titles.
 library;
 
+import 'dart:isolate';
+
 /// Key of the setting that turns the detector on ('1' = on; off by default).
 const detectGapsKey = 'detect_gaps';
 
@@ -46,6 +48,13 @@ List<(Gap, int)> placedGaps(List<(int ord, String title)> chapters) {
   final at = {for (final (i, (ord, _)) in chapters.indexed) ord: i};
   return [for (final g in findGaps(chapters)) (g, at[g.beforeOrd]!)];
 }
+
+/// [placedGaps] on another isolate: reading thousands of titles is a pause
+/// the screen feels. Top level on purpose: a closure made inside a page's
+/// method carries the page along, and a page can't cross isolates (the novel
+/// page went black with "object is unsendable").
+Future<List<(Gap, int)>> placedGapsApart(List<(int ord, String title)> list) =>
+    Isolate.run(() => placedGaps(list));
 
 /// Where the gap rows go in a list of [n] chapters, newest first ([desc]) or
 /// oldest first: row -> gap. The gap sits between the two chapters around it.

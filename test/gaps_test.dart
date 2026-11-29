@@ -81,6 +81,15 @@ void main() {
     );
   });
 
+  test('found on another isolate, the same gaps', () async {
+    final list = chapters(['Ch 1', 'Ch 2', 'Ch 5', 'Ch 6', 'Ch 9']);
+    final apart = await placedGapsApart(list);
+    expect(
+      [for (final (g, at) in apart) (g.from, g.to, at)],
+      [for (final (g, at) in placedGaps(list)) (g.from, g.to, at)],
+    );
+  });
+
   test('gap rows sit between the two chapters around them, either order', () {
     final list = chapters(['Ch 1', 'Ch 2', 'Ch 5', 'Ch 6', 'Ch 9']);
     final placed = placedGaps(list);
