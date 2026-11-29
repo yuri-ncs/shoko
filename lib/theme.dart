@@ -904,6 +904,24 @@ class SkeletonRow extends StatelessWidget {
   );
 }
 
+/// Lists end in a glow instead of Android 12's stretch. Flutter draws the
+/// stretch with a shader over the whole list: on the phone, a ~30 ms frame
+/// each time a fling reached the top or the bottom; the glow measured none.
+class GlowScroll extends MaterialScrollBehavior {
+  const GlowScroll();
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => GlowingOverscrollIndicator(
+    axisDirection: details.direction,
+    color: accent,
+    child: child,
+  );
+}
+
 /// A round button in the bottom right corner that brings a long list back to
 /// its top. It shows once [child]'s list is two screens down, and only
 /// follows the page's own vertical list (not a row of covers inside it).

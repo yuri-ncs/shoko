@@ -176,6 +176,7 @@ class _ShokoAppState extends State<ShokoApp> with WidgetsBindingObserver {
       navigatorKey: navigatorKey,
       navigatorObservers: [_RefreshOnBack(), pageRoutes],
       theme: buildShokoTheme(),
+      scrollBehavior: const GlowScroll(),
       home: const Shell(),
     ),
   );
