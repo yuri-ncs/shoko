@@ -469,4 +469,9 @@ const ptSettings = <String, String>{
   'Name': 'Nome',
   'Local profile · only on this device': 'Perfil local · só neste aparelho',
   'Edit': 'Editar',
+  'Try again in {time}': 'Tente de novo em {time}',
+  'The API key would go unencrypted: use an https:// address':
+      'A chave da API iria sem criptografia: use um endereço https://',
+  'AI answer cut short by the server (length limit)':
+      'resposta da IA cortada pelo servidor (limite de tamanho)',
 };

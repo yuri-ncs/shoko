@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:webview_flutter/webview_flutter.dart' show WebViewCookieManager;
 
 import 'about_page.dart';
 import 'appearance_page.dart';
@@ -25,6 +26,7 @@ import 'lock.dart';
 import 'main.dart' show db;
 import 'notifications_page.dart';
 import 'onboarding_page.dart';
+import 'page_images.dart' show pageImages;
 import 'privacy_page.dart';
 import 'settings_pages.dart';
 import 'settings_widgets.dart';
@@ -595,6 +597,11 @@ class _AdvancedState extends State<AdvancedPage> {
   Future<void> _wipe() async {
     final platform = MediaQuery.platformBrightnessOf(context);
     await db.wipe();
+    // The deleted sources leave Search and Explore now, not on the next start;
+    // the sites' cookies and the manga pages they sent go too.
+    await loadSources(db);
+    await WebViewCookieManager().clearCookies();
+    await pageImages.sweep(now: DateTime(9999));
     await clearPin();
     await writeAiKey('');
     anonymous.value = false;

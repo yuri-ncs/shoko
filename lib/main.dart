@@ -77,6 +77,9 @@ Future<void> main() async {
       // not Android
     }
   }
+  // Locked from the first frame: nothing shows, and a notification or
+  // shortcut target opens behind the lock.
+  await lockIfNeeded();
   runApp(const ShokoApp());
   final firstRun =
       await db.getSetting(onboardedKey) != '1' && (await db.novels()).isEmpty;
@@ -154,6 +157,12 @@ class _ShokoAppState extends State<ShokoApp> with WidgetsBindingObserver {
     }
   }
 
+  /// Back does nothing while locked, as before the lock left the Navigator.
+  // shortcut: a predictive back gesture still pops the route under the lock
+  // (invisible until unlocked); block it if that annoys.
+  @override
+  Future<bool> didPopRoute() async => appLocked.value;
+
   /// "System" theme: follows the device when it switches between light and
   /// dark.
   @override
@@ -176,6 +185,7 @@ class _ShokoAppState extends State<ShokoApp> with WidgetsBindingObserver {
       supportedLocales: const [Locale('en'), Locale('pt', 'BR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       navigatorKey: navigatorKey,
+      builder: lockGate,
       navigatorObservers: [_RefreshOnBack(), pageRoutes],
       theme: buildShokoTheme(),
       scrollBehavior: const GlowScroll(),

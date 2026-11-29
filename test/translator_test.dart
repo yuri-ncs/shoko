@@ -328,6 +328,77 @@ void main() {
     );
 
     test(
+      'cut by the length limit: halves translated apart; one paragraph fails',
+      () async {
+        http.Response cut(String text) => http.Response(
+          jsonEncode({
+            'choices': [
+              {
+                'message': {'content': text},
+                'finish_reason': 'length',
+              },
+            ],
+          }),
+          200,
+        );
+        final out = await aiTranslate(
+          cfg,
+          'one\n\ntwo',
+          client: MockClient((r) async {
+            final text =
+                ((jsonDecode(r.body) as Map)['messages'] as List)
+                        .last['content']
+                    as String;
+            return text.contains('\n\n') ? cut('T-on') : reply('T-$text');
+          }),
+        );
+        expect(out, 'T-one\n\nT-two');
+        await expectLater(
+          aiTranslate(cfg, 'one', client: MockClient((_) async => cut('T-o'))),
+          throwsA(isA<TranslateException>()),
+        );
+      },
+    );
+
+    test('a key never goes over http to a remote host', () async {
+      var calls = 0;
+      final client = MockClient((_) async {
+        calls++;
+        return reply('b');
+      });
+      const remote = AiConfig(
+        url: 'http://api.example.com/v1',
+        model: 'm',
+        key: 'k',
+      );
+      await expectLater(
+        aiTranslate(remote, 'a', client: client),
+        throwsA(isA<TranslateException>()),
+      );
+      await expectLater(
+        aiModels(remote, client: client),
+        throwsA(isA<TranslateException>()),
+      );
+      expect(calls, 0);
+      // Without a key, or on the home network, http is fine.
+      await aiTranslate(
+        const AiConfig(url: 'http://api.example.com/v1', model: 'm', key: ''),
+        'a',
+        client: client,
+      );
+      await aiTranslate(
+        const AiConfig(
+          url: 'http://192.168.1.10:11434/v1',
+          model: 'm',
+          key: 'k',
+        ),
+        'a',
+        client: client,
+      );
+      expect(calls, 2);
+    });
+
+    test(
       'blank address or model is rejected before calling the network',
       () async {
         await expectLater(

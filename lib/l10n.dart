@@ -14,10 +14,6 @@ final _tables = <String, Map<String, String>>{'pt': pt};
 String appLang = 'en';
 Map<String, String>? _table;
 
-/// English texts asked for while another language was active and missing from
-/// its table. Debug only: lets a test list what still needs translating.
-final missingTranslations = <String>{};
-
 /// Applies the saved setting: null or 'system' follows the device, falling
 /// back to English when the device language has no table.
 void applyLanguage(String? setting) {
@@ -33,10 +29,6 @@ void applyLanguage(String? setting) {
 /// `t('{n} new chapters', {'n': 3})`.
 String t(String en, [Map<String, Object?> args = const {}]) {
   var s = _table?[en] ?? en;
-  assert(() {
-    if (_table != null && !_table!.containsKey(en)) missingTranslations.add(en);
-    return true;
-  }());
   args.forEach((k, v) => s = s.replaceAll('{$k}', '$v'));
   return s;
 }

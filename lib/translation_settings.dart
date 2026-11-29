@@ -32,6 +32,7 @@ class TranslationPage extends StatefulWidget {
 class _TranslationState extends State<TranslationPage> {
   String _mode = 'off', _to = 'pt';
   bool _auto = false, _showKey = false;
+  bool _unsaved = false; // address, model or key typed and not saved yet
   _Dev _dev = _Dev.none;
   _Test _test = _Test.idle;
   String _devError = '', _testError = '', _preview = '';
@@ -51,8 +52,9 @@ class _TranslationState extends State<TranslationPage> {
 
   @override
   void dispose() {
-    // Left the screen with the model changed and untested: same rule applies.
-    syncTranslationCache(db);
+    // Left the screen: saves what was typed; with the model changed and
+    // untested, the same rule applies.
+    _saveAi().then((_) => syncTranslationCache(db));
     _url.dispose();
     _model.dispose();
     _key.dispose();
@@ -170,10 +172,16 @@ class _TranslationState extends State<TranslationPage> {
     }
   }
 
+  /// Saves the fields when they changed (on submit, on leaving a field or
+  /// the screen), not on every keystroke.
   Future<void> _saveAi() async {
-    await db.setSetting(aiUrlKey, _url.text.trim());
-    await db.setSetting(aiModelKey, _model.text.trim());
-    await writeAiKey(_key.text.trim());
+    if (!_unsaved) return;
+    _unsaved = false;
+    final url = _url.text.trim(), model = _model.text.trim();
+    final key = _key.text.trim();
+    await db.setSetting(aiUrlKey, url);
+    await db.setSetting(aiModelKey, model);
+    await writeAiKey(key);
   }
 
   /// Lists the server's models to pick by the exact name.
@@ -202,6 +210,7 @@ class _TranslationState extends State<TranslationPage> {
     );
     if (i == null || !mounted) return;
     setState(() {
+      _unsaved = true;
       _model.text = models[i];
       _test = _Test.idle;
       _preview = '';
@@ -345,56 +354,64 @@ class _TranslationState extends State<TranslationPage> {
         ),
         style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
       ),
-      TextField(
-        controller: controller,
-        keyboardType: keyboard,
-        autocorrect: false,
-        enableSuggestions: false,
-        obscureText: secret && !_showKey,
-        style: const TextStyle(fontSize: 13.5, fontFamily: 'monospace'),
-        onChanged: (_) {
-          // Server changed: the previous test no longer holds.
-          setState(() {
-            _test = _Test.idle;
-            if (_mode == 'ai') _preview = '';
-          });
-          _saveAi();
+      Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: (on) {
+          if (!on) _saveAi();
         },
-        decoration: InputDecoration(
-          hintText: hint,
-          hintStyle: TextStyle(
-            fontSize: 13.5,
-            fontFamily: 'monospace',
-            color: palette.muted,
+        child: TextField(
+          controller: controller,
+          onSubmitted: (_) => _saveAi(),
+          keyboardType: keyboard,
+          autocorrect: false,
+          enableSuggestions: false,
+          obscureText: secret && !_showKey,
+          style: const TextStyle(fontSize: 13.5, fontFamily: 'monospace'),
+          onChanged: (_) {
+            // Server changed: the previous test no longer holds.
+            setState(() {
+              _unsaved = true;
+              _test = _Test.idle;
+              if (_mode == 'ai') _preview = '';
+            });
+          },
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: TextStyle(
+              fontSize: 13.5,
+              fontFamily: 'monospace',
+              color: palette.muted,
+            ),
+            filled: true,
+            fillColor: palette.bg,
+            constraints: const BoxConstraints(minHeight: 48),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 14,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: palette.ink(.1)),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: palette.ink(.1)),
+            ),
+            suffixIcon: secret
+                ? IconButton(
+                    icon: Icon(
+                      _showKey
+                          ? Symbols.visibility_off_rounded
+                          : Symbols.visibility_rounded,
+                      size: 20,
+                      color: palette.muted,
+                    ),
+                    tooltip: _showKey ? t('Hide key') : t('Show key'),
+                    onPressed: () => setState(() => _showKey = !_showKey),
+                  )
+                : suffix,
           ),
-          filled: true,
-          fillColor: palette.bg,
-          constraints: const BoxConstraints(minHeight: 48),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 14,
-            vertical: 14,
-          ),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: palette.ink(.1)),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: palette.ink(.1)),
-          ),
-          suffixIcon: secret
-              ? IconButton(
-                  icon: Icon(
-                    _showKey
-                        ? Symbols.visibility_off_rounded
-                        : Symbols.visibility_rounded,
-                    size: 20,
-                    color: palette.muted,
-                  ),
-                  tooltip: _showKey ? t('Hide key') : t('Show key'),
-                  onPressed: () => setState(() => _showKey = !_showKey),
-                )
-              : suffix,
         ),
       ),
     ],

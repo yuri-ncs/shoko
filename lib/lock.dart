@@ -1,6 +1,9 @@
 /// App lock by PIN or fingerprint (screens 26 and 37).
 library;
 
+import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -9,7 +12,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'l10n.dart';
-import 'main.dart' show db, navigatorKey;
+import 'main.dart' show db;
 import 'shelves.dart' show hiddenUnlocked;
 import 'theme.dart';
 
@@ -65,16 +68,46 @@ Future<bool> biometricUnlock() async {
   }
 }
 
-bool _showing = false;
+/// Wrong PINs in a row, and until when the keypad waits (ms since epoch).
+const _pinFailsKey = 'pin_fails', _pinWaitKey = 'pin_wait_until';
+
+/// How long the keypad stays blocked after [fails] wrong PINs in a row: the
+/// first four are free, then 30 s, doubling with each further miss (up to
+/// 64 min).
+Duration pinWait(int fails) =>
+    fails < 5 ? Duration.zero : Duration(seconds: 30 << min(fails - 5, 7));
+
+/// True while the app lock covers the screen.
+final appLocked = ValueNotifier<bool>(false);
+
+/// `MaterialApp.builder`: draws the lock above the Navigator, so no route
+/// pushed meanwhile (notification, shortcut) covers it and no `pop` closes it.
+Widget lockGate(BuildContext context, Widget? child) =>
+    ValueListenableBuilder<bool>(
+      valueListenable: appLocked,
+      builder: (_, locked, _) => Stack(
+        fit: StackFit.expand,
+        children: [
+          // Below the lock nothing is painted, touched, focused or read aloud.
+          ExcludeFocus(
+            excluding: locked,
+            child: Offstage(offstage: locked, child: child),
+          ),
+          // Its own messenger: snack bars from the screens below stay there.
+          if (locked) const ScaffoldMessenger(child: LockPage()),
+        ],
+      ),
+    );
+
 DateTime? _leftAt;
 
 /// Called when the app goes to the background.
 void noteAppPaused() => _leftAt = DateTime.now();
 
-/// Shows the lock screen if the lock is on. [resumed]: only locks if the app
-/// was away longer than the "Lock after" time.
+/// Covers the app with the lock screen if the lock is on. [resumed]: only
+/// locks if the app was away longer than the "Lock after" time.
 Future<void> lockIfNeeded({bool resumed = false}) async {
-  if (_showing || !await lockEnabled()) return;
+  if (appLocked.value || !await lockEnabled()) return;
   if (resumed) {
     final left = _leftAt;
     final after = int.tryParse(await db.getSetting(lockAfterKey) ?? '') ?? 0;
@@ -82,19 +115,9 @@ Future<void> lockIfNeeded({bool resumed = false}) async {
       return;
     }
   }
-  final navigator = navigatorKey.currentState;
-  if (navigator == null) return;
-  _showing = true;
   // On leaving the lock, the hidden categories require the PIN again.
   hiddenUnlocked.value = false;
-  await navigator.push(
-    PageRouteBuilder<void>(
-      opaque: true,
-      pageBuilder: (_, _, _) => const LockPage(),
-      transitionDuration: Duration.zero,
-    ),
-  );
-  _showing = false;
+  appLocked.value = true;
 }
 
 /// Asks for the PIN on top of the current screen; returns whether it was
@@ -120,7 +143,8 @@ class LockPage extends StatefulWidget {
   /// Create a PIN instead of checking one.
   final bool create;
 
-  /// Can be closed with back (one-off confirmation), unlike the app lock.
+  /// A route closed with back (one-off confirmation); otherwise it is the app
+  /// lock drawn by [lockGate].
   final bool dismissible;
   const LockPage({super.key, this.create = false, this.dismissible = false});
 
@@ -131,11 +155,46 @@ class LockPage extends StatefulWidget {
 class _LockPageState extends State<LockPage> {
   String _typed = '', _first = ''; // _first: first entry when creating
   bool _error = false, _bio = false;
+  DateTime? _waitUntil; // too many wrong PINs: the keypad waits until then
+  Timer? _tick; // counts the wait down on screen
 
   @override
   void initState() {
     super.initState();
-    if (!widget.create) _offerBiometrics();
+    if (!widget.create) {
+      _offerBiometrics();
+      _loadWait();
+    }
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadWait() async {
+    final until = int.tryParse(await db.getSetting(_pinWaitKey) ?? '');
+    if (until != null && mounted) {
+      _wait(DateTime.fromMillisecondsSinceEpoch(until));
+    }
+  }
+
+  // shortcut: the wait follows the device clock, so moving the clock forward
+  // ends it; use the time since boot if that matters.
+  Duration get _waitLeft =>
+      _waitUntil?.difference(DateTime.now()) ?? Duration.zero;
+
+  bool get _waiting => _waitLeft > Duration.zero;
+
+  void _wait(DateTime until) {
+    if (!until.isAfter(DateTime.now())) return;
+    _tick?.cancel();
+    setState(() => _waitUntil = until);
+    _tick = Timer.periodic(const Duration(seconds: 1), (tick) {
+      if (!_waiting) tick.cancel();
+      setState(() {});
+    });
   }
 
   Future<void> _offerBiometrics() async {
@@ -147,11 +206,11 @@ class _LockPageState extends State<LockPage> {
   }
 
   Future<void> _tryBiometrics() async {
-    if (await biometricUnlock() && mounted) Navigator.pop(context, true);
+    if (await biometricUnlock() && mounted) _unlock();
   }
 
   Future<void> _press(String digit) async {
-    if (_typed.length >= 4) return;
+    if (_typed.length >= 4 || _waiting) return;
     setState(() {
       _typed += digit;
       _error = false;
@@ -181,25 +240,45 @@ class _LockPageState extends State<LockPage> {
       // Confirms in green for a moment before opening.
       setState(() => _unlocked = true);
       await Future<void>.delayed(const Duration(milliseconds: 380));
-      if (mounted) Navigator.pop(context, true);
+      if (mounted) _unlock();
     } else {
       HapticFeedback.heavyImpact();
+      // Read again, not kept: another lock screen may have counted too.
+      final fails =
+          (int.tryParse(await db.getSetting(_pinFailsKey) ?? '') ?? 0) + 1;
+      final until = DateTime.now().add(pinWait(fails));
+      await db.setSetting(_pinFailsKey, '$fails');
+      await db.setSetting(_pinWaitKey, '${until.millisecondsSinceEpoch}');
       if (mounted) {
         setState(() {
           _typed = '';
           _error = true;
         });
+        _wait(until);
       }
     }
   }
 
   bool _unlocked = false;
 
+  /// Right PIN or fingerprint: the count of wrong ones starts over.
+  void _unlock() {
+    db.deleteSetting(_pinFailsKey);
+    db.deleteSetting(_pinWaitKey);
+    widget.dismissible ? Navigator.pop(context, true) : appLocked.value = false;
+  }
+
   String get _title {
     if (_unlocked) return t('Unlocked');
     if (widget.create) {
       if (_error) return t('The PINs do not match');
       return _first.isEmpty ? t('Create a PIN') : t('Repeat the PIN');
+    }
+    if (_waiting) {
+      final s = (_waitLeft.inMilliseconds / 1000).ceil();
+      return t('Try again in {time}', {
+        'time': '${s ~/ 60}:${'${s % 60}'.padLeft(2, '0')}',
+      });
     }
     return _error ? t('Wrong PIN') : t('Enter your PIN');
   }
@@ -221,7 +300,7 @@ class _LockPageState extends State<LockPage> {
               shape: const CircleBorder(),
               child: InkWell(
                 customBorder: const CircleBorder(),
-                onTap: onTap ?? () => _press(digit!),
+                onTap: onTap ?? (_waiting ? null : () => _press(digit!)),
                 child: Center(
                   child: digit != null
                       ? Text(
@@ -271,7 +350,7 @@ class _LockPageState extends State<LockPage> {
                     height: 1.1,
                     color: _unlocked
                         ? shokoSuccess
-                        : _error
+                        : _error || _waiting
                         ? scheme.error
                         : null,
                   ),

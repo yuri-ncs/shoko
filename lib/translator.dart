@@ -156,14 +156,7 @@ final inFlightTranslations = <int, Future<void>>{};
 
 /// The models the server offers (GET /models), to pick by the right name.
 Future<List<String>> aiModels(AiConfig cfg, {http.Client? client}) async {
-  var base = cfg.url.trim().replaceAll(RegExp(r'(/chat/completions)?/*$'), '');
-  if (!base.contains('://')) base = 'https://$base';
-  final url = Uri.tryParse('$base/models');
-  if (url == null || url.host.isEmpty) {
-    throw TranslateException(
-      t('invalid AI address: {url}', {'url': cfg.url.trim()}),
-    );
-  }
+  final url = _endpoint(cfg, 'models');
   final c = client ?? http.Client();
   try {
     final r = await c
@@ -203,6 +196,26 @@ bool _isLocal(String host) =>
       r'^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)',
     ).hasMatch(host);
 
+/// The server's [path]. Accepts the address without "https://", with a
+/// trailing slash or with /chat/completions already appended.
+Uri _endpoint(AiConfig cfg, String path) {
+  var base = cfg.url.trim().replaceAll(RegExp(r'(/chat/completions)?/*$'), '');
+  if (!base.contains('://')) base = 'https://$base';
+  final url = Uri.tryParse('$base/$path');
+  if (url == null || url.host.isEmpty) {
+    throw TranslateException(
+      t('invalid AI address: {url}', {'url': cfg.url.trim()}),
+    );
+  }
+  // Outside the home network the key would travel readable by anyone between.
+  if (url.scheme == 'http' && cfg.key.isNotEmpty && !_isLocal(url.host)) {
+    throw TranslateException(
+      t('The API key would go unencrypted: use an https:// address'),
+    );
+  }
+  return url;
+}
+
 /// [maxChars] small enough for the default context window of local models.
 Future<String> aiTranslate(
   AiConfig cfg,
@@ -220,16 +233,7 @@ Future<String> aiTranslate(
   if (cfg.url.trim().isEmpty || cfg.model.trim().isEmpty) {
     throw TranslateException(t('AI address or model not set'));
   }
-  // Accepts the address without "https://", with a trailing slash or with
-  // /chat/completions already appended.
-  var base = cfg.url.trim().replaceAll(RegExp(r'(/chat/completions)?/*$'), '');
-  if (!base.contains('://')) base = 'https://$base';
-  final url = Uri.tryParse('$base/chat/completions');
-  if (url == null || url.host.isEmpty) {
-    throw TranslateException(
-      t('invalid AI address: {url}', {'url': cfg.url.trim()}),
-    );
-  }
+  final url = _endpoint(cfg, 'chat/completions');
   // Google's models "think" before answering, which makes the translation
   // much slower without improving it; ask for the minimum. Google only: other
   // servers may reject the field.
@@ -302,13 +306,24 @@ Future<String> aiTranslate(
         );
       }
       String? translated;
+      var cut = false;
       try {
         final data = jsonDecode(utf8.decode(r.bodyBytes)) as Map;
-        translated =
-            ((data['choices'] as List).first as Map)['message']['content']
-                as String?;
+        final choice = (data['choices'] as List).first as Map;
+        translated = choice['message']['content'] as String?;
+        cut = choice['finish_reason'] == 'length';
       } on Object {
         translated = null;
+      }
+      // The server stopped at its length limit: translate the halves apart.
+      if (cut) {
+        final halves = chunkParagraphs(chunk, chunk.length ~/ 2);
+        if (halves.length < 2) {
+          throw TranslateException(
+            t('AI answer cut short by the server (length limit)'),
+          );
+        }
+        return [for (final h in halves) await one(h)].join('\n\n');
       }
       if (translated == null || translated.trim().isEmpty) {
         throw TranslateException(t('AI answer not in the expected format'));
