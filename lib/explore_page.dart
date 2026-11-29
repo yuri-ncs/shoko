@@ -257,23 +257,27 @@ class _ExplorePageState extends State<ExplorePage> {
 
   /// Chips to look at one source at a time, when there is more than one.
   Widget _sourceChips(Iterable<Source> sources) {
-    final scheme = Theme.of(context).colorScheme;
     Widget chip(String label, String? id) {
       final on = _only == id;
       return Padding(
         padding: EdgeInsets.only(right: 8),
+        // Same chip as the other filters (screen 05): selected = filled.
         child: ChoiceChip(
           label: Text(
             label,
-            style: TextStyle(fontSize: 13.5, color: palette.fg),
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w500,
+              color: on ? palette.bg : palette.fg,
+            ),
           ),
           selected: on,
           showCheckmark: false,
           shape: StadiumBorder(
-            side: BorderSide(color: on ? accent : palette.ink(.18)),
+            side: BorderSide(color: on ? palette.fg : palette.ink(.2)),
           ),
           backgroundColor: Colors.transparent,
-          selectedColor: scheme.surfaceContainerHigh,
+          selectedColor: palette.fg,
           onSelected: (_) => setState(() => _only = id),
         ),
       );
@@ -332,7 +336,7 @@ class _ExplorePageState extends State<ExplorePage> {
                   ? _preview
                   : cap ?? all.length;
               return [
-                for (final r in all.take(count)) _result(r, source.name),
+                for (final r in all.take(count)) _result(r),
                 if (shared && !open && all.length > count)
                   Align(
                     alignment: Alignment.centerLeft,
@@ -516,7 +520,8 @@ class _ExplorePageState extends State<ExplorePage> {
     ),
   );
 
-  Widget _result(SearchResult r, String sourceName) {
+  /// A result, under its source's heading (which already names the source).
+  Widget _result(SearchResult r) {
     final scheme = Theme.of(context).colorScheme;
     return InkWell(
       onTap: _busy ? null : () => _open(r),
@@ -549,27 +554,11 @@ class _ExplorePageState extends State<ExplorePage> {
                       height: 1.25,
                     ),
                   ),
-                  SizedBox(height: 6),
-                  Container(
-                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      sourceName,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: shokoSoft,
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),
             IconButton(
-              constraints: BoxConstraints.tightFor(width: 40, height: 40),
+              constraints: BoxConstraints.tightFor(width: 48, height: 48),
               padding: EdgeInsets.zero,
               tooltip: t('Add to library'),
               icon: Icon(
@@ -608,7 +597,7 @@ class _ExplorePageState extends State<ExplorePage> {
               onSubmitted: _submit,
               style: TextStyle(fontSize: 15),
               decoration: InputDecoration(
-                hintText: t('Novel title or link…'),
+                hintText: t('Title or link…'),
                 hintStyle: TextStyle(color: shokoDim),
                 fillColor: scheme.surfaceContainer,
                 contentPadding: EdgeInsets.symmetric(vertical: 15),
@@ -682,7 +671,7 @@ class _ExplorePageState extends State<ExplorePage> {
                       padding: EdgeInsets.fromLTRB(22, 26, 22, 0),
                       child: Text(
                         t(
-                          'Search for a novel by title, or paste the link to its page to add it directly.',
+                          'Search by title, or paste the link to a novel or manga page to add it directly.',
                         ),
                         style: TextStyle(
                           fontSize: 13.5,

@@ -115,7 +115,7 @@ class _HistoryPageState extends State<HistoryPage> {
                       const SizedBox(height: 2),
                       Text(
                         // The query answers 'finished' for a chapter read to the end.
-                        '${t('Ch. {n}', {'n': h.ord})}${h.progress.isEmpty ? '' : ' · ${h.progress == 'finished' ? t('finished') : h.progress}'} · ${h.readAt.hour.toString().padLeft(2, '0')}:${h.readAt.minute.toString().padLeft(2, '0')}',
+                        '${t('Ch. {n}', {'n': chapterNo(h.ord, h.title)})}${h.progress.isEmpty ? '' : ' · ${h.progress == 'finished' ? t('finished') : h.progress}'} · ${h.readAt.hour.toString().padLeft(2, '0')}:${h.readAt.minute.toString().padLeft(2, '0')}',
                         style: TextStyle(fontSize: 12.5, color: palette.muted),
                       ),
                     ],

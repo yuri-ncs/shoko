@@ -469,9 +469,13 @@ String _day(DateTime t) => '${t.year}-${t.month}-${t.day}';
   int latestOrd,
   String latestTitle,
   int pointerOrd,
-  int waiting,
-) => (
-  t('{title} · Ch. {n}', {'title': title, 'n': latestOrd}),
+  int waiting, {
+  String pointerTitle = '',
+}) => (
+  t('{title} · Ch. {n}', {
+    'title': title,
+    'n': chapterNo(latestOrd, latestTitle),
+  }),
   t(
     pointerOrd > 0
         ? waiting == 1
@@ -480,7 +484,11 @@ String _day(DateTime t) => '${t.year}-${t.month}-${t.day}';
         : waiting == 1
         ? '“{title}” is out. There is 1 waiting for you.'
         : '“{title}” is out. There are {w} waiting for you.',
-    {'title': latestTitle, 'n': pointerOrd, 'w': waiting},
+    {
+      'title': latestTitle,
+      'n': chapterNo(pointerOrd, pointerTitle),
+      'w': waiting,
+    },
   ),
 );
 
@@ -567,6 +575,7 @@ Future<void> notifyNew(
           latest.title,
           novel.pointerOrd,
           novel.unread + count,
+          pointerTitle: novel.pointerTitle,
         );
   final cover = novel.cover;
   return _plugin.show(

@@ -89,7 +89,7 @@ Future<bool> addToLibrary(BuildContext context, int id) async {
 }
 
 /// "today", "yesterday" or "22 Nov": when the chapter arrived.
-String _when(DateTime at) {
+String shortDay(DateTime at) {
   final now = DateTime.now();
   final days = DateTime(
     now.year,
@@ -471,7 +471,7 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
     setState(() => _downloading = false);
     _say(
       !allowed
-          ? t('Downloads only on Wi-Fi (setting in Settings → Downloads)')
+          ? t('Downloads only on Wi-Fi (setting in Profile → Downloads)')
           : n == 1
           ? t('1 chapter downloaded')
           : t('{n} chapters downloaded', {'n': n}),
@@ -650,7 +650,10 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
                   child: Text(
                     _picked.length == 1
                         ? t('Ch. {n} · hold another to select the range', {
-                            'n': _picked.keys.single,
+                            'n': chapterNo(
+                              _picked.keys.single,
+                              _picked.values.single.title,
+                            ),
                           })
                         : t('{n} chapters', {'n': _picked.length}),
                     maxLines: 1,
@@ -816,7 +819,7 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
                           ),
                         if (link.isNotEmpty)
                           _round(
-                            Symbols.open_in_browser_rounded,
+                            Symbols.open_in_new_rounded,
                             t('Open in browser'),
                             () => openInBrowser(context, link),
                           ),
@@ -933,7 +936,9 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
                         label: Text(
                           current == null
                               ? t('Start')
-                              : t('Continue · ch. {n}', {'n': current.ord}),
+                              : t('Continue · ch. {n}', {
+                                  'n': chapterNo(current.ord, current.title),
+                                }),
                           overflow: TextOverflow.ellipsis,
                         ),
                         onPressed: novel.total == 0
@@ -1076,7 +1081,7 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
                               padding: EdgeInsets.only(top: 4, right: 4),
                               child: Text(
                                 t(
-                                  'The source of this novel was removed or turned off for freezing the app. What was already downloaded still opens; it updates and downloads again when the source is back in Settings → Sources.',
+                                  'The source of this novel is not installed, or Shoko switched it off because it froze the app. What was downloaded still opens; updates and downloads come back with the source, in Profile → Sources.',
                                 ),
                                 style: TextStyle(
                                   fontSize: 12.5,
@@ -1149,10 +1154,14 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
+                    // The total is in the numbers above; with a filter on,
+                    // how many it keeps.
                     Text(
-                      total == 1
+                      _filter == 0
+                          ? t('Chapters')
+                          : _window.count == 1
                           ? t('1 chapter')
-                          : t('{n} chapters', {'n': total}),
+                          : t('{n} chapters', {'n': _window.count}),
                       style: sectionTitle(),
                     ),
                     Spacer(),
@@ -1283,92 +1292,89 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
       onTap: () => _picked.isEmpty ? _read(c.ord) : _pick(c),
       onLongPress: () => _pick(c, range: _picked.isNotEmpty),
       child: Container(
-        padding: EdgeInsets.fromLTRB(22, 12, 16, 12),
+        padding: EdgeInsets.fromLTRB(22, 6, 16, 6),
         decoration: BoxDecoration(
           color: picked ? accent.withValues(alpha: .13) : null,
           border: Border(bottom: BorderSide(color: palette.ink(.06))),
         ),
+        // One line: the source's own title (it carries the chapter's real
+        // number), its marks, then the date.
         child: Row(
           children: [
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Row(
                 children: [
-                  Row(
-                    children: [
-                      Text(
-                        t('Ch. {n}', {'n': c.ord}),
-                        style: TextStyle(
-                          fontSize: 15,
-                          // Unread = full color and bold; read = dimmed.
-                          fontWeight: FontWeight.w600,
-                          color: read ? shokoDim : scheme.onSurface,
-                        ),
+                  Flexible(
+                    child: Text(
+                      c.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        // Unread = full color and bold; read = dimmed.
+                        fontWeight: FontWeight.w600,
+                        color: read ? shokoDim : scheme.onSurface,
                       ),
-                      if (c.bookmarked) ...[
-                        SizedBox(width: 6),
-                        Icon(
-                          Symbols.star_rounded,
-                          fill: 1,
-                          size: 16,
-                          color: accentText,
-                          semanticLabel: t('Favorite chapter'),
-                        ),
-                      ],
-                      // Stopped halfway: how far.
-                      if (done > 0 && !read) ...[
-                        SizedBox(width: 8),
-                        Text(
-                          '${(done * 100).round().clamp(1, 99)}%',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: accentText,
-                          ),
-                        ),
-                      ],
-                      // NEW: arrived in a check and hasn't been opened yet.
-                      if (c.addedAt != null && done == 0) ...[
-                        SizedBox(width: 8),
-                        Container(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: accent.withValues(alpha: .14),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            t('NEW'),
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: .8,
-                              color: accentText,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  SizedBox(height: 3),
-                  Text(
-                    // Release date, when the source gives it; otherwise, the date
-                    // the chapter arrived in the app.
-                    (c.publishedAt ?? c.addedAt) == null
-                        ? c.title
-                        : '${c.title} · ${_when((c.publishedAt ?? c.addedAt)!)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: scheme.onSurfaceVariant,
                     ),
                   ),
+                  if (c.bookmarked) ...[
+                    SizedBox(width: 6),
+                    Icon(
+                      Symbols.star_rounded,
+                      fill: 1,
+                      size: 16,
+                      color: accentText,
+                      semanticLabel: t('Favorite chapter'),
+                    ),
+                  ],
+                  // Stopped halfway: how far.
+                  if (done > 0 && !read) ...[
+                    SizedBox(width: 8),
+                    Text(
+                      '${(done * 100).round().clamp(1, 99)}%',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: accentText,
+                      ),
+                    ),
+                  ],
+                  // NEW: arrived in a check and hasn't been opened yet.
+                  if (c.addedAt != null && done == 0) ...[
+                    SizedBox(width: 8),
+                    Container(
+                      padding: EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: .14),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        t('NEW'),
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: .8,
+                          color: accentText,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
+            // Release date, when the source gives it; otherwise, the date the
+            // chapter arrived in the app.
+            if ((c.publishedAt ?? c.addedAt) case final date?) ...[
+              SizedBox(width: 10),
+              Text(
+                shortDay(date),
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
             SizedBox(
               width: 44,
               height: 44,

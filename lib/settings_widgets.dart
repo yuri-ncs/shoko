@@ -118,7 +118,12 @@ class SegBar extends StatelessWidget {
                                       ? palette.fg
                                       : palette.muted,
                                 ),
-                                child: Text(label),
+                                // A large system font shrinks the word to
+                                // fit instead of cutting it ("Downlo…").
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(label),
+                                ),
                               ),
                             ),
                           ),

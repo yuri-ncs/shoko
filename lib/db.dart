@@ -62,6 +62,18 @@ class NovelRow {
   /// doesn't count as read: it stays among the unread ones.
   final bool pointerDone;
 
+  /// Title of the pointer's chapter (empty when there is none yet), for
+  /// [chapterNo] and [chapterName].
+  final String pointerTitle;
+
+  /// Title of the newest chapter in the list.
+  final String latestTitle;
+
+  /// Chapters that arrived in a check and haven't been opened yet, and when
+  /// the newest chapter arrived (null: it was there when the novel was added).
+  final int fresh;
+  final DateTime? lastAdded;
+
   /// Where you stopped in the pointer's chapter: "38%", "Read" or empty if
   /// you haven't started yet (or if the stored position is an old one, in
   /// pixels).
@@ -107,6 +119,12 @@ class NovelRow {
       currentDownloaded = m['current_downloaded'] == 1,
       shelf = (m['shelf'] as String?) ?? readingShelf,
       pointerDone = m['pointer_done'] != 0,
+      pointerTitle = (m['pointer_title'] as String?) ?? '',
+      latestTitle = (m['latest_title'] as String?) ?? '',
+      fresh = (m['fresh'] as int?) ?? 0,
+      lastAdded = m['last_added'] == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(m['last_added'] as int),
       author = (m['author'] as String?) ?? '',
       status = (m['status'] as String?) ?? '',
       synopsis = (m['synopsis'] as String?) ?? '',
@@ -161,7 +179,42 @@ class ChapterRow {
           : DateTime.fromMillisecondsSinceEpoch(m['published_at'] as int),
       bookmarked = m['bookmarked'] == 1,
       progress = (m['progress'] as num?)?.toDouble();
+
+  /// What the chapter is called on screen: see [chapterName].
+  String get name => chapterName(ord, title);
 }
+
+/// A number that names the chapter: after a chapter word ("Chapter 449",
+/// "Cap. 10.5", "第3话") or opening the title ("12 - The Gate").
+final _chapterNo = RegExp(
+  r'(?<!\p{L})(?:chapter|chap|ch|episode|ep|cap[íi]tulo|cap|глава)\.?\s*(\d+(?:\.\d+)?)'
+  r'|第\s*(\d+(?:\.\d+)?)|^\s*(\d+(?:\.\d+)?)(?!\d)',
+  caseSensitive: false,
+  unicode: true,
+);
+
+/// The chapter's number as its source writes it in [title] ("449", "10.5"),
+/// or null when the title carries none.
+String? chapterNumber(String title) {
+  final m = _chapterNo.firstMatch(title);
+  return m == null ? null : m.group(1) ?? m.group(2) ?? m.group(3);
+}
+
+/// What a chapter is called on screen. The source's title wins when it carries
+/// its own number: [ord] is the chapter's place in the list, which drifts from
+/// the site's numbering after a prologue or a "10.5", so it only fills in for
+/// titles without one.
+String chapterName(int ord, String title) {
+  final clean = title.trim();
+  if (clean.isEmpty) return t('Ch. {n}', {'n': ord});
+  return chapterNumber(clean) != null
+      ? clean
+      : '${t('Ch. {n}', {'n': ord})} · $clean';
+}
+
+/// The chapter's number for short labels ("Continue · ch. 449"): the one in
+/// its title, else its place in the list.
+String chapterNo(int ord, String title) => chapterNumber(title) ?? '$ord';
 
 /// An item in the notification center.
 class EventRow {
@@ -721,7 +774,15 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
   (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id) AS total,
   (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.size IS NOT NULL) AS downloaded,
   EXISTS(SELECT 1 FROM chapters c WHERE c.novel_id = n.id AND c.ord = MAX(n.pointer_ord, 1)
-    AND c.size IS NOT NULL) AS current_downloaded''';
+    AND c.size IS NOT NULL) AS current_downloaded,
+  (SELECT c.title FROM chapters c WHERE c.novel_id = n.id AND c.ord = n.pointer_ord)
+    AS pointer_title,
+  (SELECT c.title FROM chapters c WHERE c.novel_id = n.id ORDER BY c.ord DESC LIMIT 1)
+    AS latest_title,
+  (SELECT c.added_at FROM chapters c WHERE c.novel_id = n.id ORDER BY c.ord DESC LIMIT 1)
+    AS last_added,
+  (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.pointer_ord
+    AND c.added_at IS NOT NULL AND c.progress IS NULL) AS fresh''';
 
   /// Inserts the novel and its chapters. Slug already exists: returns the id
   /// without changing anything.

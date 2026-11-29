@@ -4,8 +4,8 @@ const ptLibrary = <String, String>{
   'chapter removed': 'capítulo removido',
   'novel removed': 'obra removida',
   'The source': 'A fonte',
-  'This novel has no source: only chapters already downloaded open. Add the source again in Settings → Sources.':
-      'Esta obra está sem fonte: só abrem os capítulos já baixados. Adicione a fonte de novo em Configurações → Fontes.',
+  'This novel has no source: only chapters already downloaded open. Add the source again in Profile → Sources.':
+      'Esta obra está sem fonte: só abrem os capítulos já baixados. Adicione a fonte de novo em Perfil → Fontes.',
   '{name} did not respond': '{name} não respondeu',
   'Choose a translator in Profile › Chapter translation':
       'Escolha um tradutor em Perfil › Tradução dos capítulos',
@@ -32,14 +32,14 @@ const ptLibrary = <String, String>{
   'Korean': 'Coreano',
   'Chinese': 'Chinês',
   'Russian': 'Russo',
-  'Original in English · machine translation':
-      'Original em inglês · tradução automática',
+  'Original in {language} · machine translation':
+      'Original em {language} · tradução automática',
   'Back': 'Voltar',
   'Ch. {n}': 'Cap. {n}',
   'Reading settings': 'Ajustes de leitura',
   'Translating…': 'Traduzindo…',
-  'Translated from English': 'Traduzido do inglês',
-  'Original in English': 'Original em inglês',
+  'Translated from {language}': 'Traduzido de {language}',
+  'Original in {language}': 'Original em {language}',
   'View original': 'Ver original',
   'Translate': 'Traduzir',
   'Could not load ch. {n}': 'Não deu para carregar o cap. {n}',
@@ -111,8 +111,10 @@ const ptLibrary = <String, String>{
   'View as list': 'Ver em lista',
   'View as grid': 'Ver em grade',
   'Search the library…': 'Buscar na biblioteca…',
-  '1 novel · {unread} new chapters': '1 obra · {unread} capítulos novos',
-  '{n} novels · {unread} new chapters': '{n} obras · {unread} capítulos novos',
+  '1 title · {unread} unread': '1 obra · {unread} não lidos',
+  '{n} titles · {unread} unread': '{n} obras · {unread} não lidos',
+  'Not checked for {n} days': 'Sem checar há {n} dias',
+  '{k} not checked for {n} days': '{k} sem checar há {n} dias',
   'Sort by': 'Ordenar por',
   'a removed source': 'uma fonte removida',
   'Already in the library': 'Já está na biblioteca',
@@ -144,8 +146,8 @@ const ptLibrary = <String, String>{
   'Remove {title}?': 'Remover {title}?',
   'The progress and the downloaded chapters of this novel will be deleted.':
       'O progresso e os capítulos baixados desta obra serão apagados.',
-  'Downloads only on Wi-Fi (setting in Settings → Downloads)':
-      'Downloads só no Wi-Fi (ajuste em Configurações → Downloads)',
+  'Downloads only on Wi-Fi (setting in Profile → Downloads)':
+      'Downloads só no Wi-Fi (ajuste em Perfil → Downloads)',
   'None of the chosen ones was downloaded':
       'Nenhum dos escolhidos estava baixado',
   '1 download deleted': '1 download apagado',
@@ -176,8 +178,8 @@ const ptLibrary = <String, String>{
   'Read more': 'Ler mais',
   'Source': 'Fonte',
   'No source': 'Sem fonte',
-  'The source of this novel was removed or turned off for freezing the app. What was already downloaded still opens; it updates and downloads again when the source is back in Settings → Sources.':
-      'A fonte desta obra foi removida ou desligada por travar o app. O que já foi baixado continua abrindo; ela volta a atualizar e baixar quando a fonte voltar em Configurações → Fontes.',
+  'The source of this novel is not installed, or Shoko switched it off because it froze the app. What was downloaded still opens; updates and downloads come back with the source, in Profile → Sources.':
+      'A fonte desta obra não está instalada, ou o Shoko a desligou porque ela travava o app. O que já foi baixado continua abrindo; atualizações e downloads voltam com a fonte, em Perfil → Fontes.',
   'Switch source': 'Trocar de fonte',
   '1 chapter missing': '1 capítulo faltando',
   '{n} chapters missing': '{n} capítulos faltando',
@@ -200,11 +202,13 @@ const ptLibrary = <String, String>{
   'Searching…': 'Buscando…',
   'Continue {title}, chapter {n}': 'Continuar {title}, capítulo {n}',
   'NOVEL · CH. {n}': 'NOVEL · CAP. {n}',
+  'MANGA · CH. {n}': 'MANGÁ · CAP. {n}',
   'Chapter read': 'Capítulo lido',
   '{progress} of the chapter': '{progress} do capítulo',
-  '1 new chapter · up to ch. {total}': '1 capítulo novo · até o cap. {total}',
-  '{n} new chapters · up to ch. {total}':
-      '{n} capítulos novos · até o cap. {total}',
+  '1 new chapter · ch. {last} · {when}':
+      '1 capítulo novo · cap. {last} · {when}',
+  '{n} new chapters · up to ch. {last} · {when}':
+      '{n} capítulos novos · até o cap. {last} · {when}',
   'Notifications': 'Notificações',
   'Notifications, {n} unread': 'Notificações, {n} não lidas',
   'No internet': 'Sem internet',
@@ -215,8 +219,8 @@ const ptLibrary = <String, String>{
       'O que você começar a ler aparece aqui.',
   'What\'s new shows up when you are back online.':
       'As novidades aparecem quando você voltar a ficar online.',
-  'You are up to date with everything you follow.':
-      'Você está em dia com tudo o que acompanha.',
+  'Nothing new came out since the last check.':
+      'Nada novo saiu desde a última checagem.',
   'Clear the history?': 'Limpar o histórico?',
   'The reading progress of the novels does not change.':
       'O progresso de leitura das obras não muda.',
@@ -305,8 +309,8 @@ const ptLibrary = <String, String>{
   '{n} novels': '{n} obras',
   '1 new chapter': '1 capítulo novo',
   '{n} new chapters': '{n} capítulos novos',
-  'In the Library, pull down to update the category on screen. The automatic check runs on its own; the interval is in Settings → Library.':
-      'Na Biblioteca, arraste para baixo para atualizar a categoria na tela. A checagem automática roda sozinha; o intervalo fica em Configurações → Biblioteca.',
+  'In the Library, pull down to update the category on screen. The automatic check runs on its own; the interval is in Profile → Library.':
+      'Na Biblioteca, arraste para baixo para atualizar a categoria na tela. A checagem automática roda sozinha; o intervalo fica em Perfil → Biblioteca.',
   'Available offline': 'Baixado',
   'Downloaded': 'Baixados',
   'Latest chapters': 'Novos capítulos',

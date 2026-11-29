@@ -195,7 +195,7 @@ class _BackupPageState extends State<BackupPage> {
       _say(
         sources > 0
             ? t(
-                'Backup restored: {n} novel(s) added and {s} script source(s) — check them in Settings → Sources',
+                'Backup restored: {n} novel(s) added and {s} script source(s) — check them in Profile → Sources',
                 {'n': added, 's': sources},
               )
             : t('Backup restored: {n} novel(s) added', {'n': added}),

@@ -39,6 +39,32 @@ void main() {
 
   Future<ChapterRow> chapter(int ord) async => (await db.chapter(id, ord))!;
 
+  test('a chapter goes by the number in its title, else its place', () {
+    expect(chapterNumber('Chapter 449'), '449');
+    expect(chapterNumber('Chapter 0: Prologue, apparently?'), '0');
+    expect(chapterNumber('Vol. 2 Ch. 10.5 - The gate'), '10.5');
+    expect(chapterNumber('Capítulo 12'), '12');
+    expect(chapterNumber('Глава 7'), '7');
+    expect(chapterNumber('第3话'), '3');
+    expect(chapterNumber('12 - The gate'), '12');
+    expect(chapterNumber('Each 5 seconds'), isNull); // "ch" inside a word
+    expect(chapterNumber('Prologue'), isNull);
+    expect(chapterName(1, 'Chapter 0: Prologue'), 'Chapter 0: Prologue');
+    expect(chapterName(1, 'Prologue'), 'Ch. 1 · Prologue');
+    expect(chapterName(4, ''), 'Ch. 4');
+    expect(chapterNo(445, 'Chapter 449'), '449');
+    expect(chapterNo(3, 'The long night'), '3');
+  });
+
+  test(
+    'the novel row carries the title of the chapter it stopped at',
+    () async {
+      await db.setPointer(id, 3);
+      final novel = (await db.novel(id))!;
+      expect(novel.pointerTitle, (await chapter(3)).title);
+    },
+  );
+
   test('opening does not mark as read; reaching the end does', () async {
     await db.setPointer(id, 5); // "Read to here" on the last one
     await db.openChapter(id, 5); // opened it and left midway
@@ -255,6 +281,15 @@ void main() {
       7,
     });
     expect(chapters.firstWhere((c) => c.ord == 7).addedAt, t1);
+    // Home's "Latest chapters": what arrived and hasn't been opened.
+    n = (await db.novels()).single;
+    expect([n.fresh, n.lastAdded, n.latestTitle], [
+      2,
+      t1,
+      chapters.firstWhere((c) => c.ord == 7).title,
+    ]);
+    await db.setPointer(id, 6);
+    expect((await db.novels()).single.fresh, 1);
   });
 
   test('sources: install, reorder, disable and remove', () async {

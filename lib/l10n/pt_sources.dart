@@ -72,10 +72,10 @@ const ptSources = <String, String>{
   'Verify': 'Verificar',
   'Add to library': 'Adicionar à biblioteca',
   'Explore': 'Explorar',
-  'Novel title or link…': 'Título ou link da obra…',
+  'Title or link…': 'Título ou link da obra…',
   'Clear search': 'Limpar busca',
   'RECENT SEARCHES': 'BUSCAS RECENTES',
-  'Search for a novel by title, or paste the link to its page to add it directly.':
+  'Search by title, or paste the link to a novel or manga page to add it directly.':
       'Busque uma obra pelo título, ou cole o link da página dela para adicionar direto.',
   'No enabled source offers this list.':
       'Nenhuma fonte ligada oferece esta lista.',
@@ -100,14 +100,16 @@ const ptSources = <String, String>{
   'Resume': 'Retomar',
   'Pause all': 'Pausar tudo',
   'Pause': 'Pausar',
-  'Novel · Paused {done} of {total}': 'Novel · Pausado {done} de {total}',
-  'Novel · Downloading {done} of {total}': 'Novel · Baixando {done} de {total}',
+  'Paused {done} of {total}': 'Pausado {done} de {total}',
+  'Downloading {done} of {total}': 'Baixando {done} de {total}',
   'Downloaded': 'Baixados',
   'Manage': 'Gerenciar',
   'Nothing downloaded yet. Use the download button on a novel page.':
       'Nada baixado ainda. Use o botão de download na página de uma obra.',
   'Novel · 1 chapter': 'Novel · 1 capítulo',
   'Novel · {n} chapters': 'Novel · {n} capítulos',
+  'Manga · 1 chapter': 'Mangá · 1 capítulo',
+  'Manga · {n} chapters': 'Mangá · {n} capítulos',
   'Download only on Wi-Fi': 'Baixar só no Wi-Fi',
   'Frees up space automatically': 'Libera espaço automaticamente',
   'Light': 'Claro',

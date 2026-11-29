@@ -276,6 +276,21 @@ void main() {
       chapterNotification('Novel', 1, 'Beginning', 0, 1).$2,
       '“Beginning” is out. There is 1 waiting for you.',
     );
+    // The site's own number wins over the place in the list.
+    expect(
+      chapterNotification(
+        'Novel',
+        143,
+        'Chapter 145: The promise',
+        128,
+        15,
+        pointerTitle: 'Chapter 130',
+      ),
+      (
+        'Novel · Ch. 145',
+        '“Chapter 145: The promise” is out. You stopped at ch. 130 — there are 15 waiting for you.',
+      ),
+    );
   });
 
   test('automatic backup comes due by interval', () {

@@ -163,7 +163,10 @@ class _NewChaptersBannerState extends State<_NewChaptersBanner> {
                                         ? n.title
                                         : t('{title} · Ch. {n}', {
                                             'title': n.title,
-                                            'n': widget.latest!.ord,
+                                            'n': chapterNo(
+                                              widget.latest!.ord,
+                                              widget.latest!.title,
+                                            ),
                                           }),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,

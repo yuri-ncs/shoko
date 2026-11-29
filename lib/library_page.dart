@@ -225,7 +225,67 @@ class _LibraryPageState extends State<LibraryPage> {
   double _cardRatio(BuildContext context) {
     final n = _cols + (_compact ? 1 : 0);
     final w = (MediaQuery.sizeOf(context).width - 44 - 12 * (n - 1)) / n;
-    return w / (w * 1.5 + 58);
+    // Below the cover: the gap and two lines of title, at the system's text
+    // size (a larger font makes the card taller instead of cutting the title).
+    final text = 7 + MediaQuery.textScalerOf(context).scale(13) * 1.25 * 2 + 4;
+    return w / (w * 1.5 + text);
+  }
+
+  Future<void> _openUpdates() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => const UpdatesPage()),
+    );
+    await _load();
+  }
+
+  /// "Not checked for 28 days": the new-chapter check hasn't run for [days]
+  /// on [count] novels of the shelf (null = all of them). Opens Updates.
+  Widget _staleLine(int? count, int days) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: Material(
+        color: scheme.error.withValues(alpha: .1),
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: _openUpdates,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+            child: Row(
+              children: [
+                Icon(
+                  Symbols.sync_problem_rounded,
+                  size: 18,
+                  color: scheme.error,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    count == null
+                        ? t('Not checked for {n} days', {'n': days})
+                        : t('{k} not checked for {n} days', {
+                            'k': count,
+                            'n': days,
+                          }),
+                    style: TextStyle(fontSize: 13, color: scheme.error),
+                  ),
+                ),
+                Text(
+                  t('Update now'),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.error,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   int _layout =
@@ -590,7 +650,6 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Widget _card(NovelRow n) {
     final scheme = Theme.of(context).colorScheme;
-    final stale = staleLabel(n.checkedAt, DateTime.now());
     final picked = _selected.contains(n.id);
     return Semantics(
       button: true,
@@ -722,11 +781,6 @@ class _LibraryPageState extends State<LibraryPage> {
                   height: 1.25,
                 ),
               ),
-              if (stale != null)
-                Text(
-                  stale,
-                  style: TextStyle(fontSize: 11.5, color: scheme.error),
-                ),
             ],
           ),
         ),
@@ -748,7 +802,7 @@ class _LibraryPageState extends State<LibraryPage> {
       ),
       subtitle: Text(
         stale ??
-            '${t('Ch. {n} of {total}', {'n': n.pointerOrd, 'total': n.total})}${n.stoppedAt.isEmpty ? '' : ' · ${n.stoppedAt}'}',
+            '${t('Ch. {n}', {'n': chapterNo(n.pointerOrd, n.pointerTitle)})}${n.stoppedAt.isEmpty ? '' : ' · ${n.stoppedAt}'}',
         style: TextStyle(
           fontSize: 12.5,
           color: stale == null ? scheme.onSurfaceVariant : scheme.error,
@@ -1122,6 +1176,12 @@ class _LibraryPageState extends State<LibraryPage> {
           .toList(),
     );
     final unread = shown.fold<int>(0, (a, n) => a + n.unread);
+    // Checks that stopped: one line for the shelf instead of one per cover.
+    final now = DateTime.now();
+    final stale = [
+      for (final n in shown)
+        if (staleLabel(n.checkedAt, now) != null) now.difference(n.checkedAt!),
+    ];
     return PopScope(
       // Back leaves selection before leaving the app.
       canPop: !_selecting,
@@ -1193,17 +1253,9 @@ class _LibraryPageState extends State<LibraryPage> {
                         onPressed: _pickFilters,
                       ),
                       IconButton(
-                        icon: const Icon(Symbols.update_rounded),
+                        icon: const Icon(Symbols.sync_rounded),
                         tooltip: t('Updates'),
-                        onPressed: () async {
-                          await Navigator.push(
-                            context,
-                            MaterialPageRoute<void>(
-                              builder: (_) => const UpdatesPage(),
-                            ),
-                          );
-                          await _load();
-                        },
+                        onPressed: _openUpdates,
                       ),
                       IconButton(
                         icon: Icon(
@@ -1254,10 +1306,10 @@ class _LibraryPageState extends State<LibraryPage> {
                         Expanded(
                           child: Text(
                             shown.length == 1
-                                ? t('1 novel · {unread} new chapters', {
+                                ? t('1 title · {unread} unread', {
                                     'unread': unread,
                                   })
-                                : t('{n} novels · {unread} new chapters', {
+                                : t('{n} titles · {unread} unread', {
                                     'n': shown.length,
                                     'unread': unread,
                                   }),
@@ -1318,6 +1370,11 @@ class _LibraryPageState extends State<LibraryPage> {
                         ),
                       ],
                     ),
+                  ),
+                if (stale.isNotEmpty && !_selecting)
+                  _staleLine(
+                    stale.length == shown.length ? null : stale.length,
+                    stale.reduce((a, b) => a > b ? a : b).inDays,
                   ),
                 if (_working) const LinearProgressIndicator(minHeight: 2),
                 Expanded(

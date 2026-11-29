@@ -10,6 +10,7 @@ import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
 import 'novel_page.dart';
 import 'shell.dart' show aboveIsland, libraryChanged, shellTab;
+import 'sources.dart' show readsPages;
 import 'storage_page.dart';
 import 'theme.dart';
 
@@ -304,11 +305,11 @@ class _DownloadsPageState extends State<DownloadsPage> {
                           SizedBox(height: 5),
                           Text(
                             paused
-                                ? t('Novel · Paused {done} of {total}', {
+                                ? t('Paused {done} of {total}', {
                                     'done': dl.done,
                                     'total': dl.total,
                                   })
-                                : t('Novel · Downloading {done} of {total}', {
+                                : t('Downloading {done} of {total}', {
                                     'done': dl.done,
                                     'total': dl.total,
                                   }),
@@ -415,7 +416,13 @@ class _DownloadsPageState extends State<DownloadsPage> {
                             ),
                             SizedBox(height: 3),
                             Text(
-                              n.downloaded == 1
+                              readsPages(n.source)
+                                  ? n.downloaded == 1
+                                        ? t('Manga · 1 chapter')
+                                        : t('Manga · {n} chapters', {
+                                            'n': n.downloaded,
+                                          })
+                                  : n.downloaded == 1
                                   ? t('Novel · 1 chapter')
                                   : t('Novel · {n} chapters', {
                                       'n': n.downloaded,
@@ -428,11 +435,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
                       SizedBox(width: 14),
                       Text(
                         formatBytes(_sizes[n.id] ?? 0),
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: muted,
-                          fontFeatures: [FontFeature.tabularFigures()],
-                        ),
+                        style: TextStyle(fontSize: 12.5, color: muted),
                       ),
                       SizedBox(width: 14),
                       Icon(

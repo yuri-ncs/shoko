@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +13,7 @@ import 'main.dart' show db;
 import 'novel_page.dart';
 import 'reader_page.dart';
 import 'shell.dart' show libraryChanged, shellTab;
+import 'sources.dart' show readsPages;
 import 'theme.dart';
 
 /// Home tab (screen 02): continue reading and new chapters.
@@ -91,12 +94,21 @@ class _HomePageState extends State<HomePage> {
     ),
   );
 
+  /// Height of a continue card's text column: the cover's 92, or more when
+  /// the system font is larger (kicker, title, progress and the play row).
+  double _cardInner() {
+    final s = MediaQuery.textScalerOf(context);
+    final text =
+        s.scale(10.5) * 1.2 + 4 + s.scale(16) * 1.2 + 4 + s.scale(12.5) * 1.2;
+    return max(92, text + 36 + 2);
+  }
+
   Widget _continueCard(NovelRow n, {bool wide = false}) {
     final scheme = Theme.of(context).colorScheme;
     return Semantics(
       button: true,
       label: t('Continue {title}, chapter {n}', {
-        'n': n.pointerOrd,
+        'n': chapterNo(n.pointerOrd, n.pointerTitle),
         'title': n.title,
       }),
       child: Press(
@@ -135,12 +147,24 @@ class _HomePageState extends State<HomePage> {
                   SizedBox(width: 14),
                   Expanded(
                     child: SizedBox(
-                      height: 92,
+                      height: _cardInner(),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            t('NOVEL · CH. {n}', {'n': n.pointerOrd}),
+                            readsPages(n.source)
+                                ? t('MANGA · CH. {n}', {
+                                    'n': chapterNo(
+                                      n.pointerOrd,
+                                      n.pointerTitle,
+                                    ),
+                                  })
+                                : t('NOVEL · CH. {n}', {
+                                    'n': chapterNo(
+                                      n.pointerOrd,
+                                      n.pointerTitle,
+                                    ),
+                                  }),
                             style: TextStyle(
                               fontSize: 10.5,
                               height: 1.2,
@@ -284,13 +308,15 @@ class _HomePageState extends State<HomePage> {
                   ),
                   SizedBox(height: 3),
                   Text(
-                    n.unread == 1
-                        ? t('1 new chapter · up to ch. {total}', {
-                            'total': n.total,
+                    n.fresh == 1
+                        ? t('1 new chapter · ch. {last} · {when}', {
+                            'last': chapterNo(n.total, n.latestTitle),
+                            'when': shortDay(n.lastAdded ?? DateTime.now()),
                           })
-                        : t('{n} new chapters · up to ch. {total}', {
-                            'n': n.unread,
-                            'total': n.total,
+                        : t('{n} new chapters · up to ch. {last} · {when}', {
+                            'n': n.fresh,
+                            'last': chapterNo(n.total, n.latestTitle),
+                            'when': shortDay(n.lastAdded ?? DateTime.now()),
                           }),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -309,7 +335,13 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final reading = _novels.where((n) => n.pointerOrd > 0).toList();
-    final fresh = _novels.where((n) => n.unread > 0).toList();
+    // What arrived in a check and hasn't been opened, newest arrival first
+    // (the unread backlog is the Library's).
+    final fresh = _novels.where((n) => n.fresh > 0).toList()
+      ..sort(
+        (a, b) =>
+            (b.lastAdded ?? DateTime(0)).compareTo(a.lastAdded ?? DateTime(0)),
+      );
     return SafeArea(
       bottom: false,
       child: ListView(
@@ -451,7 +483,7 @@ class _HomePageState extends State<HomePage> {
             )
           else
             SizedBox(
-              height: 116,
+              height: _cardInner() + 24,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: EdgeInsets.symmetric(horizontal: 22),
@@ -485,7 +517,7 @@ class _HomePageState extends State<HomePage> {
             Padding(
               padding: EdgeInsets.symmetric(horizontal: 22, vertical: 8),
               child: Text(
-                t('You are up to date with everything you follow.'),
+                t('Nothing new came out since the last check.'),
                 style: TextStyle(
                   fontSize: 13.5,
                   color: scheme.onSurfaceVariant,

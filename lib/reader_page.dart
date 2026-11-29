@@ -68,6 +68,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool _failed = false, _hasNext = false, _leaving = false, _sheetOpen = false;
   String _fontId = '1'; // one of readerFontIds
   String _to = 'pt'; // language the chapter is translated into
+  String _from = 'en'; // the source's language
+  // A translator is set up and the novel isn't already in [_to]: only then
+  // does the strip over the text offer translating.
+  bool _offerTranslation = false;
   bool _volumeKeys = true; // in Pages, the volume buttons turn the page
 
   // Top bar and translation strip: they float over the text. A tap on the
@@ -283,6 +287,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           await db.getSetting(autoTranslateKey) == '1' &&
           await db.getSetting(translatorKey) != 'off' &&
           (from == null || translatesSource(from, _to));
+      _from = from?.lang ?? 'en';
+      _offerTranslation =
+          (await db.getSetting(translatorKey) ?? 'off') != 'off' &&
+          (from == null || translatesSource(from, _to));
       if (!mounted) return;
       final themeIndex = readerPalettes.indexWhere((p) => p.label == theme);
       setState(() {
@@ -344,7 +352,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           _error = switch (e) {
             SourceMissing() => t(
               'This novel has no source: only chapters already downloaded open. '
-              'Add the source again in Settings → Sources.',
+              'Add the source again in Profile → Sources.',
             ),
             FetchException(:final message) =>
               '${t('{name} did not respond', {'name': name})}\n$message',
@@ -774,7 +782,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      '${t('Ch. {n}', {'n': c.ord})} · ${c.title}',
+                      c.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -862,16 +870,25 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             borderRadius: BorderRadius.circular(radius),
             border: Border.all(color: on ? accent : p.line),
           );
-          Widget row(String label, Widget control) => Row(
+          // [note]: the current choice by name, when the control only
+          // shows it (the fonts are all "Aa").
+          Widget row(String label, Widget control, {String? note}) => Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w500,
-                  color: p.fg,
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w500,
+                      color: p.fg,
+                    ),
+                  ),
+                  if (note != null)
+                    Text(note, style: TextStyle(fontSize: 12, color: p.mute)),
+                ],
               ),
               control,
             ],
@@ -1057,6 +1074,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         ],
                       ],
                     ),
+                    note:
+                        readerFontNames[readerFontIds
+                            .indexOf(_fontId)
+                            .clamp(0, readerFontNames.length - 1)],
                   ),
                   SizedBox(height: 18),
                   row(
@@ -1116,7 +1137,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 ),
                               ),
                               Text(
-                                t('Original in English · machine translation'),
+                                t(
+                                  'Original in {language} · machine translation',
+                                  {'language': t(languageName(_from))},
+                                ),
                                 style: TextStyle(fontSize: 12.5, color: p.mute),
                               ),
                             ],
@@ -1283,7 +1307,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     style: TextStyle(fontSize: 12, color: p.mute),
                   ),
                   Text(
-                    '${t('Ch. {n}', {'n': widget.ord})}${chapter == null ? '' : ' · ${chapter.title}'}',
+                    chapter == null
+                        ? t('Ch. {n}', {'n': widget.ord})
+                        : chapter.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -1365,8 +1391,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 _translating
                     ? t('Translating…')
                     : _translated
-                    ? t('Translated from English')
-                    : t('Original in English'),
+                    ? t('Translated from {language}', {
+                        'language': t(languageName(_from)),
+                      })
+                    : t('Original in {language}', {
+                        'language': t(languageName(_from)),
+                      }),
                 style: TextStyle(fontSize: 12.5, color: p.mute),
               ),
             ),
@@ -1520,7 +1550,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ),
         SizedBox(height: 6),
         Text(
-          t('Chapter {n}', {'n': widget.ord}),
+          t('Chapter {n}', {'n': chapterNo(widget.ord, chapter.title)}),
           textAlign: TextAlign.center,
           style: GoogleFonts.instrumentSerif(
             fontSize: 52,
@@ -1571,7 +1601,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${t('Ch. {n}', {'n': next.ord})} · ${next.title}',
+                        next.name,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -1651,7 +1681,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         if (next != null) ...[
           FilledButton.icon(
             icon: Icon(Symbols.play_arrow_rounded, size: 20),
-            label: Text(t('Read ch. {n}', {'n': next.ord})),
+            label: Text(
+              t('Read ch. {n}', {'n': chapterNo(next.ord, next.title)}),
+            ),
             onPressed: () => _go(next.ord),
           ),
           SizedBox(height: 8),
@@ -1816,48 +1848,58 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           right: 0,
           bottom: 0,
           child: IgnorePointer(
-            child: Container(
-              padding: EdgeInsets.fromLTRB(
-                28,
-                24,
-                28,
-                14 + MediaQuery.paddingOf(context).bottom,
-              ),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.bottomCenter,
-                  end: Alignment.topCenter,
-                  colors: [p.bg, p.bg, p.bg.withValues(alpha: 0)],
-                  stops: [0, .62, 1],
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // The text fades out above the footer; behind the percentage
+                // it is gone, so the two never overlap.
+                Container(
+                  height: 24,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.bottomCenter,
+                      end: Alignment.topCenter,
+                      colors: [p.bg, p.bg.withValues(alpha: 0)],
+                    ),
+                  ),
                 ),
-              ),
-              child: ValueListenableBuilder<double>(
-                valueListenable: _progress,
-                builder: (_, value, _) {
-                  if (!_showProgress) return SizedBox.shrink();
-                  return Column(
-                    children: [
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: Text(
-                          '${(value * 100).round()}%',
-                          style: TextStyle(fontSize: 12, color: p.mute),
-                        ),
-                      ),
-                      SizedBox(height: 8),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(1),
-                        child: LinearProgressIndicator(
-                          value: value,
-                          minHeight: 2,
-                          backgroundColor: p.line,
-                          color: accent,
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
+                Container(
+                  color: p.bg,
+                  padding: EdgeInsets.fromLTRB(
+                    28,
+                    0,
+                    28,
+                    14 + MediaQuery.paddingOf(context).bottom,
+                  ),
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: _progress,
+                    builder: (_, value, _) {
+                      if (!_showProgress) return SizedBox.shrink();
+                      return Column(
+                        children: [
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Text(
+                              '${(value * 100).round()}%',
+                              style: TextStyle(fontSize: 12, color: p.mute),
+                            ),
+                          ),
+                          SizedBox(height: 8),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(1),
+                            child: LinearProgressIndicator(
+                              value: value,
+                              minHeight: 2,
+                              backgroundColor: p.line,
+                              color: accent,
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -1925,7 +1967,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           children: [
                             _topBar(p, chapter),
                             if (chapter != null) ...[
-                              _translationStrip(p),
+                              if (_offerTranslation ||
+                                  chapter.translated != null)
+                                _translationStrip(p),
                               SizedBox(height: 6),
                             ],
                           ],

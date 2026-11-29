@@ -179,7 +179,7 @@ class _SettingsState extends State<SettingsPage> {
       'CONTENT AND PRIVACY',
       Symbols.tune_rounded,
       'Content and filters',
-      t('Novel languages'),
+      t('Reading languages'),
       () => const ContentPage(),
     ),
     (
@@ -1385,7 +1385,7 @@ class LegalPage extends StatelessWidget {
     ),
     (
       '4. Deleting everything',
-      'Settings → Advanced → Delete all data removes everything from this device.',
+      'Profile → Advanced → Delete all data removes everything from this device.',
     ),
   ];
 
@@ -1465,6 +1465,18 @@ class WhatsNewPage extends StatelessWidget {
 
   /// (version, date, items), from newest to oldest.
   static const releases = [
+    (
+      '1.1.2',
+      'Nov 29, 2026',
+      [
+        'Chapters go by the number the site gives them: no more "Ch. 445 · Chapter 449"',
+        'Webtoons in page mode fill the width instead of a thin strip',
+        'Large system fonts no longer cut the Library and the Home cards',
+        'Latest chapters shows what just came out, not everything unread',
+        'One notice when checks stop, instead of one on every cover',
+        'Clearer words: manga is called manga, unread is called unread',
+      ],
+    ),
     (
       '1.1.1',
       'Nov 29, 2026',

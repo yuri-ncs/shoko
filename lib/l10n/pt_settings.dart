@@ -36,7 +36,7 @@ const ptSettings = <String, String>{
   'Wi-Fi and automatic': 'Wi-Fi e automático',
   'Sources': 'Fontes',
   'Content and filters': 'Conteúdo e filtros',
-  'Novel languages': 'Idiomas das obras',
+  'Reading languages': 'Idiomas das obras',
   'Privacy and lock': 'Privacidade e bloqueio',
   'PIN, hidden categories': 'PIN, categorias ocultas',
   'Backup and restore': 'Backup e restauração',
@@ -149,8 +149,8 @@ const ptSettings = <String, String>{
   'Accounts, ads, usage analytics and automatic error reports.':
       'Conta, anúncios, análise de uso e envio automático de relatórios de erro.',
   '4. Deleting everything': '4. Apagar tudo',
-  'Settings → Advanced → Delete all data removes everything from this device.':
-      'Configurações → Avançado → Apagar todos os dados remove tudo deste aparelho.',
+  'Profile → Advanced → Delete all data removes everything from this device.':
+      'Perfil → Avançado → Apagar todos os dados remove tudo deste aparelho.',
   'Version 1.0 · updated on Nov 22, 2026':
       'Versão 1.0 · atualizado em 22 nov 2026',
   'Sample draft — the final text needs to be reviewed by a lawyer.':
@@ -170,6 +170,18 @@ const ptSettings = <String, String>{
   'Swipe the bottom bar to change tabs; a button back to the top of long lists':
       'Deslize a barra inferior para trocar de aba; um botão volta ao topo das listas longas',
   'Smoother scrolling everywhere': 'Rolagem mais suave em todo o app',
+  'Chapters go by the number the site gives them: no more "Ch. 445 · Chapter 449"':
+      'Os capítulos seguem o número do site: nada mais de "Cap. 445 · Chapter 449"',
+  'Webtoons in page mode fill the width instead of a thin strip':
+      'Webtoons no modo páginas ocupam a largura em vez de uma tira fina',
+  'Large system fonts no longer cut the Library and the Home cards':
+      'Fonte grande do sistema não corta mais a Biblioteca e os cards do Início',
+  'Latest chapters shows what just came out, not everything unread':
+      'Últimos capítulos mostra o que acabou de sair, não tudo que está sem ler',
+  'One notice when checks stop, instead of one on every cover':
+      'Um aviso só quando as checagens param, em vez de um em cada capa',
+  'Clearer words: manga is called manga, unread is called unread':
+      'Palavras mais claras: mangá se chama mangá, não lido se chama não lido',
   'Fixed: a novel page stayed black with missing-chapter detection on':
       'Corrigido: a página da obra ficava preta com a detecção de capítulos faltando ligada',
   'All settings gathered on one screen, with search':
@@ -396,8 +408,8 @@ const ptSettings = <String, String>{
       'Backup automático não pôde ser gravado',
   'Backup restored: {n} novel(s) added':
       'Backup restaurado: {n} obra(s) adicionada(s)',
-  'Backup restored: {n} novel(s) added and {s} script source(s) — check them in Settings → Sources':
-      'Backup restaurado: {n} obra(s) adicionada(s) e {s} fonte(s) de script — confira em Configurações → Fontes',
+  'Backup restored: {n} novel(s) added and {s} script source(s) — check them in Profile → Sources':
+      'Backup restaurado: {n} obra(s) adicionada(s) e {s} fonte(s) de script — confira em Perfil → Fontes',
   "That file isn't a Shoko backup": 'Esse arquivo não é um backup do Shoko',
   "Couldn't read the file": 'Não deu para ler o arquivo',
   'No backup yet': 'Nenhum backup ainda',

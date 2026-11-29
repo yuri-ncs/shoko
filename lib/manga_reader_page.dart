@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'checker.dart' show sourceOf;
+import 'db.dart' show chapterName, chapterNo;
 import 'l10n.dart';
 import 'main.dart' show db;
 import 'models.dart';
@@ -47,7 +48,7 @@ class MangaReaderPage extends StatefulWidget {
 }
 
 class _MangaReaderState extends State<MangaReaderPage> {
-  String _novelTitle = '', _chapterTitle = '', _sourceId = '';
+  String _novelTitle = '', _chapterTitle = '', _nextTitle = '', _sourceId = '';
   List<MangaPage>? _pages;
   PagesSource? _source;
 
@@ -222,6 +223,7 @@ class _MangaReaderState extends State<MangaReaderPage> {
         _stored = stored;
         _pages = pages;
         _hasNext = next != null;
+        _nextTitle = next?.title ?? '';
         _resumeAt = saved > 0 && saved <= 1 ? saved : 0;
         _paged = paged;
         _rtl = rtl;
@@ -256,7 +258,7 @@ class _MangaReaderState extends State<MangaReaderPage> {
         () => _error = switch (e) {
           SourceMissing() => t(
             'This novel has no source: only chapters already downloaded open. '
-            'Add the source again in Settings → Sources.',
+            'Add the source again in Profile → Sources.',
           ),
           FetchException(:final message) => message,
           ParseException(:final message) => message,
@@ -333,9 +335,10 @@ class _MangaReaderState extends State<MangaReaderPage> {
     if (bytes != null) {
       return Image.memory(
         bytes,
-        // The strip fills the width; a page on its own fits the screen.
-        width: _paged ? null : double.infinity,
-        fit: _paged ? BoxFit.contain : BoxFit.fitWidth,
+        // Always the screen's width: a page taller than the screen (a webtoon
+        // strip) scrolls instead of shrinking to a thin column.
+        width: double.infinity,
+        fit: BoxFit.fitWidth,
         gaplessPlayback: true,
         // Decoded at the screen's width: a page scanned large doesn't cost its
         // full size in memory.
@@ -426,7 +429,7 @@ class _MangaReaderState extends State<MangaReaderPage> {
         ),
         const SizedBox(height: 6),
         Text(
-          t('Chapter {n}', {'n': widget.ord}),
+          t('Chapter {n}', {'n': chapterNo(widget.ord, _chapterTitle)}),
           textAlign: TextAlign.center,
           style: GoogleFonts.instrumentSerif(
             fontSize: 44,
@@ -438,7 +441,9 @@ class _MangaReaderState extends State<MangaReaderPage> {
         if (_hasNext) ...[
           FilledButton.icon(
             icon: const Icon(Symbols.play_arrow_rounded, size: 20),
-            label: Text(t('Read ch. {n}', {'n': widget.ord + 1})),
+            label: Text(
+              t('Read ch. {n}', {'n': chapterNo(widget.ord + 1, _nextTitle)}),
+            ),
             onPressed: () => _go(widget.ord + 1),
           ),
           const SizedBox(height: 8),
@@ -490,7 +495,7 @@ class _MangaReaderState extends State<MangaReaderPage> {
                 style: const TextStyle(fontSize: 12, color: Color(0x99F2EDE4)),
               ),
               Text(
-                '${t('Ch. {n}', {'n': widget.ord})}${_chapterTitle.isEmpty ? '' : ' · $_chapterTitle'}',
+                chapterName(widget.ord, _chapterTitle),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -591,7 +596,9 @@ class _MangaReaderState extends State<MangaReaderPage> {
                                   setState(() => _zoomed = zoomed);
                                 }
                               },
-                              child: Center(child: _page(i)),
+                              child: Center(
+                                child: SingleChildScrollView(child: _page(i)),
+                              ),
                             )
                           : Center(child: SingleChildScrollView(child: _end())),
                     )

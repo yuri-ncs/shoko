@@ -345,7 +345,7 @@ class _UpdatesPageState extends State<UpdatesPage> {
               padding: EdgeInsets.fromLTRB(22, 20, 22, 0),
               child: Text(
                 t(
-                  'In the Library, pull down to update the category on screen. The automatic check runs on its own; the interval is in Settings → Library.',
+                  'In the Library, pull down to update the category on screen. The automatic check runs on its own; the interval is in Profile → Library.',
                 ),
                 style: TextStyle(fontSize: 12.5, height: 1.5, color: shokoDim),
               ),

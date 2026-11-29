@@ -244,7 +244,7 @@ Future<SourceResults> searchOne(Source source, String query) async {
   }
 }
 
-/// "Novel languages" (screen 48): the languages whose sources are included
+/// "Reading languages" (screen 48): the languages whose sources are included
 /// in search and in Explore. No setting = all.
 const contentLangsKey = 'content_langs';
 
