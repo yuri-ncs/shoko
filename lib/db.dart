@@ -1024,12 +1024,73 @@ LIMIT 1''',
     return rows.map(ChapterRow.fromMap).toList();
   }
 
-  /// (number, title) of up to [limit] chapters from number [from] on, in
-  /// reading order: what the gap detector needs, without the whole list.
+  /// The chapters that list filter [filter] keeps (0 all, 1 unread,
+  /// 2 downloaded, 3 favorites: the novel page's tabs), as the SQL after FROM
+  /// and its arguments. Unread follows [NovelRow.isRead]: a chapter without
+  /// its own progress goes by the reading point.
+  static (String, List<Object?>) _kept(int novelId, int filter) => (
+    'chapters, (SELECT pointer_ord AS po, pointer_done AS pd, '
+        'pointer_offset AS pf FROM novels WHERE id = ?) '
+        'WHERE novel_id = ? ${switch (filter) {
+          1 => 'AND CASE WHEN progress IS NULL '
+              'THEN NOT (ord < po OR (ord = po AND (pd = 1 OR pf = 1))) '
+              'ELSE progress < 1 END',
+          2 => 'AND size IS NOT NULL',
+          3 => 'AND bookmarked = 1',
+          _ => '',
+        }}',
+    [novelId, novelId],
+  );
+
+  /// How many chapters filter [filter] keeps (see [_kept]).
+  Future<int> chapterCount(int novelId, {int filter = 0}) async {
+    final (from, args) = _kept(novelId, filter);
+    final rows = await _db.rawQuery('SELECT COUNT(*) AS n FROM $from', args);
+    return rows.first['n'] as int;
+  }
+
+  /// [limit] chapters from position [offset] of the list that filter [filter]
+  /// keeps, newest first or ([desc] false) oldest first: one page of a list
+  /// too long to read whole.
+  Future<List<ChapterRow>> chapterPage(
+    int novelId, {
+    int filter = 0,
+    bool desc = true,
+    required int offset,
+    required int limit,
+  }) async {
+    final (from, args) = _kept(novelId, filter);
+    final rows = await _db.rawQuery(
+      'SELECT ${_listColumns.join(', ')} FROM $from '
+      'ORDER BY ord ${desc ? 'DESC' : ''} LIMIT ? OFFSET ?',
+      [...args, limit, offset],
+    );
+    return rows.map(ChapterRow.fromMap).toList();
+  }
+
+  /// Where chapter [ord] is in that list: how many chapters it keeps before
+  /// it (also when [ord] itself is filtered out).
+  Future<int> chapterPosition(
+    int novelId,
+    int ord, {
+    int filter = 0,
+    bool desc = true,
+  }) async {
+    final (from, args) = _kept(novelId, filter);
+    final rows = await _db.rawQuery(
+      'SELECT COUNT(*) AS n FROM $from AND ord ${desc ? '>' : '<'} ?',
+      [...args, ord],
+    );
+    return rows.first['n'] as int;
+  }
+
+  /// (number, title) of up to [limit] chapters (null: all) from number [from]
+  /// on, in reading order: what the gap detector needs, without the rest of
+  /// each row.
   Future<List<(int, String)>> chapterTitles(
     int novelId, {
     required int from,
-    int limit = 500,
+    int? limit = 500,
   }) async {
     final rows = await _db.query(
       'chapters',

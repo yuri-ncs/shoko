@@ -80,4 +80,28 @@ void main() {
       isEmpty,
     );
   });
+
+  test('gap rows sit between the two chapters around them, either order', () {
+    final list = chapters(['Ch 1', 'Ch 2', 'Ch 5', 'Ch 6', 'Ch 9']);
+    final placed = placedGaps(list);
+    expect(
+      [for (final (g, at) in placed) (g.from, g.to, at)],
+      [(3, 4, 2), (7, 8, 4)],
+    );
+    // The rows as the novel page builds them: a gap, or the chapter at the
+    // row minus the gaps above it.
+    List<String> rows(bool desc) {
+      final gaps = gapRows(placed, list.length, desc: desc);
+      final ords = [for (final (o, _) in desc ? list.reversed : list) o];
+      return [
+        for (var i = 0; i < list.length + gaps.length; i++)
+          gaps[i] != null
+              ? '${gaps[i]!.from}-${gaps[i]!.to}'
+              : '${ords[i - gaps.keys.where((at) => at < i).length]}',
+      ];
+    }
+
+    expect(rows(true), ['5', '7-8', '4', '3', '3-4', '2', '1']);
+    expect(rows(false), ['1', '2', '3-4', '3', '4', '7-8', '5']);
+  });
 }

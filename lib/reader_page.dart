@@ -5,6 +5,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import 'chapter_window.dart';
 import 'checker.dart' show downloadAllowed, sourceOf, translatesSource;
 import 'source.dart' show SourceMissing;
 import 'manga_reader_page.dart';
@@ -735,13 +736,19 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _window.invokeMethod<void>('volumeKeys', on).catchError((_) {});
   }
 
-  /// Chapter list, opened by tapping the title: jumps to any chapter.
+  /// Chapter list, opened by tapping the title: jumps to any chapter. Read
+  /// by pages, around the chapter open: a novel can have thousands.
   Future<void> _chapterList() async {
-    final all = (await db.chapters(widget.novelId)).reversed.toList();
-    if (!mounted) return;
+    final all = ChapterWindow(db, widget.novelId, desc: false);
+    final at = await db.chapterPosition(
+      widget.novelId,
+      widget.ord,
+      desc: false,
+    );
+    await all.reload(around: [at - 3, at + 20]);
+    if (!mounted) return all.dispose();
     final p = _p;
     const extent = 52.0;
-    final at = all.indexWhere((c) => c.ord == widget.ord);
     final list = ScrollController(
       initialScrollOffset: at < 3 ? 0 : (at - 3) * extent,
     );
@@ -750,37 +757,42 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       sheetAnimationStyle: shokoSheetMotion,
       backgroundColor: p.sheet,
       builder: (ctx) => SafeArea(
-        child: ListView.builder(
-          controller: list,
-          itemExtent: extent,
-          itemCount: all.length,
-          itemBuilder: (_, i) {
-            final c = all[i];
-            final here = c.ord == widget.ord;
-            return InkWell(
-              onTap: () => Navigator.pop(ctx, c.ord),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 22),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    '${t('Ch. {n}', {'n': c.ord})} · ${c.title}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: here ? FontWeight.w700 : FontWeight.w400,
-                      color: here ? p.acc : p.fg,
+        child: ListenableBuilder(
+          listenable: all,
+          builder: (_, _) => ListView.builder(
+            controller: list,
+            itemExtent: extent,
+            itemCount: all.count,
+            itemBuilder: (_, i) {
+              final c = all.at(i);
+              if (c == null) return const SizedBox.shrink();
+              final here = c.ord == widget.ord;
+              return InkWell(
+                onTap: () => Navigator.pop(ctx, c.ord),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 22),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '${t('Ch. {n}', {'n': c.ord})} · ${c.title}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: here ? FontWeight.w700 : FontWeight.w400,
+                        color: here ? p.acc : p.fg,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );
     list.dispose();
+    all.dispose();
     if (ord != null && ord != widget.ord) _go(ord);
   }
 

@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:isolate';
 
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'chapter_window.dart';
 import 'checker.dart'
     show
         chaptersArrived,
@@ -114,16 +116,6 @@ String _when(DateTime at) {
   return '${at.day} ${t(months[at.month - 1])}';
 }
 
-/// [list] (newest first) with the chapters of [piece] in their places: a
-/// chapter of the piece replaces the one with its number.
-List<ChapterRow> placePiece(List<ChapterRow> list, List<ChapterRow> piece) {
-  final byOrd = {
-    for (final c in list) c.ord: c,
-    for (final c in piece) c.ord: c,
-  };
-  return byOrd.values.toList()..sort((a, b) => b.ord.compareTo(a.ord));
-}
-
 class NovelPage extends StatefulWidget {
   final int novelId;
   const NovelPage({super.key, required this.novelId});
@@ -135,24 +127,38 @@ class NovelPage extends StatefulWidget {
 class _NovelPageState extends State<NovelPage> with RouteAware {
   bool _more = false; // synopsis expanded
   NovelRow? _novel;
-  List<ChapterRow> _chapters = []; // newest first, as the database returns it
-  Map<int, Gap> _gaps = {}; // ord of the chapter after the gap -> gap
-  bool _downloading = false, _desc = true;
+  ChapterRow? _current; // the chapter at the reading point
+  bool _downloading = false;
   final _scroll = ScrollController();
 
   /// List filter: 0 all, 1 unread, 2 downloaded, 3 favorites. Remembered per
   /// novel until the app closes.
   static final _filters = <int, int>{};
-  late int _filter = _filters[widget.novelId] ?? 0;
 
-  /// What the list shows, in order: a [ChapterRow] or a [Gap] per row.
-  List<Object> _entries = const [];
+  /// The list, read by pages: its filter and order are the page's own.
+  late final _window = ChapterWindow(
+    db,
+    widget.novelId,
+    filter: _filters[widget.novelId] ?? 0,
+  )..addListener(_changed);
+  int get _filter => _window.filter;
+  bool get _desc => _window.desc;
+
+  /// The last row built: where the screen is, for what a reload reads first.
+  int _seen = 0;
+  List<int> get _onScreen => [_seen - 50, _seen];
+
+  /// Gaps in the numbering, each with the position (in reading order) of the
+  /// chapter after it, and the chapter count they were found for.
+  List<(Gap, int)> _gaps = const [];
+  int? _gapsTotal;
+
   final _headerKey = GlobalKey();
   double _headerHeight = 0;
 
   /// Chapters checked in the selection (by number) and the last one tapped,
   /// which is where a range selection starts from.
-  final _picked = <int>{};
+  final _picked = <int, ChapterRow>{};
   int? _anchor;
 
   @override
@@ -160,6 +166,10 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
     super.initState();
     _load();
     chaptersArrived.addListener(_onArrived);
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -178,60 +188,56 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
   void dispose() {
     pageRoutes.unsubscribe(this);
     chaptersArrived.removeListener(_onArrived);
+    _window.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
-  /// A piece of a chapter list was stored: only its chapters are read and put
-  /// in place, with the novel's counts. Reading the whole list again, on a
-  /// novel with thousands of chapters, was felt every few seconds. The whole
-  /// list is read when the first piece comes and when the list ends, which
-  /// also brings the gaps up to date.
+  /// A piece of a chapter list was stored: counts and the rows on screen are
+  /// read again, which is cheap now that the list is read by pages.
   void _onArrived() {
-    final (id, _, first, length) = chaptersArrived.value;
-    if (id != widget.novelId) return;
-    if (_chapters.isEmpty || length == 0) {
-      _load();
-    } else {
-      _placePiece(first, length);
-    }
+    if (chaptersArrived.value.$1 == widget.novelId) _load();
   }
 
-  Future<void> _placePiece(int first, int length) async {
-    final piece = await db.chaptersBetween(
-      widget.novelId,
-      first,
-      first + length,
-    );
-    final novel = await db.novel(widget.novelId);
-    if (!mounted || piece.isEmpty) return;
-    setState(() {
-      _novel = novel ?? _novel;
-      _chapters = placePiece(_chapters, piece);
-    });
-  }
-
+  /// Reads the novel, the count and the rows on screen. The gaps are found
+  /// again only when the number of chapters changed, and not while the list
+  /// is still arriving: that reads every title.
   Future<void> _load() async {
-    final novel = await db.novel(widget.novelId);
-    final chapters = await db.chapters(widget.novelId);
+    final id = widget.novelId;
+    final novel = await db.novel(id);
     final detect = await db.getSetting(detectGapsKey) == '1';
     final desc = await db.getSetting(chaptersDescKey) != '0';
+    final current = novel == null
+        ? null
+        : (await db.chaptersBetween(
+            id,
+            novel.pointerOrd,
+            novel.pointerOrd + 1,
+          )).firstOrNull;
+    var gaps = _gaps, total = _gapsTotal;
+    if (!detect || novel == null) {
+      (gaps, total) = (const [], null);
+    } else if (total != novel.total && !chaptersLoading.value.contains(id)) {
+      final titles = await db.chapterTitles(id, from: 0, limit: null);
+      gaps = await Isolate.run(() => placedGaps(titles));
+      total = titles.length;
+    }
+    _window.desc = desc;
+    await _window.reload(around: _onScreen);
     if (!mounted) return;
     setState(() {
-      _desc = desc;
       _novel = novel;
-      _chapters = chapters;
-      // Detection reads in reading order.
-      _gaps = detect
-          ? {
-              for (final g in findGaps(
-                chapters.reversed.map((c) => (c.ord, c.title)),
-              ))
-                g.beforeOrd: g,
-            }
-          : {};
+      _current = current;
+      _gaps = gaps;
+      _gapsTotal = total;
     });
   }
+
+  /// Gap rows by list position: only in the whole list, and only while the
+  /// gaps found are for the list as it is.
+  Map<int, Gap> _gapRows() => _filter == 0 && _gapsTotal == _window.count
+      ? gapRows(_gaps, _window.count, desc: _desc)
+      : const {};
 
   /// Pull to refresh: checks this novel's source for new chapters.
   Future<void> _refresh({bool retried = false}) async {
@@ -379,22 +385,28 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
   };
 
   /// Long press: checks the chapter; with selection open, checks from the last
-  /// one tapped to this one (a whole range at once).
-  void _pick(int ord, {bool range = false}) => setState(() {
-    final from = _anchor;
-    if (range && from != null && from != ord) {
-      final lo = from < ord ? from : ord, hi = from < ord ? ord : from;
-      final novel = _novel!;
-      _picked.addAll([
-        for (final c in _chapters)
-          if (c.ord >= lo && c.ord <= hi && _shown(novel, c)) c.ord,
-      ]);
-    } else if (!_picked.remove(ord)) {
-      _picked.add(ord);
+  /// one tapped to this one (a whole range at once, read from the database:
+  /// most of it is off screen).
+  Future<void> _pick(ChapterRow c, {bool range = false}) async {
+    final from = _anchor, novel = _novel!;
+    if (range && from != null && from != c.ord) {
+      final lo = from < c.ord ? from : c.ord, hi = from < c.ord ? c.ord : from;
+      final rows = await db.chaptersBetween(widget.novelId, lo, hi + 1);
+      if (!mounted) return;
+      setState(() {
+        _picked.addAll({
+          for (final r in rows)
+            if (_shown(novel, r)) r.ord: r,
+        });
+        _anchor = c.ord;
+      });
+      return;
     }
-    _anchor = ord;
-    if (_picked.isEmpty) _anchor = null;
-  });
+    setState(() {
+      if (_picked.remove(c.ord) == null) _picked[c.ord] = c;
+      _anchor = _picked.isEmpty ? null : c.ord;
+    });
+  }
 
   void _clearPicked() => setState(() {
     _picked.clear();
@@ -409,21 +421,20 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
   /// "Read to here": the reading point moves to the checked chapter; earlier
   /// ones count as read, later ones go back to unread.
   Future<void> _readUpTo() async {
-    await db.setPointer(widget.novelId, _picked.single);
+    await db.setPointer(widget.novelId, _picked.keys.single);
     _clearPicked();
     await _load();
   }
 
   /// Are all the checked chapters read? Then the action marks them unread.
-  bool _pickedRead(NovelRow novel) =>
-      _chapters.where((c) => _picked.contains(c.ord)).every(novel.isRead);
+  bool _pickedRead(NovelRow novel) => _picked.values.every(novel.isRead);
 
   Future<void> _markPicked() async {
     final novel = _novel;
     if (novel == null) return;
     await db.markChapters(
       widget.novelId,
-      _picked.toList(),
+      _picked.keys.toList(),
       read: !_pickedRead(novel),
     );
     _clearPicked();
@@ -431,11 +442,9 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
   }
 
   Future<void> _bookmarkPicked() async {
-    final ords = _picked.toList();
+    final ords = _picked.keys.toList();
     // All favorites already = the tap removes; otherwise, favorites the rest.
-    final all = _chapters
-        .where((c) => _picked.contains(c.ord))
-        .every((c) => c.bookmarked);
+    final all = _picked.values.every((c) => c.bookmarked);
     await db.setBookmarked(widget.novelId, ords, !all);
     _clearPicked();
     await _load();
@@ -447,7 +456,7 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
     if (sourceRegistry.byId(novel.source) == null) {
       return _say(t('Novel without a source: nowhere to download from'));
     }
-    final ords = _picked.toSet();
+    final ords = _picked.keys.toSet();
     _clearPicked();
     setState(() => _downloading = true);
     final allowed = await downloadAllowed(db);
@@ -491,7 +500,7 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
       ),
     );
     if (ok != true) return;
-    final n = await db.clearContentOf(widget.novelId, _picked.toList());
+    final n = await db.clearContentOf(widget.novelId, _picked.keys.toList());
     _clearPicked();
     await _load();
     _say(
@@ -503,22 +512,27 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
     );
   }
 
-  /// Scrolls the list to chapter [ord], or to the closest one showing.
-  void _jumpTo(int ord) {
-    var best = -1, distance = 1 << 30;
-    for (final (i, e) in _entries.indexed) {
-      if (e is ChapterRow && (e.ord - ord).abs() < distance) {
-        best = i;
-        distance = (e.ord - ord).abs();
-      }
+  /// Scrolls the list to chapter [ord], or to the next one showing.
+  Future<void> _jumpTo(int ord) async {
+    var best = await db.chapterPosition(
+      widget.novelId,
+      ord,
+      filter: _filter,
+      desc: _desc,
+    );
+    final count = _window.count;
+    if (!mounted || count == 0 || !_scroll.hasClients) return;
+    best = best.clamp(0, count - 1);
+    final gaps = _gapRows();
+    for (final at in gaps.keys.toList()..sort()) {
+      if (at <= best) best++;
     }
-    if (best < 0 || !_scroll.hasClients) return;
     final pos = _scroll.position;
     // Every row has the same height (the list's prototype), so the total
     // length gives it: header + rows + the 40 of space at the end.
     final row =
         (pos.maxScrollExtent + pos.viewportDimension - _headerHeight - 40) /
-        _entries.length;
+        (count + gaps.length);
     _scroll.jumpTo(
       (_headerHeight + best * row - pos.viewportDimension * .3).clamp(
         0.0,
@@ -637,7 +651,7 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
                   child: Text(
                     _picked.length == 1
                         ? t('Ch. {n} · hold another to select the range', {
-                            'n': _picked.single,
+                            'n': _picked.keys.single,
                           })
                         : t('{n} chapters', {'n': _picked.length}),
                     maxLines: 1,
@@ -733,10 +747,8 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
 
   Widget _header(NovelRow novel) {
     final scheme = Theme.of(context).colorScheme;
-    final current = _chapters
-        .where((c) => c.ord == novel.pointerOrd)
-        .firstOrNull;
-    final missing = _gaps.values.fold<int>(0, (a, g) => a + g.count);
+    final current = _current;
+    final missing = _gaps.fold<int>(0, (a, g) => a + g.$1.count);
     // While the list is still arriving, the number the source announced.
     final expected = chaptersExpected[novel.id] ?? 0;
     final total = expected > novel.total ? expected : novel.total;
@@ -925,7 +937,7 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
                               : t('Continue · ch. {n}', {'n': current.ord}),
                           overflow: TextOverflow.ellipsis,
                         ),
-                        onPressed: _chapters.isEmpty
+                        onPressed: novel.total == 0
                             ? null
                             : () => _read(current?.ord ?? 1),
                       ),
@@ -1120,7 +1132,7 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
                               ),
                             ),
                             Text(
-                              '${_gaps.values.take(3).map(_range).join(', ')}'
+                              '${_gaps.take(3).map((g) => _range(g.$1)).join(', ')}'
                               '${_gaps.length > 3 ? '…' : ''} · ${t('detected when updating')}',
                               style: TextStyle(
                                 fontSize: 12.5,
@@ -1168,8 +1180,9 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
                       ),
                       label: Text(_desc ? t('Newest') : t('Oldest')),
                       onPressed: () {
-                        setState(() => _desc = !_desc);
+                        _window.desc = !_desc;
                         db.setSetting(chaptersDescKey, _desc ? '1' : '0');
+                        _window.reload(around: _onScreen);
                       },
                     ),
                   ],
@@ -1206,7 +1219,10 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
                 child: SegBar(
                   [t('All'), t('Unread'), t('Downloaded'), t('Favorites')],
                   _filter,
-                  (i) => setState(() => _filter = _filters[widget.novelId] = i),
+                  (i) {
+                    _window.filter = _filters[widget.novelId] = i;
+                    _window.reload(around: _onScreen);
+                  },
                 ),
               ),
             ],
@@ -1263,10 +1279,10 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
     final scheme = Theme.of(context).colorScheme;
     final done = novel.progressOf(c);
     final read = done >= 1;
-    final picked = _picked.contains(c.ord);
+    final picked = _picked.containsKey(c.ord);
     return InkWell(
-      onTap: () => _picked.isEmpty ? _read(c.ord) : _pick(c.ord),
-      onLongPress: () => _pick(c.ord, range: _picked.isNotEmpty),
+      onTap: () => _picked.isEmpty ? _read(c.ord) : _pick(c),
+      onLongPress: () => _pick(c, range: _picked.isNotEmpty),
       child: Container(
         padding: EdgeInsets.fromLTRB(22, 12, 16, 12),
         decoration: BoxDecoration(
@@ -1381,21 +1397,22 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
     );
   }
 
+  /// Gives the list its row height.
+  static final _sample = ChapterRow.fromMap({
+    'id': 0,
+    'novel_id': 0,
+    'ord': 1,
+    'title': '',
+    'url': '',
+  });
+
   @override
   Widget build(BuildContext context) {
     final novel = _novel;
     if (novel == null) return Scaffold(body: SizedBox.shrink());
-    // Rows in the chosen order; the gap sits between the two chapters around it.
-    final entries = <Object>[];
-    for (final c in _desc ? _chapters : _chapters.reversed) {
-      if (!_shown(novel, c)) continue;
-      // With a filter, the list already has holes on purpose: gaps don't apply.
-      final gap = _filter == 0 ? _gaps[c.ord] : null;
-      if (gap != null && !_desc) entries.add(gap);
-      entries.add(c);
-      if (gap != null && _desc) entries.add(gap);
-    }
-    _entries = entries;
+    // With a filter, the list already has holes on purpose: gaps don't apply.
+    final gaps = _gapRows();
+    final rows = _window.count + gaps.length;
     // The header's height, kept for [_jumpTo] when it has scrolled away.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final h = _headerKey.currentContext?.size?.height;
@@ -1437,7 +1454,7 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
                           child: _header(novel),
                         ),
                       ),
-                      if (entries.isEmpty && _chapters.isNotEmpty)
+                      if (rows == 0 && novel.total > 0)
                         SliverToBoxAdapter(
                           child: Padding(
                             padding: EdgeInsets.fromLTRB(40, 36, 40, 0),
@@ -1448,16 +1465,23 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
                             ),
                           ),
                         )
-                      else if (entries.isNotEmpty)
+                      else if (rows > 0)
                         // Rows are built only as they come on screen (a novel can
-                        // have thousands), all with the height of a chapter row.
+                        // have thousands), all with the height of a chapter row;
+                        // a row whose page is still being read stays blank.
                         SliverPrototypeExtentList.builder(
-                          prototypeItem: _chapterRow(novel, _chapters.first),
-                          itemCount: entries.length,
-                          itemBuilder: (_, i) => switch (entries[i]) {
-                            Gap g => _gapRow(g),
-                            ChapterRow c => _chapterRow(novel, c),
-                            _ => SizedBox.shrink(),
+                          prototypeItem: _chapterRow(novel, _sample),
+                          itemCount: rows,
+                          itemBuilder: (_, i) {
+                            _seen = i;
+                            final gap = gaps[i];
+                            if (gap != null) return _gapRow(gap);
+                            final c = _window.at(
+                              i - gaps.keys.where((at) => at < i).length,
+                            );
+                            return c == null
+                                ? SizedBox.shrink()
+                                : _chapterRow(novel, c);
                           },
                         ),
                       SliverToBoxAdapter(child: SizedBox(height: 40)),

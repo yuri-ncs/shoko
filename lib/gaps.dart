@@ -39,3 +39,20 @@ List<Gap> findGaps(Iterable<(int ord, String title)> chapters) {
   }
   return gaps;
 }
+
+/// [findGaps], each gap with the position in [chapters] of the chapter right
+/// after it: what [gapRows] places them by.
+List<(Gap, int)> placedGaps(List<(int ord, String title)> chapters) {
+  final at = {for (final (i, (ord, _)) in chapters.indexed) ord: i};
+  return [for (final g in findGaps(chapters)) (g, at[g.beforeOrd]!)];
+}
+
+/// Where the gap rows go in a list of [n] chapters, newest first ([desc]) or
+/// oldest first: row -> gap. The gap sits between the two chapters around it.
+Map<int, Gap> gapRows(List<(Gap, int)> gaps, int n, {required bool desc}) {
+  final sorted = [...gaps]
+    ..sort((a, b) => desc ? b.$2.compareTo(a.$2) : a.$2.compareTo(b.$2));
+  return {
+    for (final (k, (g, at)) in sorted.indexed) (desc ? n - at : at) + k: g,
+  };
+}

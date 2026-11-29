@@ -5,7 +5,6 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shoko/db.dart';
-import 'package:shoko/novel_page.dart' show placePiece;
 import 'package:shoko/l10n.dart';
 import 'package:shoko/models.dart';
 import 'package:shoko/translator.dart';
@@ -94,16 +93,74 @@ void main() {
     },
   );
 
-  test('a piece of the list goes in its place, in any order', () async {
-    final all = await db.chapters(id); // 5..1
-    final list = all.where((c) => c.ord != 3 && c.ord != 4).toList();
-    final piece = await db.chaptersBetween(id, 3, 5); // 4, 3
-    expect(placePiece(list, piece).map((c) => c.ord), [5, 4, 3, 2, 1]);
-    // A chapter already there is replaced by the piece's.
-    await db.setBookmarked(id, [2], true);
-    final again = placePiece(all, await db.chaptersBetween(id, 2, 3));
-    expect(again.map((c) => c.ord), [5, 4, 3, 2, 1]);
-    expect(again.firstWhere((c) => c.ord == 2).bookmarked, isTrue);
+  test('the list read by pages keeps what the Dart rules keep', () async {
+    // The novel page's filters, as Dart reads them.
+    Future<void> same(String state) async {
+      final n = (await db.novel(id))!;
+      final all = await db.chapters(id); // newest first
+      for (final filter in [0, 1, 2, 3]) {
+        final kept = [
+          for (final c in all)
+            if (switch (filter) {
+              1 => !n.isRead(c),
+              2 => c.downloaded,
+              3 => c.bookmarked,
+              _ => true,
+            })
+              c.ord,
+        ];
+        final reason = '$state, filter $filter';
+        expect(
+          await db.chapterCount(id, filter: filter),
+          kept.length,
+          reason: reason,
+        );
+        for (final desc in [true, false]) {
+          final order = desc ? kept : kept.reversed.toList();
+          final page = await db.chapterPage(
+            id,
+            filter: filter,
+            desc: desc,
+            offset: 0,
+            limit: 100,
+          );
+          expect(page.map((c) => c.ord), order, reason: reason);
+          final second = await db.chapterPage(
+            id,
+            filter: filter,
+            desc: desc,
+            offset: 1,
+            limit: 2,
+          );
+          expect(
+            second.map((c) => c.ord),
+            order.skip(1).take(2),
+            reason: reason,
+          );
+          for (final ord in [1, 3, 5]) {
+            final before = order.takeWhile((o) => desc ? o > ord : o < ord);
+            expect(
+              await db.chapterPosition(id, ord, filter: filter, desc: desc),
+              before.length,
+              reason: '$reason, position of $ord',
+            );
+          }
+        }
+      }
+    }
+
+    await same('nothing read');
+    await db.openChapter(id, 2);
+    await db.saveScroll(id, 2, .6);
+    await db.openChapter(id, 4); // 2 at 60%, 3 jumped over
+    await db.markChapters(id, [1], read: true);
+    await db.setBookmarked(id, [2, 5], true);
+    await db.saveContent((await chapter(3)).id, 'text');
+    await same('read here and there');
+    await db.setPointer(id, 3); // every chapter by the reading point again
+    await same('read to here');
+    await db.finishChapter(id, 3);
+    await same('the reading point read to the end');
   });
 
   test('small reads: the newest chapter, a stretch, titles ahead', () async {

@@ -501,7 +501,7 @@ class _AdvancedState extends State<AdvancedPage> {
     var gaps = 0, works = 0;
     for (final n in await db.novels()) {
       final found = findGaps(
-        (await db.chapters(n.id)).map((c) => (c.ord, c.title)),
+        await db.chapterTitles(n.id, from: 0, limit: null),
       );
       if (found.isEmpty) continue;
       works++;
