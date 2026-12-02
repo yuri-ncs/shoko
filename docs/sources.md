@@ -6,7 +6,7 @@ which sites it uses. A complete, working example is in
 [`tool/sources-example/`](../tool/sources-example/).
 
 This guide is for whoever is going to write or maintain a source. If you only
-want to install one: Profile → Settings → Sources → Add source.
+want to install one: Profile → Sources → Add source.
 
 ## The contract
 

@@ -14,7 +14,7 @@ carries no site.
 ## How to test on the device
 
 **From a file (the simplest way):** copy `freewebnovel.js` to the phone. In
-the app: **Profile → Settings → Sources → Add source → Or pick a file from the
+the app: **Profile → Sources → Add source → Or pick a file from the
 device**, and select the `.js`. It describes itself in the
 `==ShokoSource==` header, so the `.json` is not needed. A source installed
 this way has no automatic updates (install the new file to change the
@@ -37,7 +37,7 @@ version).
 
    The tunnel shows an `https://….trycloudflare.com` address.
 
-In the app: **Profile → Settings → Sources → Add source**, paste
+In the app: **Profile → Sources → Add source**, paste
 `https://<your address>/shoko.json`, check the summary ("1 source · EN",
 `freewebnovel.com`) and tap **Add 1 source**.
 

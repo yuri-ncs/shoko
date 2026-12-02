@@ -1,8 +1,9 @@
 # Shoko
 
-A web novel reader for Android, built with Flutter. Shoko keeps a library of
-the novels you follow, reads them inside the app, tells you when a new chapter
-comes out, and does all of it on the phone: no account, no server, no sync.
+A web novel and manga reader for Android, built with Flutter. Shoko keeps a
+library of the novels and manga you follow, reads them inside the app, tells
+you when a new chapter comes out, and does all of it on the phone: no account,
+no server, no sync.
 
 The name is 書庫 (*shoko*), Japanese for "library stacks".
 
@@ -13,6 +14,8 @@ The name is 書庫 (*shoko*), Japanese for "library stacks".
   mode and hidden categories.
 - **Reader** — scroll or pages mode, themes, fonts and spacing, reading
   position saved as you go, automatic advance to the next chapter.
+- **Manga** — chapters made of pictures, read as a strip or page by page,
+  with zoom and downloads.
 - **New chapter alerts** — a periodic background check, rich notifications
   with actions, daily or weekly digest, quiet hours, and an in-app inbox.
 - **Offline** — chapters are downloaded ahead and stored one gzip file each;
@@ -36,7 +39,8 @@ The name is 書庫 (*shoko*), Japanese for "library stacks".
 
 Shoko ships with **no source**: the app carries no code for any site. A site
 comes from a script the reader installs, which registers four functions —
-`search`, `novel`, `chapters` and `chapter`. Scripts run in the app's own
+`search`, `novel`, `chapters` and `chapter` (a manga source registers `pages`
+instead of `chapter`). Scripts run in the app's own
 JavaScript engine (QuickJS) with a plain HTTP connection and a DOM written in
 JavaScript, as Mihon runs its extensions; a site that demands a browser check
 moves its source to an invisible WebView, where the check can be solved.
@@ -91,7 +95,7 @@ for real on a phone, without touching the installed Shoko's data.
 | Path | What is there |
 |---|---|
 | `lib/` | The app. Screens are the `*_page.dart` files; `db.dart` is the SQLite layer, `checker.dart` the background check and downloads, `script_source.dart` and `source_*.dart` the installable sources, `translator.dart` the translation, `l10n.dart` and `l10n/` the app languages. |
-| `test/` | Unit and widget tests, with fixtures of the scraped pages. |
+| `test/` | Unit and widget tests. Sources are tested with fake runners and made-up sites, not saved copies of real pages. |
 | `tool/` | Source scripts, the example source and the device probe. |
 | `docs/` | The sources guide, and the design specs and plans the app was built from. |
 | `design/` | The design guide and screen mockups the UI follows. |
