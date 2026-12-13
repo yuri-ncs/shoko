@@ -8,6 +8,7 @@ import 'checker.dart';
 import 'gaps.dart' show detectGapsKey;
 import 'l10n.dart';
 import 'main.dart' show db;
+import 'manga_settings.dart';
 import 'settings_widgets.dart';
 import 'shell.dart' show libraryChanged;
 import 'shelves.dart';
@@ -16,21 +17,17 @@ import 'translation_settings.dart';
 import 'translator.dart';
 
 // Keys for the new reader and library settings.
-const readerFollowAppKey = 'reader_follow_app',
-    readerMarginKey =
-        'reader_margin', // 0 narrow, 1 medium, 2 wide
-    readerJustifyKey = 'reader_justify',
-    readerProgressKey =
-        'reader_progress', // on by default
-    readerLineKey = 'line_height',
-    readerModeKey =
-        'reader_mode', // '0' scroll, '1' pages
-    readerHoldOriginalKey =
-        'reader_hold_original', // on by default
-    readerVolumeKeysKey =
-        'reader_volume_keys', // on by default; only acts in Pages
-    chaptersDescKey =
-        'chapters_desc'; // chapter list order; newest first by default
+const readerFollowAppKey = 'reader_follow_app', readerMarginKey = 'reader_margin', // 0 narrow, 1 medium, 2 wide
+readerJustifyKey = 'reader_justify', readerProgressKey = 'reader_progress', // on by default
+readerLineKey = 'line_height', readerModeKey = 'reader_mode', // '0' scroll, '1' pages
+readerHoldOriginalKey = 'reader_hold_original', // on by default
+readerVolumeKeysKey = 'reader_volume_keys', // on by default; only acts in Pages
+readerParagraphKey = 'reader_paragraph', // space between paragraphs: 0, 1 (default), 2
+readerIndentKey = 'reader_indent', // first-line indent: 0 (default), 1, 2
+readerScrollSpeedKey = 'reader_scroll_speed', // auto-scroll, index into readerScrollSpeeds
+readerBrightnessKey = 'reader_brightness', // 0.01 to 1; absent: the system's own
+readerWarmthKey = 'reader_warmth', // warm light, 0 (off) to 1
+chaptersDescKey = 'chapters_desc'; // chapter list order; newest first by default
 const libLayoutKey =
         'lib_layout', // 0 grid, 1 compact, 2 list
     libColsKey = 'lib_cols',
@@ -41,14 +38,180 @@ const libLayoutKey =
     libSortKey = 'lib_sort',
     addShelfKey = 'add_shelf'; // 'ask' or the category name
 
-// Manga reader: '0' strip (pages one under the other), '1' one page at a
-// time; right to left and taps on the sides are on by default.
-const mangaModeKey = 'manga_mode',
-    mangaRtlKey = 'manga_rtl',
-    mangaTapsKey = 'manga_taps';
-
 /// Side margins of the text in the reader, by [readerMarginKey].
 const readerMargins = [18.0, 28.0, 38.0];
+
+/// One paragraph of a chapter. The first-line indent is a gap before the
+/// first word, not spaces: copying the text brings none along.
+class ReaderParagraph extends StatelessWidget {
+  final String text;
+  final TextStyle style;
+  final double indent;
+  final bool justify;
+  const ReaderParagraph(
+    this.text, {
+    super.key,
+    required this.style,
+    this.indent = 0,
+    this.justify = false,
+  });
+
+  @override
+  Widget build(BuildContext context) => Text.rich(
+    TextSpan(
+      children: [
+        if (indent > 0) WidgetSpan(child: SizedBox(width: indent)),
+        TextSpan(text: text),
+      ],
+    ),
+    style: style,
+    textAlign: justify ? TextAlign.justify : TextAlign.start,
+  );
+}
+
+/// Space after each paragraph, in font sizes, by [readerParagraphKey].
+const readerParagraphGaps = [.4, .9, 1.5];
+
+/// First-line indent, in font sizes, by [readerIndentKey].
+const readerIndents = [0.0, 1.2, 2.4];
+
+/// Auto-scroll speeds, in lines of text per minute, by [readerScrollSpeedKey]:
+/// the same reading pace whatever the font size or spacing.
+const readerScrollSpeeds = [8, 12, 16, 20, 25, 30, 40];
+
+/// The colors offered for the owner's reader theme, background and text alike.
+/// Named, so a screen reader can say which one is chosen.
+const readerColorChoices = [
+  ('White', Color(0xFFFFFFFF)),
+  ('Paper', Color(0xFFF6F3ED)),
+  ('Sepia', Color(0xFFEFE3CB)),
+  ('Mint', Color(0xFFDDEBDF)),
+  ('Ice', Color(0xFFD5E0E2)),
+  ('Amber', Color(0xFFFFC66D)),
+  ('Gray', Color(0xFF8A8A8A)),
+  ('Slate', Color(0xFF2F3B45)),
+  ('Deep teal', Color(0xFF1D2A2E)),
+  ('Navy', Color(0xFF1B2333)),
+  ('Forest', Color(0xFF14241A)),
+  ('Coffee', Color(0xFF3A2E21)),
+  ('Charcoal', Color(0xFF222222)),
+  ('Black', Color(0xFF000000)),
+];
+
+/// The owner's reader theme: picks its background and text colors, showing
+/// the text on them and warning when the pair is hard to read. Saves as it
+/// goes.
+Future<void> editMineColors(BuildContext context) async {
+  final mine = readerThemes(
+    await db.getSetting(readerMineBgKey),
+    await db.getSetting(readerMineFgKey),
+  ).last;
+  var bg = mine.bg, fg = mine.fg;
+  if (!context.mounted) return;
+  await showModalBottomSheet<void>(
+    context: context,
+    sheetAnimationStyle: shokoSheetMotion,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: palette.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    ),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setSheet) {
+        final ratio = contrastRatio(bg, fg);
+        Widget swatches(Color chosen, String key, void Function(Color) pick) =>
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final (name, color) in readerColorChoices)
+                  Semantics(
+                    button: true,
+                    selected: color == chosen,
+                    label: t(name),
+                    child: GestureDetector(
+                      onTap: () {
+                        setSheet(() => pick(color));
+                        db.setSetting(key, '${color.toARGB32()}');
+                      },
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: color,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: color == chosen ? accent : palette.ink(.2),
+                            width: color == chosen ? 3 : 1,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+        return SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            22,
+            18,
+            22,
+            24 + MediaQuery.paddingOf(ctx).bottom,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(t('Your colors'), style: sectionTitle()),
+              const SizedBox(height: 14),
+              ExcludeSemantics(
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: bg,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: palette.ink(.12)),
+                  ),
+                  child: Text(
+                    t(
+                      'The water had gone down during the night, and for the first time in weeks Ilse could see the marble floor of the North Wing.',
+                    ),
+                    style: readerTextStyle(
+                      '1',
+                    ).copyWith(fontSize: 16, height: 1.6, color: fg),
+                  ),
+                ),
+              ),
+              if (ratio < 4.5) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Icon(Symbols.warning_rounded, size: 18, color: shokoDanger),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        t('Low contrast: hard to read'),
+                        style: TextStyle(fontSize: 13, color: shokoDanger),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 18),
+              Kicker(t('BACKGROUND')),
+              const SizedBox(height: 10),
+              swatches(bg, readerMineBgKey, (c) => bg = c),
+              const SizedBox(height: 18),
+              Kicker(t('TEXT')),
+              const SizedBox(height: 10),
+              swatches(fg, readerMineFgKey, (c) => fg = c),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+}
 
 const librarySorts = [
   'Last read',
@@ -78,7 +241,7 @@ class MangaReaderSettingsPage extends StatefulWidget {
 class _MangaReaderSettingsState extends State<MangaReaderSettingsPage>
     with Prefs {
   @override
-  List<String> get prefKeys => const [mangaModeKey, mangaRtlKey, mangaTapsKey];
+  List<String> get prefKeys => mangaReaderKeys;
 
   @override
   Widget build(BuildContext context) {
@@ -103,6 +266,13 @@ class _MangaReaderSettingsState extends State<MangaReaderSettingsPage>
               (i) => setPref(mangaRtlKey, i == 0 ? '1' : '0'),
             ),
             SettingRow(
+              Symbols.chrome_reader_mode_rounded,
+              t('Two-page spreads'),
+              subtitle: t('Use two pages in landscape or on tablets.'),
+              toggle: isOn(mangaSpreadsKey),
+              onToggle: (v) => setPref(mangaSpreadsKey, v ? '1' : '0'),
+            ),
+            SettingRow(
               Symbols.touch_app_rounded,
               t('Tap the sides to turn pages'),
               toggle: isOn(mangaTapsKey, fallback: true),
@@ -114,11 +284,22 @@ class _MangaReaderSettingsState extends State<MangaReaderSettingsPage>
       SettingNote(
         paged
             ? t(
-                'One page at a time. Pinch to zoom; while zoomed in, drag to look around. Tapping the middle hides or shows the bars.',
+                'Pinch to zoom and drag to look around. Tap the middle to hide or show the bars.',
               )
             : t(
                 'The pages one under the other, for webtoons and long chapters. Pinch to zoom.',
               ),
+      ),
+      GroupTitle(t('IMAGE ADJUSTMENTS')),
+      MangaImageControls(
+        settings: MangaImageSettings.fromPrefs(prefs),
+        onChanged: (key, value, persist) {
+          if (persist) {
+            setPref(key, value);
+          } else {
+            setState(() => prefs[key] = value);
+          }
+        },
       ),
     ]);
   }
@@ -151,16 +332,24 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
     translateToKey,
     autoTranslateKey,
     translatorKey,
+    readerMineBgKey,
+    readerMineFgKey,
+    readerParagraphKey,
+    readerIndentKey,
+    autoAdvanceKey,
   ];
 
   @override
   Widget build(BuildContext context) {
     final follow = isOn(readerFollowAppKey);
-    var theme = readerPalettes.indexWhere(
+    final themes = readerThemes(prefs[readerMineBgKey], prefs[readerMineFgKey]);
+    var theme = themes.indexWhere(
       (p) => p.label == pref(readerThemeKey, 'Dark'),
     );
     if (theme < 0) theme = 2;
     final shown = follow ? (palette.light ? 0 : 2) : theme;
+    final gap = (int.tryParse(pref(readerParagraphKey, '1')) ?? 1).clamp(0, 2);
+    final indent = (int.tryParse(pref(readerIndentKey, '0')) ?? 0).clamp(0, 2);
     final font = readerFontIds
         .indexOf(pref(readerSerifKey, '1'))
         .clamp(0, readerFontIds.length - 1);
@@ -179,7 +368,10 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
     final margin = (int.tryParse(pref(readerMarginKey, '1')) ?? 1).clamp(0, 2);
     final justify = isOn(readerJustifyKey);
     final translator = pref(translatorKey, 'off');
-    final pv = readerPalettes[shown];
+    final pv = themes[shown];
+    final style = readerTextStyle(
+      readerFontIds[font],
+    ).copyWith(fontSize: size, height: readerLineHeights[line], color: pv.fg);
     return _page(t('Novel reader'), [
       AnimatedContainer(
         duration: const Duration(milliseconds: 300),
@@ -193,16 +385,23 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
           borderRadius: BorderRadius.circular(18),
         ),
         child: ExcludeSemantics(
-          child: Text(
-            t(
-              'The water had gone down during the night, and for the first time in weeks Ilse could see the marble floor of the North Wing.',
-            ),
-            textAlign: justify ? TextAlign.justify : TextAlign.start,
-            style: readerTextStyle(readerFontIds[font]).copyWith(
-              fontSize: size,
-              height: readerLineHeights[line],
-              color: pv.fg,
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: size * readerParagraphGaps[gap],
+            children: [
+              for (final text in [
+                t(
+                  'The water had gone down during the night, and for the first time in weeks Ilse could see the marble floor of the North Wing.',
+                ),
+                t('Someone had left a lamp burning by the stairs.'),
+              ])
+                ReaderParagraph(
+                  text,
+                  style: style,
+                  indent: size * readerIndents[indent],
+                  justify: justify,
+                ),
+            ],
           ),
         ),
       ),
@@ -212,7 +411,7 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
         child: Row(
           spacing: 10,
           children: [
-            for (final (i, p) in readerPalettes.indexed)
+            for (final (i, p) in themes.indexed)
               Expanded(
                 child: Semantics(
                   button: true,
@@ -220,7 +419,10 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
                   label: t('{name} theme', {'name': p.name}),
                   child: Press(
                     child: GestureDetector(
-                      onTap: () => setPref(readerThemeKey, p.label),
+                      // Tapping "Mine" once more opens its colors.
+                      onTap: () => p.label == mineTheme && i == theme
+                          ? _editMine()
+                          : setPref(readerThemeKey, p.label),
                       child: AnimatedOpacity(
                         duration: const Duration(milliseconds: 200),
                         opacity: 1,
@@ -269,6 +471,12 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
       const SizedBox(height: 10),
       GroupCard(
         children: [
+          if (themes[theme].label == mineTheme && !follow)
+            SettingRow(
+              Symbols.palette_rounded,
+              t('Your colors'),
+              onTap: _editMine,
+            ),
           SettingRow(
             Symbols.contrast_rounded,
             t('Follow the app theme'),
@@ -347,6 +555,20 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
             (i) => setPref(readerLineKey, '${readerLineHeights[i]}'),
           ),
           SegRow(
+            Symbols.format_paragraph_rounded,
+            t('Space between paragraphs'),
+            [t('Tight'), t('Normal'), t('Loose')],
+            gap,
+            (i) => setPref(readerParagraphKey, '$i'),
+          ),
+          SegRow(
+            Symbols.format_indent_increase_rounded,
+            t('First-line indent'),
+            [t('Off'), t('Short'), t('Long')],
+            indent,
+            (i) => setPref(readerIndentKey, '$i'),
+          ),
+          SegRow(
             Symbols.width_normal_rounded,
             t('Margins'),
             [t('Narrow'), t('Medium'), t('Wide')],
@@ -370,6 +592,13 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
             [t('Scroll'), t('Pages')],
             isOn(readerModeKey) ? 1 : 0,
             (i) => setPref(readerModeKey, '$i'),
+          ),
+          SettingRow(
+            Symbols.fast_forward_rounded,
+            t('Advance automatically at the end'),
+            subtitle: t('Pulling up past the end opens the next chapter'),
+            toggle: isOn(autoAdvanceKey, fallback: true),
+            onToggle: (v) => setPref(autoAdvanceKey, v ? '1' : '0'),
           ),
           SettingRow(
             Symbols.light_mode_rounded,
@@ -428,6 +657,11 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
         ),
       ),
     ]);
+  }
+
+  Future<void> _editMine() async {
+    await editMineColors(context);
+    await loadPrefs();
   }
 
   Widget _step(String tip, double glyph, bool enabled, double next) =>
@@ -758,19 +992,16 @@ class _CategoriesState extends State<CategoriesPage> {
     ].any((s) => s.toLowerCase() == name.toLowerCase())) {
       return;
     }
-    await db.moveShelf(old, name);
-    if (_hidden.contains(old)) {
-      await setShelfHidden(db, old, false);
-      await setShelfHidden(db, name, true);
-    }
-    await _save([for (final s in _custom) s == old ? name : s]);
+    await db.renameShelf(old, name);
+    libraryChanged.value++;
+    await _load();
   }
 
   /// Deleting the category doesn't delete the novels: they go back to "Reading".
   Future<void> _delete(String name) async {
-    await db.moveShelf(name, defaultShelves.first);
-    await setShelfHidden(db, name, false);
-    await _save(_custom.where((s) => s != name).toList());
+    await db.renameShelf(name, null);
+    libraryChanged.value++;
+    await _load();
   }
 
   Widget _row(String name, {int? index}) {

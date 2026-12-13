@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,27 +13,21 @@ import 'checker.dart' show sourceOf;
 import 'db.dart' show chapterName, chapterNo;
 import 'l10n.dart';
 import 'main.dart' show db;
+import 'manga_image.dart';
+import 'manga_ocr.dart';
+import 'manga_settings.dart';
 import 'models.dart';
 import 'page_images.dart';
-import 'settings_pages.dart' show mangaModeKey, mangaRtlKey, mangaTapsKey;
+import 'reader_page.dart' show chapterOpened;
+import 'settings_widgets.dart' show pickOption;
 import 'shelves.dart' show anonymous;
 import 'source.dart';
 import 'shortcuts.dart';
-import 'sources.dart' show sourceOrigin;
+import 'sources.dart' show isLocalBook, sourceOrigin;
 import 'theme.dart';
+import 'translator.dart' show currentTranslator;
 import 'verify_page.dart';
 
-/// Reader for chapters made of pictures (manga, webtoon): the pages one under
-/// the other, in a continuous strip.
-///
-/// The source gives the list of pages; each picture is fetched when its page
-/// is about to show, the one being looked at first ([PageQueue]). A page that
-/// came without its picture's address has it looked up at that moment, so a
-/// site that works page by page costs a request per page seen, not per page
-/// of the chapter.
-///
-/// Settings → Manga reader can switch to one page at a time, right to left or
-/// left to right. Both modes zoom with a pinch.
 /// Paged mode: what a tap at [x] on a screen [width] wide does. The outer
 /// thirds turn the page (1 forward, -1 back, in reading order; right to left
 /// the story moves on to the left); the middle third gives 0.
@@ -39,6 +36,18 @@ int sideTurn(double x, double width, {required bool rtl}) {
   return (x < width / 3) == rtl ? 1 : -1;
 }
 
+bool mangaUsesSpread(Size viewport) =>
+    viewport.width > viewport.height || viewport.shortestSide >= 600;
+
+List<int> mangaSpread(int slot, int count, int perView, {bool rtl = false}) {
+  final start = slot * perView;
+  final stop = math.min(start + perView, count);
+  if (rtl) return [for (var i = stop - 1; i >= start; i--) i];
+  return [for (var i = start; i < stop; i++) i];
+}
+
+/// Displays downloaded or online pages as a strip, single pages, or spreads.
+/// [PageQueue] prioritizes the current view when loading the chapter's images.
 class MangaReaderPage extends StatefulWidget {
   final int novelId, ord;
   const MangaReaderPage({super.key, required this.novelId, required this.ord});
@@ -58,20 +67,34 @@ class _MangaReaderState extends State<MangaReaderPage>
   PageQueue? _queue;
   String? _error; // why the chapter didn't open
   bool _hasNext = false, _chrome = true, _leaving = false, _finished = false;
+  final _prefs = <String, String>{};
 
-  /// How many pictures stay in memory around the page being read.
-  static const _inMemory = 24;
+  static const _memoryBudget = 36 * 1024 * 1024;
+  int _memoryUsed = 0;
+  int _preload = 1;
+  (int, int) _onlineBudget = (2, 1);
+  StreamSubscription<List<ConnectivityResult>>? _network;
   final _bytes = <int, Uint8List>{};
   final _failed = <int, String>{}; // page -> why its picture didn't come
   int _lastWanted = 0;
 
   final _scroll = ScrollController();
   final _progress = ValueNotifier<double>(0);
+  final _stripViewport = GlobalKey();
+  final _stripItems = <int, GlobalKey>{};
+  bool _stripFocusScheduled = false;
 
-  /// One page at a time instead of the strip; [_at] is the page on screen.
-  bool _paged = false, _rtl = true, _taps = true, _zoomed = false;
+  /// The page index stays in reading order across direction and layout changes.
+  bool _paged = false,
+      _rtl = true,
+      _taps = true,
+      _zoomed = false,
+      _atEnd = false;
   PageController? _pager;
-  int _at = 0;
+  int _at = 0, _perView = 1;
+  int get _viewCount => ((_pages?.length ?? 0) + _perView - 1) ~/ _perView;
+  int get _viewAt => _atEnd ? _viewCount : _at ~/ _perView;
+  Size _viewport = Size.zero;
   final _zoom = TransformationController();
   double _resumeAt = 0;
   DateTime _savedAt = DateTime(0);
@@ -82,6 +105,13 @@ class _MangaReaderState extends State<MangaReaderPage>
     _scroll.addListener(_onScrolled);
     WidgetsBinding.instance.addObserver(this);
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _viewport = MediaQuery.sizeOf(context);
+    if (_paged) _syncPageLayout();
   }
 
   @override
@@ -100,6 +130,7 @@ class _MangaReaderState extends State<MangaReaderPage>
     updateShortcuts(db); // this work goes first on the app icon
     WidgetsBinding.instance.removeObserver(this);
     _queue?.close();
+    _network?.cancel();
     // Going to another chapter, the next reader starts before this one is
     // disposed of: the screen is its own by now.
     if (!_leaving) WakelockPlus.disable();
@@ -120,6 +151,12 @@ class _MangaReaderState extends State<MangaReaderPage>
     return max <= 0 ? null : (_scroll.offset / max).clamp(0.0, 1.0);
   }
 
+  double get _pagedProgress {
+    final count = _pages!.length;
+    final last = math.min(count - 1, (_viewAt + 1) * _perView - 1);
+    return count == 1 ? 1 : last / (count - 1);
+  }
+
   void _savePosition() {
     final f = _fraction;
     if (f == null || anonymous.value || _pages == null) return;
@@ -131,46 +168,97 @@ class _MangaReaderState extends State<MangaReaderPage>
     final f = _fraction;
     if (f == null) return;
     _progress.value = f;
-    // Which page is being looked at, by how far down the strip.
-    final pages = _pages;
-    if (pages != null) {
-      _lastWanted = (f * pages.length).floor().clamp(0, pages.length - 1);
-      _queue?.focusOn(_lastWanted);
-    }
+    _scheduleStripFocus();
     _reached(f);
+  }
+
+  void _scheduleStripFocus() {
+    if (_stripFocusScheduled) return;
+    _stripFocusScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _stripFocusScheduled = false;
+      if (!mounted) return;
+      final current = _visibleStripPage();
+      if (current != null) _focusOn(current);
+    });
+  }
+
+  int? _visibleStripPage() {
+    final viewport = _stripViewport.currentContext?.findRenderObject();
+    if (viewport is! RenderBox || !viewport.attached || !viewport.hasSize) {
+      return null;
+    }
+    final center = viewport.size.height / 2;
+    for (final MapEntry(:key, :value) in _stripItems.entries) {
+      final box = value.currentContext?.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize) continue;
+      final top = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
+      final bottom = box
+          .localToGlobal(Offset(0, box.size.height), ancestor: viewport)
+          .dy;
+      if (top <= center && bottom > center) return key;
+    }
+    return null;
+  }
+
+  void _focusOn(int index) {
+    _lastWanted = index;
+    _queue?.focusOn(index, visiblePages: _paged ? _perView : 1);
+    _trim();
   }
 
   /// Saves where the chapter is (every 3 s) and marks it read at its end:
   /// the bottom of the strip or the last page.
   void _reached(double f) {
     if (DateTime.now().difference(_savedAt).inSeconds >= 3) _savePosition();
-    if (!_finished && f >= .97 && !anonymous.value) {
+    final pagedEnd = _paged && _viewAt >= _viewCount - 1;
+    if (!_finished && (f >= .97 || pagedEnd) && !anonymous.value) {
       _finished = true;
       db.finishChapter(widget.novelId, widget.ord);
     }
   }
 
-  /// Paged mode: page [i] came on screen (the last index is the chapter's end).
+  void _syncPageLayout() {
+    final perView = _prefs[mangaSpreadsKey] == '1' && mangaUsesSpread(_viewport)
+        ? 2
+        : 1;
+    final old = _pager;
+    if (old != null && perView == _perView) return;
+    _perView = perView;
+    _pager = PageController(initialPage: _viewAt, keepPage: false);
+    if (old != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+      _zoom.value = Matrix4.identity();
+      _zoomed = false;
+    }
+    _updatePreload();
+    _focusOn(_at ~/ _perView * _perView);
+    _progress.value = _pagedProgress;
+  }
+
+  /// Paged mode: a page or spread came into view. The final slot holds the
+  /// chapter navigation.
   void _onPage(int i) {
     final pages = _pages;
     if (pages == null || pages.isEmpty) return;
-    _at = i.clamp(0, pages.length - 1);
-    _lastWanted = _at;
-    _queue?.focusOn(_at);
+    setState(() {
+      _atEnd = i == _viewCount;
+      _at = _atEnd ? pages.length - 1 : i * _perView;
+      _zoomed = false;
+    });
+    _focusOn(_at);
     _zoom.value = Matrix4.identity();
-    if (_zoomed) setState(() => _zoomed = false);
     final f = _fraction ?? 0;
-    _progress.value = f;
+    _progress.value = _pagedProgress;
     _reached(f);
   }
 
   /// Paged mode: one page forward ([step] 1) or back (-1), in reading order.
   void _turn(int step) {
     final pager = _pager;
-    final pages = _pages;
-    if (pager == null || pages == null || !pager.hasClients) return;
+    if (pager == null || !pager.hasClients) return;
     final to = (pager.page ?? 0).round() + step;
-    if (to < 0 || to > pages.length) return;
+    if (to < 0 || to > _viewCount) return;
     pager.animateToPage(
       to,
       duration: Duration(
@@ -184,7 +272,7 @@ class _MangaReaderState extends State<MangaReaderPage>
   /// mode); in the middle, or anywhere otherwise, it hides or shows the bars.
   void _onTap(TapUpDetails d) {
     final turn = _paged && _taps
-        ? sideTurn(d.localPosition.dx, context.size?.width ?? 0, rtl: _rtl)
+        ? sideTurn(d.localPosition.dx, _viewport.width, rtl: _rtl)
         : 0;
     turn == 0 ? setState(() => _chrome = !_chrome) : _turn(turn);
   }
@@ -210,21 +298,14 @@ class _MangaReaderState extends State<MangaReaderPage>
       final pages =
           stored?.map((_) => const MangaPage()).toList() ??
           await source!.pages(chapter.url);
+      if (pages.isEmpty) throw ParseException(t('This chapter has no pages'));
       final next = await db.chapter(widget.novelId, widget.ord + 1);
-      if (!anonymous.value) {
-        await db.openChapter(widget.novelId, widget.ord);
-        await db.addHistory(
-          widget.novelId,
-          widget.ord,
-          chapter.title,
-          DateTime.now(),
-        );
-      }
-      if (await db.getSetting(keepScreenOnKey) != '0') WakelockPlus.enable();
-      final paged = await db.getSetting(mangaModeKey) == '1';
-      final rtl = await db.getSetting(mangaRtlKey) != '0';
-      final taps = await db.getSetting(mangaTapsKey) != '0';
+      await chapterOpened(widget.novelId, widget.ord, chapter.title);
+      final prefs = await Future.wait(mangaReaderKeys.map(db.getSetting));
       if (!mounted) return;
+      for (final (index, value) in prefs.indexed) {
+        if (value != null) _prefs[mangaReaderKeys[index]] = value;
+      }
       final saved = novel.pointerOrd == widget.ord ? novel.pointerOffset : 0.0;
       setState(() {
         _novelTitle = novel.title;
@@ -235,27 +316,35 @@ class _MangaReaderState extends State<MangaReaderPage>
         _hasNext = next != null;
         _nextTitle = next?.title ?? '';
         _resumeAt = saved > 0 && saved <= 1 ? saved : 0;
-        _paged = paged;
-        _rtl = rtl;
-        _taps = taps;
-        _at = pages.isEmpty
-            ? 0
-            : (_resumeAt * (pages.length - 1)).round().clamp(
-                0,
-                pages.length - 1,
-              );
-        if (paged) _pager = PageController(initialPage: _at);
-        _queue = PageQueue(count: pages.length, load: _loadPage)
-          ..focusOn(paged ? _at : (_resumeAt * pages.length).floor());
+        _paged = _prefs[mangaModeKey] == '1';
+        _rtl = _prefs[mangaRtlKey] != '0';
+        _taps = _prefs[mangaTapsKey] != '0';
+        _at = (_resumeAt * (pages.length - 1)).round();
+        _queue = PageQueue(count: pages.length, load: _loadPage);
+        _updatePreload();
+        if (_paged) {
+          _syncPageLayout();
+        } else {
+          _focusOn(
+            math.min(pages.length - 1, (_resumeAt * pages.length).floor()),
+          );
+        }
+        if (!_paged) _progress.value = _resumeAt;
       });
-      // Back where it was left, by the measure the strip has before the
-      // pictures come (every page a placeholder of the same height).
-      if (_resumeAt > 0 && !paged) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!_scroll.hasClients) return;
-          _scroll.jumpTo(_resumeAt * _scroll.position.maxScrollExtent);
-        });
-      }
+      if (stored == null) unawaited(_watchNetwork());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_paged) {
+          _reached(_fraction ?? 0);
+        } else if (_scroll.hasClients) {
+          // Restore the strip position while every unloaded page is still
+          // represented by a placeholder of the same height.
+          if (_resumeAt > 0) {
+            _scroll.jumpTo(_resumeAt * _scroll.position.maxScrollExtent);
+          }
+          _scheduleStripFocus();
+        }
+      });
     } on Exception catch (e) {
       if (!mounted) return;
       if (e is FetchException && e.blocked && !retried) {
@@ -266,6 +355,9 @@ class _MangaReaderState extends State<MangaReaderPage>
       if (!mounted) return;
       setState(
         () => _error = switch (e) {
+          SourceMissing() when isLocalBook(_sourceId) => t(
+            'Import the original file again in Profile → Import a book.',
+          ),
           SourceMissing() => t(
             'This novel has no source: only chapters already downloaded open. '
             'Add the source again in Profile → Sources.',
@@ -276,6 +368,47 @@ class _MangaReaderState extends State<MangaReaderPage>
         },
       );
     }
+  }
+
+  Future<void> _watchNetwork() async {
+    final connectivity = Connectivity();
+    try {
+      final initial = await connectivity.checkConnectivity();
+      if (!mounted) return;
+      _networkChanged(initial);
+      _network = connectivity.onConnectivityChanged.listen(
+        _networkChanged,
+        onError: (Object _) {},
+      );
+    } on Exception {
+      // The conservative default is enough if network type is unavailable.
+    }
+  }
+
+  void _networkChanged(List<ConnectivityResult> connection) {
+    if (!mounted) return;
+    _onlineBudget = switch (connection) {
+      [ConnectivityResult.none] => (1, 0),
+      _
+          when connection.contains(ConnectivityResult.wifi) ||
+              connection.contains(ConnectivityResult.ethernet) =>
+        (3, 4),
+      _ => (2, 1),
+    };
+    _updatePreload();
+    _trim();
+  }
+
+  void _updatePreload() {
+    final (parallel, budget) = _stored != null ? (2, 4) : _onlineBudget;
+    final typical = _bytes.isEmpty
+        ? 1
+        : math.max(1, _memoryUsed ~/ _bytes.length);
+    _preload = math.min(
+      budget,
+      math.max(0, _memoryBudget ~/ typical - _perView),
+    );
+    _queue?.configure(parallel: parallel, ahead: _preload);
   }
 
   /// Fetches the picture of page [index]; looks its address up first when the
@@ -294,9 +427,12 @@ class _MangaReaderState extends State<MangaReaderPage>
       if (!mounted) return;
       setState(() {
         _bytes[index] = bytes;
+        _memoryUsed += bytes.lengthInBytes;
         _failed.remove(index);
-        _trim();
+        _updatePreload();
+        _trim(justLoaded: index);
       });
+      if (!_paged) _scheduleStripFocus();
     } on Exception catch (e) {
       if (!mounted) return;
       setState(
@@ -311,13 +447,24 @@ class _MangaReaderState extends State<MangaReaderPage>
 
   /// Lets go of the pictures farthest from the page being read: a long chapter
   /// doesn't stay whole in memory. They are on disk, and load again if wanted.
-  void _trim() {
-    while (_bytes.length > _inMemory) {
-      final far = _bytes.keys.reduce(
-        (a, b) => (a - _lastWanted).abs() >= (b - _lastWanted).abs() ? a : b,
-      );
-      _bytes.remove(far);
-      _queue?.forget(far);
+  void _trim({int? justLoaded}) {
+    if (_memoryUsed <= _memoryBudget && _bytes.length <= 24) return;
+    final keepThrough = _lastWanted + (_paged ? _perView : 1) + _preload;
+    final candidates =
+        _bytes.keys
+            .where(
+              (i) =>
+                  i != justLoaded && (i < _lastWanted - 1 || i >= keepThrough),
+            )
+            .toList()
+          ..sort(
+            (a, b) =>
+                (b - _lastWanted).abs().compareTo((a - _lastWanted).abs()),
+          );
+    for (final i in candidates) {
+      if (_memoryUsed <= _memoryBudget && _bytes.length <= 24) break;
+      _memoryUsed -= _bytes.remove(i)!.lengthInBytes;
+      _queue?.forget(i);
     }
   }
 
@@ -339,24 +486,98 @@ class _MangaReaderState extends State<MangaReaderPage>
     );
   }
 
-  Widget _page(int index) {
+  void _showImageControls() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      sheetAnimationStyle: shokoSheetMotion,
+      backgroundColor: palette.surface,
+      builder: (context) => StatefulBuilder(
+        builder: (context, updateSheet) => SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                GroupTitle(t('IMAGE ADJUSTMENTS')),
+                MangaImageControls(
+                  settings: MangaImageSettings.fromPrefs(_prefs),
+                  onChanged: (key, value, persist) {
+                    if (!mounted) return;
+                    setState(() => _prefs[key] = value);
+                    updateSheet(() {});
+                    if (persist) unawaited(db.setSetting(key, value));
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _translateVisiblePage() async {
+    final pages = _pages;
+    if (pages == null || _atEnd) return;
+    final visible = _paged
+        ? mangaSpread(_viewAt, pages.length, _perView)
+        : [_visibleStripPage() ?? _lastWanted];
+    final ready = visible.where(_bytes.containsKey).toList();
+    if (ready.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(t('Wait for the page image to load.'))),
+      );
+      return;
+    }
+    final selected = ready.length == 1
+        ? 0
+        : await pickOption(context, t('Translate page'), [
+            for (final i in ready) t('Page {n}', {'n': i + 1}),
+          ], -1);
+    if (selected == null || !mounted) return;
+    final index = ready[selected];
+    final bytes = _bytes[index];
+    if (bytes == null) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      sheetAnimationStyle: shokoSheetMotion,
+      backgroundColor: palette.surface,
+      builder: (_) => MangaOcrSheet(
+        pageNumber: index + 1,
+        bytes: bytes,
+        translator: () => currentTranslator(db, novelId: widget.novelId),
+      ),
+    );
+  }
+
+  Widget _page(
+    int index, {
+    bool half = false,
+    bool contain = false,
+    Alignment alignment = Alignment.center,
+  }) {
     _queue?.want(index);
     final bytes = _bytes[index];
     if (bytes != null) {
-      return Image.memory(
-        bytes,
-        // Always the screen's width: a page taller than the screen (a webtoon
-        // strip) scrolls instead of shrinking to a thin column.
-        width: double.infinity,
-        fit: BoxFit.fitWidth,
-        gaplessPlayback: true,
-        // Decoded at the screen's width: a page scanned large doesn't cost its
-        // full size in memory.
-        cacheWidth:
-            (MediaQuery.sizeOf(context).width *
-                    MediaQuery.devicePixelRatioOf(context))
-                .round(),
-        semanticLabel: t('Page {n}', {'n': index + 1}),
+      return MangaPicture(
+        bytes: bytes,
+        settings: MangaImageSettings.fromPrefs(_prefs),
+        fit: half || contain ? BoxFit.contain : BoxFit.fitWidth,
+        alignment: alignment,
+        cacheWidth: math.max(
+          1,
+          (_viewport.width *
+                  MediaQuery.devicePixelRatioOf(context) /
+                  (half ? 2 : 1))
+              .round(),
+        ),
+        label: t('Page {n}', {'n': index + 1}),
         errorBuilder: (_, _, _) => _placeholder(
           index,
           t('this page is not a picture the app can show'),
@@ -365,6 +586,90 @@ class _MangaReaderState extends State<MangaReaderPage>
     }
     return _placeholder(index, _failed[index]);
   }
+
+  Widget _pagedView(List<MangaPage> pages) => PageView.builder(
+    key: ObjectKey(_pager),
+    controller: _pager,
+    reverse: _rtl,
+    physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
+    onPageChanged: _onPage,
+    itemCount: _viewCount + 1,
+    itemBuilder: (_, slot) {
+      if (slot == _viewCount) {
+        return Center(child: SingleChildScrollView(child: _end()));
+      }
+      final indices = mangaSpread(slot, pages.length, _perView, rtl: _rtl);
+      final active = slot == _viewAt;
+      final Widget content;
+      if (indices.length == 2) {
+        content = Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          textDirection: TextDirection.ltr,
+          children: [
+            Expanded(
+              child: _page(
+                indices.first,
+                half: true,
+                alignment: Alignment.centerRight,
+              ),
+            ),
+            Expanded(
+              child: _page(
+                indices.last,
+                half: true,
+                alignment: Alignment.centerLeft,
+              ),
+            ),
+          ],
+        );
+      } else if (_perView == 2) {
+        content = SizedBox.expand(child: _page(indices.single, contain: true));
+      } else {
+        content = Center(
+          child: SingleChildScrollView(child: _page(indices.single)),
+        );
+      }
+      return InteractiveViewer(
+        transformationController: active ? _zoom : null,
+        maxScale: 4,
+        onInteractionEnd: active
+            ? (_) {
+                final zoomed = _zoom.value.getMaxScaleOnAxis() > 1.01;
+                if (zoomed != _zoomed) setState(() => _zoomed = zoomed);
+              }
+            : null,
+        child: content,
+      );
+    },
+  );
+
+  Widget _stripView(List<MangaPage> pages) =>
+      NotificationListener<ScrollUpdateNotification>(
+        onNotification: (n) {
+          if (n.dragDetails != null && (n.scrollDelta ?? 0) > 2 && _chrome) {
+            setState(() => _chrome = false);
+          }
+          return false;
+        },
+        child: SizedBox.expand(
+          key: _stripViewport,
+          child: InteractiveViewer(
+            maxScale: 4,
+            onInteractionEnd: (_) => _scheduleStripFocus(),
+            child: ListView.builder(
+              controller: _scroll,
+              padding: EdgeInsets.zero,
+              itemCount: pages.length + 1,
+              itemBuilder: (_, i) => i == pages.length
+                  ? _end()
+                  : KeyedSubtree(
+                      key: _stripItems.putIfAbsent(i, GlobalKey.new),
+                      child: _page(i),
+                    ),
+            ),
+          ),
+        ),
+      );
 
   /// Stands in for a page whose picture hasn't come: about a page's shape, so
   /// the strip has its length from the start.
@@ -517,6 +822,23 @@ class _MangaReaderState extends State<MangaReaderPage>
             ],
           ),
         ),
+        if (_pages != null) ...[
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(
+              Symbols.translate_rounded,
+              color: Color(0xFFF2EDE4),
+            ),
+            tooltip: t('Translate page'),
+            onPressed: _atEnd ? null : _translateVisiblePage,
+          ),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Symbols.tune_rounded, color: Color(0xFFF2EDE4)),
+            tooltip: t('Image adjustments'),
+            onPressed: _showImageControls,
+          ),
+        ],
         if (widget.ord > 1)
           IconButton(
             visualDensity: VisualDensity.compact,
@@ -569,6 +891,24 @@ class _MangaReaderState extends State<MangaReaderPage>
     ),
   );
 
+  String _pageLabel(double progress, int count) {
+    if (_paged && !_atEnd) {
+      final pages = mangaSpread(_viewAt, count, _perView);
+      if (pages.length > 1) {
+        return t('Pages {first}–{last} of {total}', {
+          'first': pages.first + 1,
+          'last': pages.last + 1,
+          'total': count,
+        });
+      }
+      return t('Page {n} of {total}', {'n': _at + 1, 'total': count});
+    }
+    return t('Page {n} of {total}', {
+      'n': (progress * count).floor().clamp(0, count - 1) + 1,
+      'total': count,
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = _pages;
@@ -585,57 +925,7 @@ class _MangaReaderState extends State<MangaReaderPage>
             GestureDetector(
               behavior: HitTestBehavior.translucent,
               onTapUp: _onTap,
-              child: _paged
-                  ? PageView.builder(
-                      controller: _pager,
-                      reverse: _rtl,
-                      // Zoomed in, a drag looks around the page instead.
-                      physics: _zoomed
-                          ? const NeverScrollableScrollPhysics()
-                          : null,
-                      onPageChanged: _onPage,
-                      itemCount: pages.length + 1,
-                      itemBuilder: (_, i) => i < pages.length
-                          ? InteractiveViewer(
-                              transformationController: _zoom,
-                              maxScale: 4,
-                              onInteractionEnd: (_) {
-                                final zoomed =
-                                    _zoom.value.getMaxScaleOnAxis() > 1.01;
-                                if (zoomed != _zoomed) {
-                                  setState(() => _zoomed = zoomed);
-                                }
-                              },
-                              child: Center(
-                                child: SingleChildScrollView(child: _page(i)),
-                              ),
-                            )
-                          : Center(child: SingleChildScrollView(child: _end())),
-                    )
-                  // Reading on (scrolling down the strip) puts the bars away.
-                  : NotificationListener<ScrollUpdateNotification>(
-                      onNotification: (n) {
-                        if (n.dragDetails != null &&
-                            (n.scrollDelta ?? 0) > 2 &&
-                            _chrome) {
-                          setState(() => _chrome = false);
-                        }
-                        return false;
-                      },
-                      // A pinch zooms the whole strip; it still scrolls.
-                      child: InteractiveViewer(
-                        maxScale: 4,
-                        child: ListView.builder(
-                          controller: _scroll,
-                          padding: EdgeInsets.zero,
-                          // The queue asks for the next pages by itself: no
-                          // need to build far ahead.
-                          itemCount: pages.length + 1,
-                          itemBuilder: (_, i) =>
-                              i < pages.length ? _page(i) : _end(),
-                        ),
-                      ),
-                    ),
+              child: _paged ? _pagedView(pages) : _stripView(pages),
             ),
           Positioned(
             top: 0,
@@ -669,16 +959,7 @@ class _MangaReaderState extends State<MangaReaderPage>
                       builder: (_, value, _) => Row(
                         children: [
                           Text(
-                            // Which page, by how far down the strip.
-                            t('Page {n} of {total}', {
-                              'n':
-                                  (value * pages.length).floor().clamp(
-                                    0,
-                                    pages.length - 1,
-                                  ) +
-                                  1,
-                              'total': pages.length,
-                            }),
+                            _pageLabel(value, pages.length),
                             style: const TextStyle(
                               fontSize: 12,
                               color: Color(0x99F2EDE4),

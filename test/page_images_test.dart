@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -46,6 +47,19 @@ void main() {
       );
       await expectLater(
         refused.get('https://cdn.example/x.png'),
+        throwsA(isA<FetchException>()),
+      );
+      expect(dir.listSync(), isEmpty);
+
+      // A wrong address that answers with something huge isn't held whole.
+      final huge = PageImages(
+        dir: dir,
+        client: MockClient(
+          (_) async => http.Response.bytes(Uint8List(maxPictureBytes + 1), 200),
+        ),
+      );
+      await expectLater(
+        huge.get('https://cdn.example/huge.png'),
         throwsA(isA<FetchException>()),
       );
       expect(dir.listSync(), isEmpty);

@@ -349,15 +349,13 @@ class _DownloadsPageState extends State<DownloadsPage> {
                   Expanded(child: Text(t('Downloaded'), style: sectionTitle())),
                   TextButton(
                     style: TextButton.styleFrom(foregroundColor: muted),
-                    onPressed: () async {
-                      await Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(
-                          builder: (_) => const StoragePage(),
-                        ),
-                      );
-                      await _load();
-                    },
+                    // Reloads when it closes (libraryChanged, in main.dart).
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const StoragePage(),
+                      ),
+                    ),
                     child: Text(t('Manage')),
                   ),
                 ],
@@ -375,15 +373,12 @@ class _DownloadsPageState extends State<DownloadsPage> {
               ),
             for (final n in _novels)
               InkWell(
-                onTap: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => NovelPage(novelId: n.id),
-                    ),
-                  );
-                  await _load();
-                },
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => NovelPage(novelId: n.id),
+                  ),
+                ),
                 child: Container(
                   margin: EdgeInsets.only(left: 22, right: 14),
                   padding: EdgeInsets.symmetric(vertical: 9),

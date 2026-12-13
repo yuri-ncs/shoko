@@ -35,6 +35,7 @@ import 'package:shoko/novel_page.dart';
 import 'package:shoko/onboarding_page.dart';
 import 'package:shoko/privacy_page.dart';
 import 'package:shoko/reader_page.dart';
+import 'package:shoko/reading_stats.dart';
 import 'package:shoko/settings_page.dart';
 import 'package:shoko/settings_pages.dart';
 import 'package:shoko/shell.dart';
@@ -286,6 +287,64 @@ void main() {
     while (tester.takeException() != null) {}
   }
 
+  testWidgets('reading-stats', (t) async {
+    await t.runAsync(() async {
+      final now = DateTime.now();
+      var ord = 1;
+      for (final (i, n) in [3, 7, 0, 5, 2, 10, 4].indexed) {
+        for (var j = 0; j < n; j++) {
+          await app.db.addHistory(
+            novelId,
+            ord,
+            'Chapter $ord',
+            DateTime(now.year, now.month, now.day - 6 + i, 12),
+          );
+          ord++;
+        }
+      }
+      final other = (await app.db.novels()).firstWhere((n) => n.id != novelId);
+      for (var i = 1; i <= 8; i++) {
+        await app.db.addHistory(
+          other.id,
+          i,
+          'Chapter $i',
+          now.subtract(Duration(days: i % 4)),
+        );
+      }
+    });
+    applyLanguage('pt');
+    addTearDown(() => applyLanguage('en'));
+    await shot(t, 'reading-stats', const ReadingStatsPage());
+    await shot(
+      t,
+      'reading-stats-month',
+      const ReadingStatsPage(),
+      theme: 'light',
+      size: const Size(360, 940),
+      act: (t) async {
+        await t.tap(find.text('Mês'));
+      },
+    );
+    await shot(
+      t,
+      'reading-stats-empty',
+      const ReadingStatsPage(),
+      size: const Size(320, 780),
+      act: (t) async {
+        await t.tap(find.byTooltip('Período anterior'));
+      },
+    );
+    await t.runAsync(() async {
+      await app.db.clearHistory();
+      await app.db.addHistory(
+        novelId,
+        38,
+        'Chapter 38: The missing step',
+        DateTime.now(),
+      );
+    });
+  });
+
   const tabs = [
     '02-home',
     '03-library',
@@ -335,6 +394,51 @@ void main() {
       skip: !autoUpdateGoldenFiles,
     );
   }
+
+  // Screen 28: the end of a chapter with a next one, scrolled to the bottom.
+  testWidgets(
+    '28-chapter-end',
+    (t) => shot(
+      t,
+      '28-chapter-end',
+      ReaderPage(novelId: novelId, ord: 38),
+      act: (t) async {
+        final text = find.byType(SingleChildScrollView).first;
+        // A finger first: the reader holds the stored position until then.
+        await t.drag(text, const Offset(0, -40));
+        final scroll = t.widget<SingleChildScrollView>(text).controller!;
+        scroll.jumpTo(scroll.position.maxScrollExtent);
+      },
+    ),
+    skip: !autoUpdateGoldenFiles,
+  );
+  // The colors of the "Mine" reader theme: chosen, then tapped again.
+  testWidgets(
+    '44-novel-reader-colors',
+    (t) => shot(
+      t,
+      '44-novel-reader-colors',
+      const NovelReaderSettingsPage(),
+      act: (t) async {
+        await t.tap(find.text('Mine'));
+        await t.runAsync(() => Future<void>.delayed(Duration.zero));
+        await t.pump();
+        await t.tap(find.text('Mine'));
+      },
+    ),
+    skip: !autoUpdateGoldenFiles,
+  );
+  // The reader's "Aa" sheet, open over the text.
+  testWidgets(
+    '08-reader-settings',
+    (t) => shot(
+      t,
+      '08-reader-settings',
+      ReaderPage(novelId: novelId, ord: 38),
+      act: (t) => t.tap(find.text('Aa').first),
+    ),
+    skip: !autoUpdateGoldenFiles,
+  );
 
   // Explore as the app ships: no source, and the way to add one.
   testWidgets('04-explore-no-source', (t) async {
@@ -508,7 +612,7 @@ $js
     );
     sourceRegistry.set([_home], {_home.id});
   });
-  // Explore with the lists of one source (popular).
+  // Explore directory and the catalog opened from a tile.
   testWidgets('04-explore-lists', (t) async {
     sourceRegistry.set(
       [
@@ -517,12 +621,23 @@ $js
           'Chronicles of the Grey Valley',
           'The Rope Bridge',
         ]),
+        _home,
       ],
-      {'test/valley'},
+      {'test/valley', _home.id},
+    );
+    await shot(
+      t,
+      '04-explore-sources',
+      const Shell(),
+      before: () => shellTab.value = 2,
     );
     await shot(
       t,
       '04-explore-lists',
+      act: (t) async {
+        await t.tap(find.text('Novel Valley'));
+        await t.pumpAndSettle();
+      },
       const Shell(),
       before: () => shellTab.value = 2,
     );

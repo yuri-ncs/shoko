@@ -32,6 +32,7 @@ class TranslationPage extends StatefulWidget {
 class _TranslationState extends State<TranslationPage> {
   String _mode = 'off', _to = 'pt';
   bool _auto = false, _showKey = false;
+  int _ahead = 1;
   bool _unsaved = false; // address, model or key typed and not saved yet
   _Dev _dev = _Dev.none;
   _Test _test = _Test.idle;
@@ -65,6 +66,7 @@ class _TranslationState extends State<TranslationPage> {
     final mode = await db.getSetting(translatorKey) ?? 'off';
     final to = await translateTo(db);
     final auto = await db.getSetting(autoTranslateKey) == '1';
+    final ahead = await translateAhead(db);
     _url.text = await db.getSetting(aiUrlKey) ?? '';
     _model.text = await db.getSetting(aiModelKey) ?? '';
     _key.text = await readAiKey();
@@ -79,6 +81,7 @@ class _TranslationState extends State<TranslationPage> {
       _mode = mode;
       _to = to;
       _auto = auto;
+      _ahead = ahead;
       _dev = ready ? _Dev.ready : _Dev.none;
     });
     if (mode == 'device' && ready) _previewOnDevice();
@@ -92,6 +95,22 @@ class _TranslationState extends State<TranslationPage> {
     await db.setSetting(translatorKey, mode);
     await _syncCache();
     if (mode == 'device' && _dev == _Dev.ready) _previewOnDevice();
+  }
+
+  String _aheadLabel(int count) => switch (count) {
+    0 => t('Off'),
+    1 => t('1 chapter'),
+    _ => t('{count} chapters', {'count': count}),
+  };
+
+  Future<void> _pickAhead() async {
+    final index = await pickOption(context, t('Translate ahead'), [
+      for (final count in translateAheadOptions) _aheadLabel(count),
+    ], translateAheadOptions.indexOf(_ahead));
+    if (index == null || !mounted) return;
+    final count = translateAheadOptions[index];
+    setState(() => _ahead = count);
+    await db.setSetting(translateAheadKey, '$count');
   }
 
   /// Picks the language chapters are translated into. The translations
@@ -1038,6 +1057,17 @@ class _TranslationState extends State<TranslationPage> {
                 ),
               ),
             ),
+            if (_auto && !off)
+              GroupCard(
+                children: [
+                  SettingRow(
+                    Symbols.fast_forward_rounded,
+                    t('Translate ahead'),
+                    value: _aheadLabel(_ahead),
+                    onTap: _pickAhead,
+                  ),
+                ],
+              ),
             Container(
               margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),

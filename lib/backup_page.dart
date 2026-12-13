@@ -15,9 +15,8 @@ import 'shell.dart' show libraryChanged;
 import 'settings_widgets.dart';
 import 'sources.dart' show loadSources;
 import 'theme.dart';
+import 'webdav_backup_page.dart';
 
-/// Screen 15: backup and restore to a file. Everything stays on the device.
-/// The automatic backup from the design doesn't exist yet.
 /// Automatic backup settings (screen 15).
 const autoBackupKey = 'backup_auto',
     autoBackupDaysKey =
@@ -308,7 +307,7 @@ class _BackupPageState extends State<BackupPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              t('Everything stays on this device'),
+                              t('Local backup'),
                               style: TextStyle(
                                 fontSize: 15.5,
                                 fontWeight: FontWeight.w600,
@@ -317,7 +316,7 @@ class _BackupPageState extends State<BackupPage> {
                             const SizedBox(height: 3),
                             Text(
                               t(
-                                "No account and no cloud for now. Make a backup so you don't lose anything when you switch phones.",
+                                'Create or restore a backup file on this device.',
                               ),
                               style: TextStyle(
                                 fontSize: 13,
@@ -440,6 +439,21 @@ class _BackupPageState extends State<BackupPage> {
                 ],
               ),
             ),
+            GroupTitle(t('SYNC AND EXTERNAL BACKUP')),
+            GroupCard(
+              children: [
+                SettingRow(
+                  Symbols.cloud_upload_rounded,
+                  t('WebDAV backup and sync'),
+                  subtitle: t('Use your own server'),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const WebDavBackupPage(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
             GroupTitle(t('AUTOMATIC')),
             GroupCard(
               children: [
@@ -537,71 +551,6 @@ class _BackupPageState extends State<BackupPage> {
                   (v) => setState(() => _content = v),
                 ),
               ],
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
-              child: CustomPaint(
-                painter: DashedBorder(palette.ink(.18), radius: 20),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(Symbols.cloud_upload_rounded, color: accentText),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Text(
-                                  t('Shoko account'),
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: accent.withValues(alpha: .14),
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: Text(
-                                    t('COMING SOON'),
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: .8,
-                                      color: accentText,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              t(
-                                'Sync across devices. When it arrives, you sign in and your local library goes up with you — nothing is lost.',
-                              ),
-                              style: TextStyle(
-                                fontSize: 13,
-                                height: 1.45,
-                                color: palette.muted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
             ),
           ],
         ),

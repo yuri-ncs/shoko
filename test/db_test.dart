@@ -174,15 +174,25 @@ void main() {
           }
         }
       }
+      // Storage's "already read" (what "Delete the ones I've read" frees)
+      // is the same rule.
+      final readDownloaded = all.where((c) => c.downloaded && n.isRead(c));
+      expect(
+        await db.readDownloadSize(),
+        readDownloaded.length * gz('x'),
+        reason: '$state, storage',
+      );
     }
 
+    for (final ord in [1, 2, 3, 4]) {
+      await db.saveContent((await chapter(ord)).id, 'x');
+    }
     await same('nothing read');
     await db.openChapter(id, 2);
     await db.saveScroll(id, 2, .6);
     await db.openChapter(id, 4); // 2 at 60%, 3 jumped over
     await db.markChapters(id, [1], read: true);
     await db.setBookmarked(id, [2, 5], true);
-    await db.saveContent((await chapter(3)).id, 'text');
     await same('read here and there');
     await db.setPointer(id, 3); // every chapter by the reading point again
     await same('read to here');
@@ -461,10 +471,7 @@ void main() {
   test('categories, logs, reset and wipe everything', () async {
     await db.setShelf([id], 'Isekai');
     expect(await db.shelfCounts(), {'Isekai': 1});
-    await db.moveShelf(
-      'Isekai',
-      readingShelf,
-    ); // deleting the category sends it back to Reading
+    await db.renameShelf('Isekai', null); // deleting sends it back to Reading
     expect((await db.novels()).single.shelf, readingShelf);
 
     await db.addLog(logError, 'Download', 'failed');
@@ -477,19 +484,63 @@ void main() {
 
     await db.setSetting('app_theme', 'light');
     await db.setSetting('shelves', '["Isekai"]');
-    for (final k in ['lock_after', 'hide_in_recents', 'always_anonymous']) {
+    // Language and launcher icon are applied once and not on reset: deleting
+    // them would leave the app showing one value and saving another.
+    const kept = [
+      'lock_after',
+      'hide_in_recents',
+      'always_anonymous',
+      'app_lang',
+      'app_icon',
+    ];
+    for (final k in kept) {
       await db.setSetting(k, '1');
     }
     await db.resetSettings();
     expect(await db.getSetting('app_theme'), isNull);
     expect(await db.getSetting('shelves'), '["Isekai"]'); // categories stay
-    for (final k in ['lock_after', 'hide_in_recents', 'always_anonymous']) {
-      expect(await db.getSetting(k), '1', reason: '$k: lock and privacy stay');
+    for (final k in kept) {
+      expect(await db.getSetting(k), '1', reason: '$k stays');
     }
 
     await db.wipe();
     expect(await db.novels(), isEmpty);
     expect(await db.getSetting('shelves'), isNull);
+  });
+
+  test('renaming or deleting a category leaves its old name nowhere', () async {
+    await db.setShelf([id], 'Webtoons');
+    final setups = {
+      'shelves': '["Webtoons","Wuxia"]',
+      'hidden_shelves': '["Webtoons"]',
+      'dl_new_shelves': '["Webtoons","Reading"]',
+      'add_shelf': 'Webtoons',
+    };
+    for (final e in setups.entries) {
+      await db.setSetting(e.key, e.value);
+    }
+    // A setting that names a category goes in [setups]: this scans them all.
+    Future<List<Object?>> holding(String name) async => [
+      for (final MapEntry(:key, :value)
+          in ((await db.exportData())['settings'] as Map).entries)
+        if ('$value'.contains(name)) key,
+    ];
+
+    await db.renameShelf('Webtoons', 'Manhwa');
+    expect((await db.novels()).single.shelf, 'Manhwa');
+    expect(await holding('Webtoons'), isEmpty);
+    expect(await db.getSetting('shelves'), '["Manhwa","Wuxia"]');
+    expect(await db.getSetting('hidden_shelves'), '["Manhwa"]');
+    expect(await db.getSetting('dl_new_shelves'), '["Manhwa","Reading"]');
+    expect(await db.getSetting('add_shelf'), 'Manhwa');
+
+    await db.renameShelf('Manhwa', null);
+    expect((await db.novels()).single.shelf, readingShelf);
+    expect(await holding('Manhwa'), isEmpty);
+    expect(await db.getSetting('shelves'), '["Wuxia"]');
+    expect(await db.getSetting('hidden_shelves'), '[]'); // Reading stays shown
+    expect(await db.getSetting('dl_new_shelves'), '["Reading"]');
+    expect(await db.getSetting('add_shelf'), readingShelf);
   });
 
   test('addNovel: everything unread, checked now', () async {
@@ -583,10 +634,28 @@ void main() {
     },
   );
 
-  test('stored cover comes back in the listing', () async {
+  test('a stored cover is a file next to the chapters; a new one replaces '
+      'it', () async {
     expect((await db.novel(id))!.cover, isNull);
     await db.saveCover(id, Uint8List.fromList([1, 2, 3]));
-    expect((await db.novels()).single.cover, [1, 2, 3]);
+    final first = (await db.novels()).single.cover!;
+    expect(first.readAsBytesSync(), [1, 2, 3]);
+    expect(await db.coversSize(), 3);
+    // A new cover gets a new name (screens cache images by path); the old
+    // file goes.
+    await db.saveCover(id, Uint8List.fromList([4, 5]));
+    final second = (await db.novel(id))!.cover!;
+    expect(second.path, isNot(first.path));
+    expect(first.existsSync(), isFalse);
+    expect(second.readAsBytesSync(), [4, 5]);
+    await db.clearCovers();
+    expect((await db.novel(id))!.cover, isNull);
+    expect(second.existsSync(), isFalse);
+    // Deleting the novel takes its cover along.
+    await db.saveCover(id, Uint8List.fromList([6]));
+    final third = (await db.novel(id))!.cover!;
+    await db.deleteNovel(id);
+    expect(third.existsSync(), isFalse);
   });
 
   test('appendChapters on a removed novel creates no orphans', () async {
@@ -639,7 +708,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
     await migrated.saveTranslation(first, 'pt');
     expect((await migrated.chapter(n.id, 1))!.translated, 'pt');
     await migrated.saveCover(n.id, Uint8List.fromList([9]));
-    expect((await migrated.novel(n.id))!.cover, [9]);
+    expect((await migrated.novel(n.id))!.cover!.readAsBytesSync(), [9]);
     await migrated.close();
   });
 

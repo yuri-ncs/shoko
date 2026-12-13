@@ -1,4 +1,62 @@
 const ptSources = <String, String>{
+  'YOUR SOURCES': 'SUAS FONTES',
+  'Search in {source}': 'Buscar em {source}',
+  'Manga': 'Mangá',
+  'Novel': 'Novel',
+  'Local backup': 'Backup local',
+  'Create or restore a backup file on this device.':
+      'Crie ou restaure um arquivo de backup neste aparelho.',
+  'SYNC AND EXTERNAL BACKUP': 'SINCRONIZAÇÃO E BACKUP EXTERNO',
+  'WebDAV backup and sync': 'Backup e sincronização WebDAV',
+  'Use your own server': 'Use seu próprio servidor',
+  'Could not read the WebDAV connection':
+      'Não foi possível ler a conexão WebDAV',
+  'Enter an encryption passphrase': 'Informe uma senha de criptografia',
+  'Enter an HTTPS WebDAV folder URL':
+      'Informe o endereço HTTPS da pasta WebDAV',
+  'WebDAV connection saved': 'Conexão WebDAV salva',
+  'Could not save the WebDAV connection':
+      'Não foi possível salvar a conexão WebDAV',
+  'WebDAV denied access. Check your login and folder permissions.':
+      'O WebDAV negou o acesso. Verifique suas credenciais e as permissões da pasta.',
+  'The WebDAV file changed. Check the folder and try again.':
+      'O arquivo WebDAV mudou. Verifique a pasta e tente novamente.',
+  'This server did not provide a strong ETag for a safe overwrite.':
+      'O servidor não forneceu um ETag forte para substituir o arquivo com segurança.',
+  'Could not open the encrypted file. Check your passphrase.':
+      'Não foi possível abrir o arquivo criptografado. Verifique sua senha.',
+  'The encrypted file is too large.':
+      'O arquivo criptografado é grande demais.',
+  'The WebDAV server returned HTTP {status}.':
+      'O servidor WebDAV retornou HTTP {status}.',
+  'Could not complete the WebDAV operation. Check the connection and try again.':
+      'Não foi possível concluir a operação WebDAV. Verifique a conexão e tente novamente.',
+  'Upload encrypted backup?': 'Enviar backup criptografado?',
+  'The upload replaces the existing Shoko backup in this folder.':
+      'O envio substitui o backup do Shoko que já está nesta pasta.',
+  'Upload': 'Enviar',
+  'Encrypted backup uploaded': 'Backup criptografado enviado',
+  'Restore encrypted backup?': 'Restaurar backup criptografado?',
+  'Merge the backup into this library. The backup may include script sources.':
+      'Mescla o backup com esta biblioteca. O backup pode incluir fontes com script.',
+  'There is no encrypted backup in this folder.':
+      'Esta pasta não tem backup criptografado.',
+  'Reading progress synced': 'Progresso de leitura sincronizado',
+  'Use the same WebDAV folder and a strong, separate encryption passphrase on each device.':
+      'Use a mesma pasta WebDAV e uma senha de criptografia forte, diferente da senha do servidor, em todos os aparelhos.',
+  'HTTPS WebDAV folder URL': 'Endereço HTTPS da pasta WebDAV',
+  'WebDAV username': 'Usuário WebDAV',
+  'WebDAV password': 'Senha WebDAV',
+  'Encryption passphrase': 'Senha de criptografia',
+  'Save connection': 'Salvar conexão',
+  'Forget connection on this device': 'Esquecer conexão neste aparelho',
+  'Sync reading progress': 'Sincronizar progresso de leitura',
+  'Keeps the furthest progress for chapters in both libraries.':
+      'Mantém o maior progresso nos capítulos presentes nas duas bibliotecas.',
+  'Upload encrypted backup': 'Enviar backup criptografado',
+  'Includes the library, reading progress, bookmarks and script sources.':
+      'Inclui a biblioteca, o progresso de leitura, os marcadores e as fontes com script.',
+  'Restore encrypted backup': 'Restaurar backup criptografado',
   'No source updates': 'Nenhuma atualização de fonte',
   '1 source has a new version: tap it to update':
       '1 fonte tem versão nova: toque nela para atualizar',
@@ -69,6 +127,7 @@ const ptSources = <String, String>{
   '{source} asked for browser verification':
       '{source} pediu verificação de navegador',
   '{source} did not respond': '{source} não respondeu',
+  'Verification required': 'Verificação necessária',
   'Verify': 'Verificar',
   'Add to library': 'Adicionar à biblioteca',
   'Explore': 'Explorar',

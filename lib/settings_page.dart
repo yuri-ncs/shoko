@@ -20,6 +20,8 @@ import 'db.dart';
 import 'downloads_page.dart' show formatBytes;
 import 'gaps.dart';
 import 'history_page.dart';
+import 'reading_stats.dart';
+import 'book_import.dart';
 import 'l10n.dart';
 import 'language_page.dart';
 import 'lock.dart';
@@ -37,6 +39,7 @@ import 'storage_page.dart';
 import 'theme.dart';
 import 'translation_settings.dart';
 import 'translator.dart' show translatorKey, writeAiKey;
+import 'webdav_backup.dart' show WebDavConfig;
 
 /// An index row: without [page], the row shows as "COMING SOON".
 typedef _Entry = (
@@ -234,13 +237,20 @@ class _SettingsState extends State<SettingsPage> {
     'READING': ['Novel reader', 'Manga reader', 'Translation'],
     'LIBRARY': [
       'Library',
+      'Import a book',
       'Categories',
       'Downloads',
       'Sources',
       'Content and filters',
     ],
     'APP': ['Appearance', 'App language', 'Notifications', 'Privacy and lock'],
-    'YOUR DATA': ['History', 'Backup and restore', 'Storage', 'Advanced'],
+    'YOUR DATA': [
+      'History',
+      'Reading statistics',
+      'Backup and restore',
+      'Storage',
+      'Advanced',
+    ],
     '': ['About Shoko'],
   };
 
@@ -248,6 +258,20 @@ class _SettingsState extends State<SettingsPage> {
     final all = {
       for (final e in [
         ..._entries,
+        (
+          '',
+          Symbols.upload_file_rounded,
+          'Import a book',
+          'EPUB · TXT · CBZ',
+          () => const BookImportPage(),
+        ),
+        (
+          '',
+          Symbols.bar_chart_rounded,
+          'Reading statistics',
+          t('Reading activity and most read books'),
+          () => const ReadingStatsPage(),
+        ),
         (
           '',
           Symbols.history_rounded,
@@ -603,6 +627,7 @@ class _AdvancedState extends State<AdvancedPage> {
     await WebViewCookieManager().clearCookies();
     await pageImages.sweep(now: DateTime(9999));
     await clearPin();
+    await WebDavConfig.forget();
     await writeAiKey('');
     anonymous.value = false;
     hiddenUnlocked.value = false;
@@ -1472,6 +1497,44 @@ class WhatsNewPage extends StatelessWidget {
 
   /// (version, date, items), from newest to oldest.
   static const releases = [
+    (
+      '1.6.0',
+      'Dec 12, 2026',
+      [
+        'Explore your weekly reading rhythm, monthly calendar and most read books',
+      ],
+    ),
+    (
+      '1.5.4',
+      'Dec 12, 2026',
+      ['Explore finds site icons listed on the home page, including MangaNato'],
+    ),
+    (
+      '1.5.3',
+      'Dec 12, 2026',
+      ['Covers now load on MangaNato and other sites that require a referrer'],
+    ),
+    (
+      '1.5.2',
+      'Dec 12, 2026',
+      ['See which sources need verification and open their sites from Explore'],
+    ),
+    (
+      '1.5.1',
+      'Dec 12, 2026',
+      ['Tap a source in Explore to browse its catalog or search just that site'],
+    ),
+    (
+      '1.5.0',
+      'Dec 12, 2026',
+      [
+        'Listen in the background, set a sleep timer or search within a chapter',
+        'Compare translations and keep a glossary for each book',
+        'Import EPUB, TXT and CBZ files and see your reading statistics',
+        'Back up your library and sync progress with an optional WebDAV folder',
+        'Read manga in two-page spreads, adjust images and try text recognition',
+      ],
+    ),
     (
       '1.1.3',
       'Nov 29, 2026',

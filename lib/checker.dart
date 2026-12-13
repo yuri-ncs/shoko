@@ -370,6 +370,7 @@ Future<CheckResult> checkAll(
   // filters don't apply to it.
   final novels =
       (await db.novels())
+          .where((n) => !isLocalBook(n.source))
           .where(
             (n) => shelf != null
                 ? n.shelf == shelf
@@ -466,7 +467,6 @@ Future<CheckResult> checkAll(
   // downloads in the background (the check on open still does them); give
   // downloads their own share of the time if that bites.
   if (next > 0 && added.isNotEmpty) {
-    final translate = await autoTranslator(db);
     for (final novel in added.keys) {
       if (outOfTime()) break;
       if (dlShelves != null && !dlShelves.contains(novel.shelf)) continue;
@@ -477,7 +477,7 @@ Future<CheckResult> checkAll(
           afterOrd: novel.pointerOrd,
           limit: next,
           gap: gap,
-          translate: translate,
+          translate: await autoTranslator(db, novelId: novel.id),
           registry: registry,
         );
         if (announceDownloads && got > 0) {
@@ -634,7 +634,8 @@ Future<void> notifyNew(
           novel.unread + count,
           pointerTitle: novel.pointerTitle,
         );
-  final cover = novel.cover;
+  // Gone after "Clear" in Storage: the notification goes without a picture.
+  final cover = novel.cover?.existsSync() == true ? novel.cover : null;
   return _plugin.show(
     id: novel.id,
     title: title,
@@ -647,7 +648,7 @@ Future<void> notifyNew(
         priority: base.priority,
         playSound: base.playSound,
         enableVibration: base.enableVibration,
-        largeIcon: cover == null ? null : ByteArrayAndroidBitmap(cover),
+        largeIcon: cover == null ? null : FilePathAndroidBitmap(cover.path),
         styleInformation: body == null ? null : BigTextStyleInformation(body),
         actions: [
           AndroidNotificationAction(

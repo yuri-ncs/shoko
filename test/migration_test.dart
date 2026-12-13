@@ -92,7 +92,10 @@ void main() {
       ['old-novel', 'Old Novel', 2, .38, false],
     );
     expect([n.notifyLevel, n.shelf, n.author], [2, 'Favorites', 'Author']);
-    expect(n.cover, [1, 2, 3]);
+    // v21: the cover left the database for a file next to the chapters.
+    expect(n.cover!.readAsBytesSync(), [1, 2, 3]);
+    expect(n.cover!.parent.path, '${db.files.path}/7');
+    expect((await db.history()).single.cover!.path, n.cover!.path);
     expect([n.total, n.downloaded, n.unread], [3, 1, 2]);
     final c2 = (await db.chapter(7, 2))!;
     expect([c2.content, c2.translated], ['stored text', 'stored translation']);
@@ -143,6 +146,43 @@ void main() {
       'AND c.added_at IS NOT NULL AND c.progress IS NULL',
     );
     expect(plan.map((r) => r['detail']).join(' '), contains('chapters_fresh'));
+    // v21: nothing is left in the old cover column.
+    final leftover = await raw.rawQuery(
+      'SELECT COUNT(*) AS n FROM novels WHERE cover IS NOT NULL',
+    );
+    expect(leftover.single['n'], 0);
+  });
+
+  test('version 21 drops a stored cover too big for Android to read back, '
+      'instead of moving it', () async {
+    final dir = await Directory.systemTemp.createTemp('shoko-mig21');
+    final path = '${dir.path}/shoko.db';
+    addTearDown(() => dir.delete(recursive: true));
+    final old = await databaseFactoryFfi.openDatabase(path);
+    for (final sql in _v9) {
+      await old.execute(sql);
+    }
+    for (final (id, size) in [(7, 3), (8, 2 * 1024 * 1024)]) {
+      await old.insert('novels', {
+        'id': id,
+        'slug': 'novel-$id',
+        'title': 'Novel $id',
+        'cover_url': 'https://example.com/$id.jpg',
+        'latest_url': 'https://example.com/$id/1',
+        'cover': Uint8List(size),
+      });
+    }
+    await old.setVersion(9);
+    await old.close();
+
+    final db = await Db.open(path: path, factory: databaseFactoryFfi);
+    addTearDown(db.close);
+    // On a phone, reading that row back failed every library listing; the
+    // Library downloads it again.
+    expect(
+      {for (final n in await db.novels()) n.id: n.cover?.lengthSync()},
+      {7: 3, 8: null},
+    );
   });
 
   test('version 16 renames the values stored in Portuguese', () async {

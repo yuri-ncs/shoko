@@ -1,5 +1,6 @@
 import 'pt_core.dart';
 import 'pt_library.dart';
+import 'pt_manga.dart';
 import 'pt_settings.dart';
 import 'pt_sources.dart';
 
@@ -8,6 +9,7 @@ final Map<String, String> pt = {
   ...ptCore,
   ...ptSettings,
   ...ptLibrary,
+  ...ptManga,
   ...ptSources,
   'Reading': 'Lendo',
   'Planned': 'Planejo',

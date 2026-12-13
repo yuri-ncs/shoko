@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -9,7 +11,8 @@ import 'chapter_window.dart';
 import 'checker.dart' show downloadAllowed, sourceOf, translatesSource;
 import 'source.dart' show SourceMissing;
 import 'manga_reader_page.dart';
-import 'sources.dart' show readsPages, sourceOrigin, sourceRegistry;
+import 'sources.dart'
+    show isLocalBook, readsPages, sourceOrigin, sourceRegistry;
 import 'db.dart';
 import 'gaps.dart';
 import 'l10n.dart';
@@ -17,6 +20,10 @@ import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
 import 'models.dart';
 import 'shelves.dart';
+import 'reader_audio.dart';
+import 'reading_timer.dart';
+import 'reader_tools.dart';
+import 'translation_tools.dart';
 import 'settings_pages.dart';
 import 'theme.dart';
 import 'translator.dart';
@@ -35,28 +42,110 @@ const _ttsRates = [.5, .75, 1.0, 1.25, 1.5, 1.75, 2.0];
 /// How far to drag past the end of the chapter to open the next one.
 const _pullToAdvance = 140.0;
 
+/// What opening a chapter records, in the novel and the manga reader alike:
+/// the reading point and the history (not in anonymous mode), and the
+/// Profile's keep-the-screen-on and delete-after-reading. A rule for every
+/// opened chapter goes here, so it reaches both readers.
+Future<void> chapterOpened(int novelId, int ord, String title) async {
+  if (!anonymous.value) {
+    await db.openChapter(novelId, ord);
+    await db.addHistory(novelId, ord, title, DateTime.now());
+  }
+  if (await db.getSetting(keepScreenOnKey) != '0') WakelockPlus.enable();
+  if (await db.getSetting(autoDeleteReadKey) == '1') {
+    await db.clearReadContent(novelId);
+  }
+}
+
 /// Novel reader (screen 08): "Aa" opens the settings, translation strip on top.
 class ReaderPage extends StatefulWidget {
   final int novelId, ord;
 
   /// Opens already reading aloud (the previous chapter was being read aloud).
   final bool speak;
+
+  /// Opens already scrolling by itself (the previous chapter was).
+  final bool autoScroll;
+  final ReadingTimer? readingTimer;
   const ReaderPage({
     super.key,
     required this.novelId,
     required this.ord,
     this.speak = false,
+    this.autoScroll = false,
+    this.readingTimer,
   });
 
   @override
   State<ReaderPage> createState() => _ReaderPageState();
 }
 
-class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
+/// Where the next chapter's page comes in from, in page sizes: along the
+/// gesture that brings it. Scroll mode reads downward, so the next chapter
+/// rises from below (you pulled up past the end) and the previous one comes
+/// down from above; Pages turns sideways, so it slides in from the side. A
+/// jump through the chapter list has no direction: zero, a fade.
+Offset chapterEntry({required int from, required int to, required bool pages}) {
+  if ((to - from).abs() != 1) return Offset.zero;
+  final sign = to > from ? 1.0 : -1.0;
+  return pages ? Offset(sign, 0) : Offset(0, sign);
+}
+
+/// The route of a chapter opened from another one ([chapterEntry]). Closing
+/// the reader goes back the platform's way, like any page.
+class _ChapterRoute extends MaterialPageRoute<void> {
+  final Offset from;
+  _ChapterRoute({required super.builder, required this.from});
+
+  // The chapter left behind stays still: the new one comes in over it.
+  @override
+  bool canTransitionFrom(TransitionRoute<dynamic> previousRoute) => false;
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (animation.status == AnimationStatus.reverse) {
+      return super.buildTransitions(
+        context,
+        animation,
+        secondaryAnimation,
+        child,
+      );
+    }
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+    );
+    return from == Offset.zero
+        ? FadeTransition(opacity: curved, child: child)
+        : SlideTransition(
+            position: Tween(begin: from, end: Offset.zero).animate(curved),
+            child: child,
+          );
+  }
+}
+
+class _ReaderPageState extends State<ReaderPage>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+  late int _ord = widget.ord;
+  late final _timer = widget.readingTimer ?? ReadingTimer();
+  final _audio = ReaderAudio();
+  bool _paused = false, _audioActive = false;
+  late bool _readOnLoad = widget.speak;
+  int _speechId = 0;
+  late BookPreferences _prefs;
+  int _gestures = 0;
+  final _foundKey = GlobalKey();
+  int? _found;
   ChapterRow? _chapter, _next;
   String _novelTitle = '', _coverUrl = '', _source = '', _error = '';
   String _chapterUrl = ''; // for "Open in browser" when the source fails
-  Uint8List? _cover;
+  File? _cover;
   Gap? _gapAhead; // first gap after this chapter, if the detector is on
   bool _autoAdvance = true;
   ScrollController? _scroll;
@@ -92,12 +181,33 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   // Pages mode (a tap advances one screen) and hold to see the original.
   bool _pages = false, _hold = true, _peek = false;
   int _margin = 1;
+  // Space after paragraphs and first-line indent: indices into
+  // readerParagraphGaps and readerIndents.
+  int _gap = 1, _indent = 0;
+  // The owner's theme, last of [_themes]; warm light from 0 to 1; screen
+  // brightness from 0 to 1, or null for the system's own.
+  ReaderPalette _mine = readerThemes(null, null).last;
+  double _warmth = 0;
+  double? _brightness;
+  List<ReaderPalette> get _themes => [...readerPalettes, _mine];
   ReaderPalette get _p =>
-      readerPalettes[_follow ? (palette.light ? 0 : 2) : _theme];
+      (_follow ? readerPalettes[palette.light ? 0 : 2] : _themes[_theme])
+          .warmed(_warmth);
+
+  // Auto-scroll: null off, true scrolling, false paused (the top bar then
+  // offers to go on). The speed is an index into readerScrollSpeeds.
+  bool? _autoScroll;
+  int _speed = 3;
+  late final _scrollTicker = createTicker(_scrollTick);
+  Duration? _lastTick;
+  final _textKey = GlobalKey();
+  double _shortChapterPixels = 0;
 
   @override
   void initState() {
     super.initState();
+    _timer.onElapsed = _timerElapsed;
+    if (_readOnLoad) _attachAudio();
     translationPartial.addListener(_onPartial);
     WidgetsBinding.instance.addObserver(this);
     _load();
@@ -105,6 +215,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _lastTick = null; // Never count time spent outside the foreground.
     if (state == AppLifecycleState.paused) _savePosition();
   }
 
@@ -120,10 +231,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     // Going to another chapter, the next reader starts before this one is
     // disposed of: the screen and the voice are its own by now.
-    if (!_leaving) WakelockPlus.disable();
+    if (!_leaving) {
+      WakelockPlus.disable();
+      // The previous chapter may have set it even if this one failed to load.
+      _applyBrightness(null);
+    }
     _pages = false; // gives the volume buttons back
     _captureVolume();
+    if (!_leaving) _timer.dispose();
     if (_speaking != null) _tts?.stop();
+    if (!_leaving) _audio.stop();
+    _audio.dispose();
+    _scrollTicker.dispose();
     _scroll?.dispose();
     translationPartial.removeListener(_onPartial);
     _progress.dispose();
@@ -147,7 +266,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final f = _partial != null ? null : _fraction;
     if (f != null && !anonymous.value) {
       _savedAt = DateTime.now();
-      db.saveScroll(widget.novelId, widget.ord, f);
+      db.saveScroll(widget.novelId, _ord, f);
     }
   }
 
@@ -191,9 +310,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     // Android kills the app, the spot isn't lost.
     if (DateTime.now().difference(_savedAt).inSeconds >= 3) _savePosition();
     // Read = reached the end. Opening and leaving midway keeps the chapter unread.
-    if (!_finished && max > 0 && s.offset >= max * .97 && !anonymous.value) {
+    if (max > 0 && s.offset >= max * .97) _finishChapter();
+  }
+
+  void _finishChapter() {
+    if (!_finished && _partial == null && !anonymous.value) {
       _finished = true;
-      db.finishChapter(widget.novelId, widget.ord);
+      db.finishChapter(widget.novelId, _ord);
     }
   }
 
@@ -213,69 +336,73 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           context,
           PageRouteBuilder<void>(
             pageBuilder: (_, _, _) =>
-                MangaReaderPage(novelId: widget.novelId, ord: widget.ord),
+                MangaReaderPage(novelId: widget.novelId, ord: _ord),
             transitionDuration: Duration.zero,
           ),
         );
         return;
       }
-      final first = await db.chapter(widget.novelId, widget.ord);
+      final first = await db.chapter(widget.novelId, _ord);
       if (first == null) throw ParseException(t('chapter removed'));
       _chapterUrl = first.url;
       // The previous chapter may still be fetching this one: wait for it
       // instead of fetching twice.
-      final pending = _prefetching[first.id];
+      final pending = prefetchingChapterContent[first.id];
       if (pending != null) await pending;
       ChapterRow? chapter = pending == null
           ? first
-          : await db.chapter(widget.novelId, widget.ord) ?? first;
+          : await db.chapter(widget.novelId, _ord) ?? first;
       if (chapter.content == null) {
         if (novel == null) throw ParseException(t('novel removed'));
         final content = await sourceOf(novel).chapter(chapter.url);
         await db.saveContent(chapter.id, content.text, published: content.date);
-        chapter = await db.chapter(widget.novelId, widget.ord);
+        chapter = await db.chapter(widget.novelId, _ord);
       }
       // Only counts as opened once the text exists.
-      if (!anonymous.value) {
-        await db.openChapter(widget.novelId, widget.ord);
-        await db.addHistory(
-          widget.novelId,
-          widget.ord,
-          chapter?.title ?? '',
-          DateTime.now(),
-        );
-      }
-      final next = await db.chapter(widget.novelId, widget.ord + 1);
-      final autoAdvance = await db.getSetting(autoAdvanceKey) != '0';
+      await chapterOpened(widget.novelId, _ord, chapter?.title ?? '');
+      final next = await db.chapter(widget.novelId, _ord + 1);
+      _prefs = await BookPreferences.load(db, novel);
+      _gestures = (int.tryParse(await _prefs.get(readerGesturesKey) ?? '') ?? 0)
+          .clamp(0, 3);
+      final autoAdvance = await _prefs.get(autoAdvanceKey) != '0';
       Gap? gapAhead;
-      if (await db.getSetting(detectGapsKey) == '1') {
+      if (await _prefs.get(detectGapsKey) == '1') {
         // From a little before this chapter (a number to count from) to a
         // few hundred ahead: a gap further on shows when you get nearer.
         gapAhead = findGaps(
-          await db.chapterTitles(widget.novelId, from: widget.ord - 20),
-        ).where((g) => g.beforeOrd > widget.ord).firstOrNull;
+          await db.chapterTitles(widget.novelId, from: _ord - 20),
+        ).where((g) => g.beforeOrd > _ord).firstOrNull;
       }
-      final font =
-          double.tryParse(await db.getSetting(readerFontKey) ?? '') ?? 18;
+      final font = double.tryParse(await _prefs.get(readerFontKey) ?? '') ?? 18;
       final line =
-          double.tryParse(await db.getSetting(_lineKey) ?? '') ??
+          double.tryParse(await _prefs.get(_lineKey) ?? '') ??
           readerLineHeights[1];
-      final theme = await db.getSetting(readerThemeKey);
-      final fontId = await db.getSetting(readerSerifKey) ?? '1';
-      _volumeKeys = await db.getSetting(readerVolumeKeysKey) != '0';
-      _ttsRate = double.tryParse(await db.getSetting(_ttsRateKey) ?? '') ?? 1;
-      _follow = await db.getSetting(readerFollowAppKey) == '1';
-      _justify = await db.getSetting(readerJustifyKey) == '1';
-      _pages = await db.getSetting(readerModeKey) == '1';
-      _hold = await db.getSetting(readerHoldOriginalKey) != '0';
-      _showProgress = await db.getSetting(readerProgressKey) != '0';
-      _margin = (int.tryParse(await db.getSetting(readerMarginKey) ?? '') ?? 1)
+      final theme = await _prefs.get(readerThemeKey);
+      final fontId = await _prefs.get(readerSerifKey) ?? '1';
+      _volumeKeys = await _prefs.get(readerVolumeKeysKey) != '0';
+      _ttsRate = double.tryParse(await _prefs.get(_ttsRateKey) ?? '') ?? 1;
+      _follow = await _prefs.get(readerFollowAppKey) == '1';
+      _justify = await _prefs.get(readerJustifyKey) == '1';
+      _pages = await _prefs.get(readerModeKey) == '1';
+      _hold = await _prefs.get(readerHoldOriginalKey) != '0';
+      _showProgress = await _prefs.get(readerProgressKey) != '0';
+      _margin = (int.tryParse(await _prefs.get(readerMarginKey) ?? '') ?? 1)
           .clamp(0, 2);
-      // Profile settings: keep the screen on and delete what has been read.
-      if (await db.getSetting(keepScreenOnKey) != '0') WakelockPlus.enable();
-      if (await db.getSetting(autoDeleteReadKey) == '1') {
-        await db.clearReadContent(widget.novelId);
-      }
+      _gap = (int.tryParse(await _prefs.get(readerParagraphKey) ?? '') ?? 1)
+          .clamp(0, 2);
+      _indent = (int.tryParse(await _prefs.get(readerIndentKey) ?? '') ?? 0)
+          .clamp(0, 2);
+      _speed = (int.tryParse(await _prefs.get(readerScrollSpeedKey) ?? '') ?? 3)
+          .clamp(0, readerScrollSpeeds.length - 1);
+      _mine = readerThemes(
+        await _prefs.get(readerMineBgKey),
+        await _prefs.get(readerMineFgKey),
+      ).last;
+      _warmth = (double.tryParse(await _prefs.get(readerWarmthKey) ?? '') ?? 0)
+          .clamp(0.0, 1.0);
+      _brightness = double.tryParse(
+        await _prefs.get(readerBrightnessKey) ?? '',
+      )?.clamp(0.01, 1.0);
       _to = await translateTo(db);
       // A novel from a source in that language is already in it.
       final from = sourceRegistry.byId(novel?.source ?? '');
@@ -285,8 +412,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       final auto =
           _offerTranslation && await db.getSetting(autoTranslateKey) == '1';
       _from = from?.lang ?? 'en';
-      if (!mounted) return;
-      final themeIndex = readerPalettes.indexWhere((p) => p.label == theme);
+      if (!mounted || _leaving) return;
+      _applyBrightness(_brightness);
+      final themeIndex = _themes.indexWhere((p) => p.label == theme);
       setState(() {
         _failed = false;
         _retrying = false;
@@ -313,9 +441,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _translated = auto && chapter?.translated != null;
         // [novel] was read before openChapter, which only moves the pointer
         // forward to this chapter at its start: 0 either way.
-        final saved = novel?.pointerOrd == widget.ord
-            ? novel!.pointerOffset
-            : 0.0;
+        final saved = novel?.pointerOrd == _ord ? novel!.pointerOffset : 0.0;
         // Values above 1 are old positions, stored in pixels.
         _scroll = ScrollController(initialScrollOffset: saved > 1 ? saved : 0)
           ..addListener(_onScrolled);
@@ -325,11 +451,27 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       WidgetsBinding.instance.addPostFrameCallback((_) => _onScrolled());
       _captureVolume();
       _prefetchNext();
-      if (widget.speak) _speak(0);
-      // Auto-translate on and this chapter not translated yet: do it now.
-      if (auto && chapter?.translated == null) _toggleTranslation();
-      if (auto && chapter?.translated != null) _warmNext();
+      // Scrolling by itself into this chapter: on from its first frame.
+      if (widget.autoScroll && !_pages && !_timer.expired && !_readOnLoad) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_timer.expired && !_readOnLoad) _setAutoScroll(true);
+        });
+      }
+      // Narrate the complete translation, never a streaming excerpt.
+      if (auto && chapter?.translated == null) {
+        await _toggleTranslation(automatic: true);
+        if (!mounted || _leaving) return;
+      } else if (auto) {
+        _warmNext();
+      }
+      if (_readOnLoad && !_timer.expired && !_paused && _speaking == null) {
+        _speak(0);
+      }
     } on Exception catch (e) {
+      if (_readOnLoad && mounted && !_leaving) {
+        _audio.stop();
+        _audioActive = false;
+      }
       final sourceId = (await db.novel(widget.novelId))?.source;
       if (!mounted) return;
       if (e is FetchException && e.blocked && !retried) {
@@ -346,6 +488,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           final name =
               sourceRegistry.byId(sourceId ?? '')?.name ?? t('The source');
           _error = switch (e) {
+            SourceMissing() when isLocalBook(sourceId ?? '') => t(
+              'Import the original file again in Profile → Import a book.',
+            ),
             SourceMissing() => t(
               'This novel has no source: only chapters already downloaded open. '
               'Add the source again in Profile → Sources.',
@@ -368,10 +513,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   /// Toggles original/translation; translates and stores it the first time.
-  Future<void> _toggleTranslation() async {
+  Future<void> _toggleTranslation({bool automatic = false}) async {
     final chapter = _chapter;
     if (chapter == null || _translating) return;
-    _stopSpeaking(); // the text and its language are about to change
+    if (!automatic) _stopSpeaking();
     if (_translated || chapter.translated != null) {
       final at = _fraction;
       setState(() => _translated = !_translated);
@@ -383,13 +528,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (pending != null) {
       setState(() => _translating = true);
       await pending;
-      final fresh = await db.chapter(widget.novelId, widget.ord);
+      final fresh = await db.chapter(widget.novelId, _ord);
       if (mounted) {
-        final at = _fraction;
+        final at = _partial == null ? _fraction : null;
         setState(() {
           _chapter = fresh;
           _translated = fresh?.translated != null;
           _translating = false;
+          _lastTick = null; // Wait for the full text to be laid out.
           _partial = null;
         });
         _restore(at);
@@ -397,7 +543,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       }
       return;
     }
-    final translate = await currentTranslator(db);
+    final translate = await currentTranslator(db, novelId: widget.novelId);
     if (!mounted) return;
     if (translate == null) {
       _say(t('Choose a translator in Profile › Chapter translation'));
@@ -409,7 +555,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         chapter.id,
         await translate(chapter.content ?? ''),
       );
-      final fresh = await db.chapter(widget.novelId, widget.ord);
+      final fresh = await db.chapter(widget.novelId, _ord);
       if (mounted) {
         // Showing the partial excerpt, you're reading from the start: keep the
         // pixels. Without a partial (resuming midway), keep the chapter point.
@@ -432,6 +578,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (mounted) {
         setState(() {
           _translating = false;
+          _lastTick = null;
           _partial = null;
         });
       }
@@ -440,8 +587,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   double _resumeAt = 0; // fraction stored when this chapter was opened
   String? _partial; // start of the translation, while the rest is still coming
-  static bool _warming = false;
-
   void _onPartial() {
     final v = translationPartial.value;
     if (v == null || !_translating || !mounted) return;
@@ -449,49 +594,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     // you out of place: wait for the whole translation.
     if (_resumeAt > .05) return;
     if (v.$1 == (_chapter?.content ?? '').hashCode) {
+      _shortChapterPixels = 0;
       setState(() => _partial = v.$2);
     }
   }
 
-  /// With auto-translate on, prefetches the next chapter's translation while
-  /// you read this one: by the time you get there, it's ready.
-  Future<void> _warmNext() async {
-    await _prefetchNext(); // shares the fetch instead of doing a second one
-    final next = _next;
-    if (next == null || _warming) return;
-    if (await db.getSetting(autoTranslateKey) != '1') return;
-    final translate = await currentTranslator(db);
-    final row = await db.chapter(widget.novelId, next.ord);
-    if (translate == null || row == null || row.translated != null) return;
-    if (inFlightTranslations.containsKey(row.id)) return;
-    _warming = true;
-    final job = () async {
-      try {
-        var content = row.content;
-        if (content == null) {
-          final owner = await db.novel(widget.novelId);
-          if (owner == null) return;
-          final fetched = await sourceOf(owner).chapter(row.url);
-          content = fetched.text;
-          await db.saveContent(row.id, content, published: fetched.date);
-        }
-        await db.saveTranslation(row.id, await translate(content));
-      } on Exception catch (e) {
-        await db.addLog(
-          logWarning,
-          t('Translation'),
-          t('next chapter: {error}', {'error': e}),
-        );
-      }
-    }();
-    inFlightTranslations[row.id] = job;
-    await job;
-    inFlightTranslations.remove(row.id);
-    _warming = false;
-  }
-
-  /// Chapter fetches under way, by chapter id: the next reader waits for it.
-  static final _prefetching = <int, Future<void>>{};
+  Future<void> _warmNext() => warmTranslations(
+    db,
+    novelId: widget.novelId,
+    afterOrd: _ord,
+    prefetchNext: _prefetchNext,
+  );
 
   /// Fetches the next chapter's text while you read this one, so advancing
   /// doesn't wait for the network. Respects "Download only on Wi-Fi".
@@ -499,7 +612,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final next = _next;
     if (next == null || next.content != null) return;
     if (!await downloadAllowed(db)) return;
-    await (_prefetching[next.id] ??= () async {
+    await (prefetchingChapterContent[next.id] ??= () async {
       try {
         final owner = await db.novel(widget.novelId);
         if (owner == null) return;
@@ -508,24 +621,102 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       } on Exception {
         // Opening the chapter tries again and shows the error there.
       } finally {
-        _prefetching.remove(next.id);
+        prefetchingChapterContent.remove(next.id);
       }
     }());
     final fresh = await db.chapter(widget.novelId, next.ord);
     if (mounted && fresh != null) setState(() => _next = fresh);
   }
 
-  void _go(int ord, {bool speak = false}) {
+  void _go(int ord, {bool speak = false, bool autoScroll = false}) {
     if (_leaving) return;
+    if (!speak) _stopSpeaking();
+    if (_sheetOpen && !(ModalRoute.of(context)?.isCurrent ?? false)) {
+      Navigator.pop(context);
+    }
     _leaving = true;
+    _scrollTicker.stop();
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            ReaderPage(novelId: widget.novelId, ord: ord, speak: speak),
+      _ChapterRoute(
+        from: chapterEntry(from: _ord, to: ord, pages: _pages),
+        builder: (_) => ReaderPage(
+          novelId: widget.novelId,
+          ord: ord,
+          speak: speak,
+          autoScroll: autoScroll,
+          readingTimer: _timer,
+        ),
       ),
     );
   }
+
+  /// Starts ([on] true), pauses (false) or ends (null) auto-scroll. Reading
+  /// aloud moves the text its own way, so the two don't run together.
+  void _setAutoScroll(bool? on) {
+    if (on == true) {
+      _timer.expired = false;
+      _stopSpeaking();
+      _anchor = null; // from here on the text moves: no stored point to hold
+      _lastTick = null;
+      if (!_scrollTicker.isActive) _scrollTicker.start();
+    } else {
+      _scrollTicker.stop();
+    }
+    setState(() {
+      _autoScroll = on;
+      if (on == true) _chrome = false; // out of the way, as when reading on
+    });
+  }
+
+  /// One frame of auto-scroll: moves the text at the chosen pace in lines
+  /// per minute, so a bigger font or looser spacing doesn't make it faster.
+  /// At the end it goes on into the next chapter, if advancing at the end is
+  /// on, or stops.
+  void _scrollTick(Duration elapsed) {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
+      return;
+    }
+    final s = _scroll;
+    final previous = _lastTick;
+    _lastTick = elapsed;
+    if (previous == null || s == null || !s.hasClients) return;
+    final seconds = (elapsed - previous).inMicroseconds / 1e6;
+    final lineHeight = _font * readerLineHeights[_line];
+    final perSecond = readerScrollSpeeds[_speed] * lineHeight / 60;
+    final max = s.position.maxScrollExtent;
+    final distance = perSecond * seconds;
+    if (max <= 0) {
+      // Let a single screen take as long as scrolling through its text.
+      if (_translating) return;
+      final height = _textKey.currentContext?.size?.height;
+      if (height == null) return;
+      _shortChapterPixels += distance;
+      if (_shortChapterPixels < height || _shortChapterPixels < lineHeight) {
+        return;
+      }
+      _finishChapter();
+    } else {
+      _shortChapterPixels = 0;
+      final target = s.offset + distance;
+      if (target < max) return s.jumpTo(target);
+      if (s.offset != max) s.jumpTo(max);
+      if (_translating) return;
+    }
+    if (!_timer.stopAtEnd() && _hasNext && _autoAdvance) {
+      _go(_ord + 1, autoScroll: true);
+    } else {
+      _setAutoScroll(null);
+    }
+  }
+
+  /// Screen brightness while reading: [value] from 0 to 1, or null to give it
+  /// back to the system. Android keeps it to this window: leaving the app
+  /// restores the brightness elsewhere by itself.
+  void _applyBrightness(double? value) => _window
+      .invokeMethod<void>('brightness', value ?? -1.0)
+      .catchError((_) {}); // no activity to answer in the tests
 
   /// The text on screen: the translation, its first part while it arrives, or
   /// the original.
@@ -539,23 +730,87 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         '';
   }
 
-  /// Reads the chapter aloud from paragraph [i], one paragraph at a time, and
-  /// goes on to the next chapter at the end.
-  // shortcut: only while the app is open (no foreground service or lock-screen
-  // controls); upgrade to an audio service if it has to survive the background.
+  void _timerElapsed() {
+    if (!mounted || _leaving) return;
+    _stopSpeaking();
+    if (_autoScroll != null) _setAutoScroll(null);
+    setState(() => _chrome = true);
+  }
+
+  void _attachAudio() {
+    _audio.attach((command) {
+      if (!mounted || _leaving) return;
+      switch (command) {
+        case ReaderAudioCommand.play:
+          if (_paused && _chapter != null) _speak(_speaking ?? 0);
+        case ReaderAudioCommand.pause:
+          _pauseSpeaking();
+        case ReaderAudioCommand.stop:
+          _stopSpeaking();
+      }
+    });
+  }
+
+  void _pauseSpeaking() {
+    if (_paused) return;
+    _speechId++;
+    _tts?.stop();
+    _audio.pause();
+    setState(() => _paused = true);
+  }
+
+  // Paused Flutter apps produce no frames to build a replacement route.
+  // Load the next chapter here to keep speaking with the screen off.
+  void _continueInBackground() {
+    _scroll?.removeListener(_onScrolled);
+    final previous = _scroll;
+    _scroll = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) => previous?.dispose());
+    setState(() {
+      _ord++;
+      _found = null;
+      _readOnLoad = true;
+      _chapter = _next = null;
+      _hasNext = _translated = _finished = false;
+      _anchor = null;
+      _partial = null;
+      _speaking = null;
+    });
+    _load();
+  }
+
+  /// Reads one paragraph per TTS request so the voice can follow the text.
   Future<void> _speak(int i) async {
+    if (_translating) return;
     final paragraphs = _text.split('\n\n');
     while (i < paragraphs.length && paragraphs[i].trim().isEmpty) {
       i++;
     }
     if (i >= paragraphs.length) {
-      _stopSpeaking();
-      if (!anonymous.value) db.finishChapter(widget.novelId, widget.ord);
-      if (_hasNext) _go(widget.ord + 1, speak: true);
+      _finishChapter();
+      if (_timer.stopAtEnd() || !_hasNext) {
+        _stopSpeaking();
+      } else if (WidgetsBinding.instance.lifecycleState ==
+              AppLifecycleState.paused ||
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.hidden) {
+        _continueInBackground();
+      } else {
+        _speaking = null;
+        _go(_ord + 1, speak: true);
+      }
       return;
     }
     final tts = _engine;
-    setState(() => _speaking = i);
+    if (_autoScroll != null) _setAutoScroll(null); // the voice leads now
+    final request = ++_speechId;
+    bool cancelled() => !mounted || _leaving || request != _speechId;
+    final start = !_audioActive || _paused;
+    _timer.expired = false;
+    setState(() {
+      _paused = false;
+      _found = null;
+      _speaking = i;
+    });
     _captureVolume();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctx = _spokenKey.currentContext;
@@ -568,23 +823,51 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       }
     });
     try {
+      if (start) {
+        _attachAudio();
+        _audioActive = true;
+        final ok = await _audio.play(
+          label: t('Read aloud'),
+          playLabel: t('Resume'),
+          pauseLabel: t('Pause'),
+          stopLabel: t('Stop'),
+        );
+        if (cancelled()) return;
+        if (!ok) {
+          _stopSpeaking();
+          _say(t('Audio unavailable'));
+          return;
+        }
+      }
       await tts.setLanguage(_ttsLang);
+      if (cancelled()) return;
       // Speed and voice are read on every paragraph: a change made while
       // listening is heard from the next one. The plugin doubles the rate on
       // Android, where 1 is the normal speed.
       await tts.setSpeechRate(_ttsRate / 2);
       final voice = (await db.getSetting(_ttsVoiceKey(_ttsLang)))?.split('|');
+      if (cancelled()) return;
       if (voice != null && voice.length == 2) {
         await tts.setVoice({'name': voice[0], 'locale': voice[1]});
       }
-      await tts.speak(paragraphs[i]);
+      if (cancelled()) return;
+      if (await tts.speak(paragraphs[i]) == 0 && !cancelled()) {
+        _stopSpeaking();
+        _say(t('Audio unavailable'));
+      }
     } on Exception catch (e) {
+      if (cancelled()) return;
       _stopSpeaking();
       _say(t('Could not read aloud: {error}', {'error': e}));
     }
   }
 
   void _stopSpeaking() {
+    _readOnLoad = false;
+    _speechId++;
+    _audioActive = false;
+    _paused = false;
+    _audio.stop();
     if (_speaking == null) return;
     _tts?.stop();
     if (!mounted) return;
@@ -592,11 +875,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _captureVolume();
   }
 
-  /// Starts reading aloud at the paragraph closest to where you are.
+  /// The plugin routes its callbacks to the current reader.
   FlutterTts get _engine => _tts ??= FlutterTts()
+    ..setErrorHandler((error) {
+      if (!mounted || _leaving || _paused || !_audioActive) return;
+      _stopSpeaking();
+      _say(t('Could not read aloud: {error}', {'error': error}));
+    })
     ..setCompletionHandler(() {
       final at = _speaking;
-      if (at != null && mounted) _speak(at + 1);
+      if (at != null && mounted && !_leaving && !_paused) _speak(at + 1);
     });
 
   /// The language the text on screen is read in.
@@ -666,8 +954,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (pick.isEmpty) await _engine.clearVoice();
   }
 
-  void _speakFromHere() =>
-      _speak(((_fraction ?? 0) * _text.split('\n\n').length).floor());
+  void _speakFromHere() {
+    final count = _text.split('\n\n').length;
+    _speak(((_fraction ?? 0) * count).floor().clamp(0, count - 1));
+  }
 
   /// Hides or shows the bars. They float over the text, so it doesn't move.
   void _toggleChrome() => setState(() => _chrome = !_chrome);
@@ -681,11 +971,46 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
   }
 
-  /// A tap on the text. In Pages the sides turn the page; anywhere else it
-  /// hides or shows the bars.
+  Future<void> _findText() async {
+    if (_autoScroll == true) _setAutoScroll(false);
+    if (_speaking != null && !_paused) _pauseSpeaking();
+    final result = await Navigator.push<int>(
+      context,
+      MaterialPageRoute(builder: (_) => ChapterSearch(_text.split('\n\n'))),
+    );
+    if (result == null || !mounted) return;
+    _anchor = null;
+    setState(() => _found = result);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final match = _foundKey.currentContext;
+      if (match != null) Scrollable.ensureVisible(match, alignment: .35);
+    });
+  }
+
+  Future<void> _compare() async {
+    if (_autoScroll == true) _setAutoScroll(false);
+    _stopSpeaking();
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TranslationToolsPage(db: db, chapter: _chapter!),
+      ),
+    );
+    if (!mounted) return;
+    final updated = await db.chapter(widget.novelId, _ord);
+    if (mounted && updated != null) setState(() => _chapter = updated);
+  }
+
   void _onTap(Offset at) {
+    // Scrolling by itself: a tap pauses it, and the bars offer to go on.
+    if (_autoScroll == true) {
+      _setAutoScroll(false);
+      return setState(() => _chrome = true);
+    }
     final x = at.dx / MediaQuery.sizeOf(context).width;
-    if (_pages && (x < .3 || x > .7)) return _turnPage(x > .7);
+    if ((_gestures == 0 ? _pages : _gestures != 3) && (x < .3 || x > .7)) {
+      return _turnPage(_gestures == 2 ? x < .3 : x > .7);
+    }
     _toggleChrome();
   }
 
@@ -744,11 +1069,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   /// by pages, around the chapter open: a novel can have thousands.
   Future<void> _chapterList() async {
     final all = ChapterWindow(db, widget.novelId, desc: false);
-    final at = await db.chapterPosition(
-      widget.novelId,
-      widget.ord,
-      desc: false,
-    );
+    final at = await db.chapterPosition(widget.novelId, _ord, desc: false);
     await all.reload(around: [at - 3, at + 20]);
     if (!mounted) return all.dispose();
     final p = _p;
@@ -770,7 +1091,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             itemBuilder: (_, i) {
               final c = all.at(i);
               if (c == null) return const SizedBox.shrink();
-              final here = c.ord == widget.ord;
+              final here = c.ord == _ord;
               return InkWell(
                 onTap: () => Navigator.pop(ctx, c.ord),
                 child: Padding(
@@ -797,7 +1118,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     );
     list.dispose();
     all.dispose();
-    if (ord != null && ord != widget.ord) _go(ord);
+    if (ord != null && ord != _ord) _go(ord);
   }
 
   /// Pages mode: moves one screen forward or back.
@@ -822,6 +1143,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool _onScroll(ScrollNotification n) {
     // Scrolled by finger: from here on its position counts, not the stored one.
     if (n is UserScrollNotification) _anchor = null;
+    // A finger on the text takes over from auto-scroll.
+    if (n is ScrollStartNotification &&
+        n.dragDetails != null &&
+        _autoScroll == true) {
+      _setAutoScroll(false);
+    }
     // Reading on: the bars step aside (a tap brings them back).
     if (n is ScrollUpdateNotification &&
         n.dragDetails != null &&
@@ -835,7 +1162,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _hasNext &&
         _autoAdvance) {
       _pull += n.overscroll;
-      if (_pull >= _pullToAdvance) _go(widget.ord + 1);
+      if (_pull >= _pullToAdvance) _go(_ord + 1);
     } else if (n is ScrollEndNotification || n is ScrollUpdateNotification) {
       _pull = 0;
     }
@@ -859,7 +1186,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           void change(String key, String value, VoidCallback apply) {
             setState(apply);
             sheetSetState(() {});
-            db.setSetting(key, value);
+            _prefs.set(key, value);
           }
 
           BoxDecoration pill(bool on, {double radius = 20}) => BoxDecoration(
@@ -872,20 +1199,22 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           Widget row(String label, Widget control, {String? note}) => Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w500,
-                      color: p.fg,
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w500,
+                        color: p.fg,
+                      ),
                     ),
-                  ),
-                  if (note != null)
-                    Text(note, style: TextStyle(fontSize: 12, color: p.mute)),
-                ],
+                    if (note != null)
+                      Text(note, style: TextStyle(fontSize: 12, color: p.mute)),
+                  ],
+                ),
               ),
               control,
             ],
@@ -918,6 +1247,104 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   ),
                 ),
               );
+          // A setting from 0 to 1 that applies while the finger moves and is
+          // saved when it lets go.
+          Widget slider(
+            IconData icon,
+            String label,
+            double value,
+            void Function(double) apply,
+            void Function(double) save, {
+            Widget? trailing,
+            bool idle = false, // not in use (brightness on Auto): grayed
+          }) => Row(
+            children: [
+              Icon(icon, size: 20, color: p.mute),
+              SizedBox(width: 8),
+              SizedBox(
+                width: 86,
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w500,
+                    color: p.fg,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Slider(
+                  value: value,
+                  label: label,
+                  semanticFormatterCallback: (v) => '${(v * 100).round()}%',
+                  activeColor: idle ? p.mute : accent,
+                  inactiveColor: p.line,
+                  onChanged: (v) {
+                    setState(() => apply(v));
+                    sheetSetState(() {});
+                  },
+                  onChangeEnd: save,
+                ),
+              ),
+              ?trailing,
+            ],
+          );
+          // Options side by side under their label, sharing the width.
+          Widget choice(
+            String label,
+            String key,
+            int selected,
+            List<String> labels,
+            void Function(int) pick,
+          ) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w500,
+                  color: p.fg,
+                ),
+              ),
+              SizedBox(height: 8),
+              Row(
+                children: [
+                  for (final (i, text) in labels.indexed) ...[
+                    if (i > 0) SizedBox(width: 8),
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        selected: i == selected,
+                        child: GestureDetector(
+                          onTap: () => change(key, '$i', () => pick(i)),
+                          child: Container(
+                            height: 38,
+                            alignment: Alignment.center,
+                            decoration: pill(i == selected),
+                            child: Text(
+                              text,
+                              style: TextStyle(fontSize: 13.5, color: p.fg),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          );
+          Future<void> editMine() async {
+            await editMineColors(ctx);
+            final mine = readerThemes(
+              await db.getSetting(readerMineBgKey),
+              await db.getSetting(readerMineFgKey),
+            ).last;
+            if (!mounted) return;
+            setState(() => _mine = mine);
+            if (ctx.mounted) sheetSetState(() {});
+          }
 
           return Container(
             padding: EdgeInsets.fromLTRB(
@@ -951,22 +1378,72 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                  SizedBox(height: 18),
+                  SizedBox(height: 8),
                   Row(
                     children: [
-                      for (final (i, th) in readerPalettes.indexed) ...[
-                        if (i > 0) SizedBox(width: 10),
+                      Expanded(
+                        child: TextButton.icon(
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            _findText();
+                          },
+                          icon: Icon(Symbols.search_rounded, color: p.acc),
+                          label: Text(
+                            t('Find in chapter'),
+                            style: TextStyle(color: p.fg),
+                          ),
+                        ),
+                      ),
+                      if (_chapter?.translated != null && !_translating)
+                        Expanded(
+                          child: TextButton.icon(
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                              _compare();
+                            },
+                            icon: Icon(Symbols.translate_rounded, color: p.acc),
+                            label: Text(
+                              t('Compare texts'),
+                              style: TextStyle(color: p.fg),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  row(
+                    t('Only for this book'),
+                    Switch(
+                      value: _prefs.enabled,
+                      onChanged: (on) async {
+                        await _prefs.enable(on);
+                        if (!ctx.mounted) return;
+                        if (!on) {
+                          _go(_ord);
+                        } else {
+                          sheetSetState(() {});
+                        }
+                      },
+                    ),
+                  ),
+                  SizedBox(height: 12),
+                  Row(
+                    children: [
+                      for (final (i, th) in _themes.indexed) ...[
+                        if (i > 0) SizedBox(width: 8),
                         Expanded(
                           child: Semantics(
                             button: true,
                             selected: i == _theme,
                             label: t('{name} theme', {'name': th.name}),
                             child: GestureDetector(
-                              onTap: () => change(
-                                readerThemeKey,
-                                th.label,
-                                () => _theme = i,
-                              ),
+                              // Tapping "Mine" once more opens its colors.
+                              onTap: () => th.label == mineTheme && i == _theme
+                                  ? editMine()
+                                  : change(
+                                      readerThemeKey,
+                                      th.label,
+                                      () => _theme = i,
+                                    ),
                               child: Container(
                                 height: 66,
                                 decoration: BoxDecoration(
@@ -1008,7 +1485,58 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       ],
                     ],
                   ),
-                  SizedBox(height: 18),
+                  if (_themes[_theme].label == mineTheme && !_follow)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(foregroundColor: p.acc),
+                        icon: Icon(Symbols.palette_rounded, size: 18),
+                        label: Text(t('Your colors')),
+                        onPressed: editMine,
+                      ),
+                    ),
+                  SizedBox(height: 10),
+                  slider(
+                    Symbols.brightness_6_rounded,
+                    t('Brightness'),
+                    _brightness ?? .5,
+                    (v) {
+                      _brightness = v;
+                      _applyBrightness(v);
+                    },
+                    (v) => _prefs.set(readerBrightnessKey, '$v'),
+                    idle: _brightness == null,
+                    trailing: Semantics(
+                      button: true,
+                      selected: _brightness == null,
+                      child: GestureDetector(
+                        onTap: () {
+                          setState(() => _brightness = null);
+                          sheetSetState(() {});
+                          _applyBrightness(null);
+                          _prefs.set(readerBrightnessKey, null);
+                        },
+                        child: Container(
+                          height: 34,
+                          padding: EdgeInsets.symmetric(horizontal: 12),
+                          alignment: Alignment.center,
+                          decoration: pill(_brightness == null),
+                          child: Text(
+                            t('Auto'),
+                            style: TextStyle(fontSize: 13, color: p.fg),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  slider(
+                    Symbols.wb_twilight_rounded,
+                    t('Warm light'),
+                    _warmth,
+                    (v) => _warmth = v,
+                    (v) => _prefs.set(readerWarmthKey, '$v'),
+                  ),
+                  SizedBox(height: 10),
                   row(
                     t('Size'),
                     DecoratedBox(
@@ -1116,6 +1644,94 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     ),
                   ),
                   SizedBox(height: 18),
+                  choice(
+                    t('Space between paragraphs'),
+                    readerParagraphKey,
+                    _gap,
+                    [t('Tight'), t('Normal'), t('Loose')],
+                    (i) => _gap = i,
+                  ),
+                  SizedBox(height: 14),
+                  choice(t('First-line indent'), readerIndentKey, _indent, [
+                    t('Off'),
+                    t('Short'),
+                    t('Long'),
+                  ], (i) => _indent = i),
+                  // Pages turn by tap: there is nothing to scroll.
+                  if (!_pages) ...[
+                    SizedBox(height: 18),
+                    row(
+                      t('Auto-scroll'),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(21),
+                              border: Border.all(color: p.line),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (final (step, icon, label) in [
+                                  (-1, Symbols.remove_rounded, t('Slower')),
+                                  (1, Symbols.add_rounded, t('Faster')),
+                                ]) ...[
+                                  if (step > 0)
+                                    SizedBox(
+                                      width: 26,
+                                      child: Text(
+                                        '${_speed + 1}',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w600,
+                                          color: p.fg,
+                                        ),
+                                      ),
+                                    ),
+                                  IconButton(
+                                    icon: Icon(icon, size: 20, color: p.fg),
+                                    tooltip: label,
+                                    onPressed: () {
+                                      final next = (_speed + step).clamp(
+                                        0,
+                                        readerScrollSpeeds.length - 1,
+                                      );
+                                      change(
+                                        readerScrollSpeedKey,
+                                        '$next',
+                                        () => _speed = next,
+                                      );
+                                    },
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          SizedBox(width: 8),
+                          IconButton.filled(
+                            icon: Icon(
+                              _autoScroll == true
+                                  ? Symbols.pause_rounded
+                                  : Symbols.play_arrow_rounded,
+                            ),
+                            tooltip: _autoScroll == true
+                                ? t('Pause auto-scroll')
+                                : t('Start auto-scroll'),
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                              _setAutoScroll(_autoScroll != true);
+                            },
+                          ),
+                        ],
+                      ),
+                      note: t('{n} lines a minute', {
+                        'n': readerScrollSpeeds[_speed],
+                      }),
+                    ),
+                  ],
+                  SizedBox(height: 18),
                   Container(
                     padding: EdgeInsets.only(top: 14),
                     decoration: BoxDecoration(
@@ -1171,10 +1787,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   SizedBox(height: 14),
                   InkWell(
                     borderRadius: BorderRadius.circular(12),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _speaking == null ? _speakFromHere() : _stopSpeaking();
-                    },
+                    onTap: _translating
+                        ? null
+                        : () {
+                            Navigator.pop(ctx);
+                            _speaking == null
+                                ? _speakFromHere()
+                                : _stopSpeaking();
+                          },
                     child: Row(
                       children: [
                         Icon(
@@ -1213,6 +1833,35 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     ),
                   ),
                   SizedBox(height: 14),
+                  choice(t('Edge taps'), readerGesturesKey, _gestures, [
+                    t('Auto'),
+                    t('Next →'),
+                    t('← Next'),
+                    t('Off'),
+                  ], (i) => _gestures = i),
+                  SizedBox(height: 10),
+                  PopupMenuButton<ReadingLimit>(
+                    initialValue: _timer.limit,
+                    onSelected: (limit) {
+                      _timer.select(limit);
+                      sheetSetState(() {});
+                    },
+                    itemBuilder: (_) => [
+                      for (final limit in ReadingLimit.values)
+                        PopupMenuItem(value: limit, child: Text(limit.label)),
+                    ],
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: row(
+                        t('Sleep timer'),
+                        Text(
+                          _timer.limit.label,
+                          style: TextStyle(color: p.acc),
+                        ),
+                        note: t('Stops read aloud and auto-scroll'),
+                      ),
+                    ),
+                  ),
                   row(
                     t('Voice speed'),
                     Container(
@@ -1310,9 +1959,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     style: TextStyle(fontSize: 12, color: p.mute),
                   ),
                   Text(
-                    chapter == null
-                        ? t('Ch. {n}', {'n': widget.ord})
-                        : chapter.name,
+                    chapter == null ? t('Ch. {n}', {'n': _ord}) : chapter.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -1329,23 +1976,51 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         if (_speaking != null)
           IconButton(
             visualDensity: VisualDensity.compact,
+            icon: Icon(
+              _paused
+                  ? Symbols.play_circle_rounded
+                  : Symbols.pause_circle_rounded,
+              color: p.acc,
+            ),
+            tooltip: _paused
+                ? t('Resume reading aloud')
+                : t('Pause reading aloud'),
+            onPressed: () => _paused ? _speak(_speaking!) : _pauseSpeaking(),
+          ),
+        if (_speaking != null)
+          IconButton(
+            visualDensity: VisualDensity.compact,
             icon: Icon(Symbols.stop_circle_rounded, color: p.acc),
             tooltip: t('Stop reading aloud'),
             onPressed: _stopSpeaking,
           ),
-        if (chapter != null && widget.ord > 1)
+        if (_autoScroll != null)
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            icon: Icon(
+              _autoScroll!
+                  ? Symbols.pause_circle_rounded
+                  : Symbols.play_circle_rounded,
+              color: p.acc,
+            ),
+            tooltip: _autoScroll!
+                ? t('Pause auto-scroll')
+                : t('Resume auto-scroll'),
+            onPressed: () => _setAutoScroll(!_autoScroll!),
+          ),
+        if (chapter != null && _ord > 1)
           IconButton(
             visualDensity: VisualDensity.compact,
             icon: Icon(Symbols.chevron_left_rounded, color: p.fg),
             tooltip: t('Previous chapter'),
-            onPressed: () => _go(widget.ord - 1),
+            onPressed: () => _go(_ord - 1),
           ),
         if (_hasNext)
           IconButton(
             visualDensity: VisualDensity.compact,
             icon: Icon(Symbols.chevron_right_rounded, color: p.fg),
             tooltip: t('Next chapter'),
-            onPressed: () => _go(widget.ord + 1),
+            onPressed: () => _go(_ord + 1),
           ),
         Semantics(
           button: true,
@@ -1450,7 +2125,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             ),
             SizedBox(height: 12),
             Text(
-              t('Could not load ch. {n}', {'n': widget.ord}),
+              t('Could not load ch. {n}', {'n': _ord}),
               textAlign: TextAlign.center,
               style: GoogleFonts.instrumentSerif(
                 fontSize: 27,
@@ -1517,140 +2192,159 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     ),
   );
 
-  /// Screen 28: end of chapter, with the next one, gap notice and auto-advance.
+  /// Screen 28, the end of the chapter. With a next one, only that: a tap on
+  /// it opens it, as does pulling up past the end. With none, you're caught
+  /// up, and the way back.
   Widget _chapterEnd(ReaderPalette p, ChapterRow chapter) {
     final next = _next;
     final gap = _gapAhead;
-    Widget badge(Widget child) => Container(
-      padding: EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      decoration: BoxDecoration(
-        color: p.chip,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: child,
-    );
+    if (next == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(height: 40),
+          Text(
+            t("You're caught up"),
+            textAlign: TextAlign.center,
+            style: GoogleFonts.instrumentSerif(
+              fontSize: 34,
+              height: 1.1,
+              color: p.fg,
+            ),
+          ),
+          SizedBox(height: 8),
+          Text(
+            t('No more chapters for now.'),
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 14, color: p.mute),
+          ),
+          SizedBox(height: 26),
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              minimumSize: Size(0, 52),
+              shape: StadiumBorder(),
+              foregroundColor: p.fg,
+              side: BorderSide(color: p.line),
+              textStyle: uiText(fontSize: 15, fontWeight: FontWeight.w600),
+            ),
+            onPressed: () => Navigator.pop(context),
+            child: Text(t('Back to the novel')),
+          ),
+          if (_ord > 1)
+            TextButton(
+              style: TextButton.styleFrom(
+                minimumSize: Size(0, 44),
+                foregroundColor: p.mute,
+              ),
+              onPressed: () => _go(_ord - 1),
+              child: Text(t('Previous chapter')),
+            ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(height: 22),
+        SizedBox(height: 30),
         Text(
-          _novelTitle,
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 13, color: p.mute),
-        ),
-        SizedBox(height: 18),
-        Text(
-          t('END OF'),
-          textAlign: TextAlign.center,
+          t('NEXT'),
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w700,
-            letterSpacing: 1.76,
+            letterSpacing: 1.54,
             color: p.mute,
           ),
         ),
-        SizedBox(height: 6),
-        Text(
-          t('Chapter {n}', {'n': chapterNo(widget.ord, chapter.title)}),
-          textAlign: TextAlign.center,
-          style: GoogleFonts.instrumentSerif(
-            fontSize: 52,
-            height: 1,
-            color: p.fg,
-          ),
-        ),
-        SizedBox(height: 6),
-        Text(
-          chapter.title,
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 14, color: p.mute),
-        ),
-        SizedBox(height: 16),
-        Center(child: Container(width: 40, height: 2, color: accent)),
-        if (next != null) ...[
-          SizedBox(height: 30),
-          Text(
-            t('NEXT'),
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.54,
-              color: p.mute,
-            ),
-          ),
-          SizedBox(height: 10),
-          Container(
-            padding: EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: p.sheet,
+        SizedBox(height: 10),
+        Semantics(
+          button: true,
+          child: Material(
+            color: p.sheet,
+            shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: p.line),
+              side: BorderSide(color: p.line),
             ),
-            child: Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: SizedBox(
-                    width: 56,
-                    height: 80,
-                    child: coverImage(_coverUrl, _cover, _source),
-                  ),
-                ),
-                SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        next.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
-                          color: p.fg,
-                        ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => _go(next.ord),
+              child: Padding(
+                padding: EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: SizedBox(
+                        width: 56,
+                        height: 80,
+                        child: coverImage(_coverUrl, _cover, _source),
                       ),
-                      SizedBox(height: 6),
-                      badge(
-                        next.downloaded
-                            ? Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Symbols.download_done_rounded,
-                                    size: 14,
-                                    color: shokoSuccess,
-                                  ),
-                                  SizedBox(width: 3),
-                                  Text(
-                                    t('Available offline'),
+                    ),
+                    SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            next.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w600,
+                              color: p.fg,
+                            ),
+                          ),
+                          SizedBox(height: 6),
+                          Container(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: p.chip,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: next.downloaded
+                                ? Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Symbols.download_done_rounded,
+                                        size: 14,
+                                        color: shokoSuccess,
+                                      ),
+                                      SizedBox(width: 3),
+                                      Flexible(
+                                        child: Text(
+                                          t('Available offline'),
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: shokoSuccess,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                : Text(
+                                    t('Needs internet'),
                                     style: TextStyle(
                                       fontSize: 11.5,
                                       fontWeight: FontWeight.w600,
-                                      color: shokoSuccess,
+                                      color: p.mute,
                                     ),
                                   ),
-                                ],
-                              )
-                            : Text(
-                                t('Needs internet'),
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: p.mute,
-                                ),
-                              ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                    Icon(Symbols.chevron_right_rounded, color: p.mute),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
-        ],
+        ),
         if (gap != null) ...[
           SizedBox(height: 10),
           CustomPaint(
@@ -1680,68 +2374,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             ),
           ),
         ],
-        SizedBox(height: 22),
-        if (next != null) ...[
-          FilledButton.icon(
-            icon: Icon(Symbols.play_arrow_rounded, size: 20),
-            label: Text(
-              t('Read ch. {n}', {'n': chapterNo(next.ord, next.title)}),
-            ),
-            onPressed: () => _go(next.ord),
+        if (_autoAdvance) ...[
+          SizedBox(height: 18),
+          Icon(Symbols.keyboard_arrow_up_rounded, size: 20, color: p.mute),
+          Text(
+            t('Pull up to continue'),
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12, color: p.mute),
           ),
-          SizedBox(height: 8),
-        ],
-        OutlinedButton(
-          style: OutlinedButton.styleFrom(
-            minimumSize: Size(0, 52),
-            shape: StadiumBorder(),
-            foregroundColor: p.fg,
-            side: BorderSide(color: p.line),
-            textStyle: uiText(fontSize: 15, fontWeight: FontWeight.w600),
-          ),
-          onPressed: () => Navigator.pop(context),
-          child: Text(t('Back to the novel')),
-        ),
-        if (widget.ord > 1)
-          TextButton(
-            style: TextButton.styleFrom(
-              minimumSize: Size(0, 44),
-              foregroundColor: p.mute,
-            ),
-            onPressed: () => _go(widget.ord - 1),
-            child: Text(t('Previous chapter')),
-          ),
-        if (next != null) ...[
-          SizedBox(height: 6),
-          Row(
-            children: [
-              Icon(Symbols.fast_forward_rounded, size: 21, color: p.mute),
-              SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  t('Advance automatically at the end'),
-                  style: TextStyle(fontSize: 14.5, color: p.fg),
-                ),
-              ),
-              ShokoSwitch(
-                off: p.mute,
-                value: _autoAdvance,
-                onChanged: (v) {
-                  setState(() => _autoAdvance = v);
-                  db.setSetting(autoAdvanceKey, v ? '1' : '0');
-                },
-              ),
-            ],
-          ),
-          if (_autoAdvance) ...[
-            SizedBox(height: 18),
-            Icon(Symbols.keyboard_arrow_up_rounded, size: 20, color: p.mute),
-            Text(
-              t('Pull up to continue'),
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: p.mute),
-            ),
-          ],
         ],
       ],
     );
@@ -1749,6 +2389,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   Widget _body(ReaderPalette p, ChapterRow chapter) {
     final text = _text;
+    final words = RegExp(r'\S+').allMatches(text).length;
     final style = readerTextStyle(
       _fontId,
     ).copyWith(fontSize: _font, height: readerLineHeights[_line], color: p.fg);
@@ -1788,7 +2429,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        t('CHAPTER {n}', {'n': widget.ord}),
+                        t('CHAPTER {n}', {'n': _ord}),
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
@@ -1807,26 +2448,32 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       ),
                       SizedBox(height: 22),
                       SelectionArea(
+                        key: _textKey,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             for (final (i, paragraph)
                                 in text.split('\n\n').indexed)
                               Padding(
-                                padding: EdgeInsets.only(bottom: _font * .9),
+                                padding: EdgeInsets.only(
+                                  bottom: _font * readerParagraphGaps[_gap],
+                                ),
                                 // The paragraph being read aloud is marked.
                                 child: DecoratedBox(
-                                  key: i == _speaking ? _spokenKey : null,
+                                  key: i == _found
+                                      ? _foundKey
+                                      : (i == _speaking ? _spokenKey : null),
                                   decoration: BoxDecoration(
-                                    color: i == _speaking ? p.chip : null,
+                                    color: i == _found
+                                        ? p.acc.withValues(alpha: .22)
+                                        : (i == _speaking ? p.chip : null),
                                     borderRadius: BorderRadius.circular(6),
                                   ),
-                                  child: Text(
+                                  child: ReaderParagraph(
                                     paragraph,
                                     style: style,
-                                    textAlign: _justify
-                                        ? TextAlign.justify
-                                        : TextAlign.start,
+                                    indent: _font * readerIndents[_indent],
+                                    justify: _justify,
                                   ),
                                 ),
                               ),
@@ -1883,7 +2530,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           Align(
                             alignment: AlignmentDirectional.centerStart,
                             child: Text(
-                              '${(value * 100).round()}%',
+                              '${(value * 100).round()}%  ·  ${t('{n} min left', {'n': minutesLeft(words, value)})}',
                               style: TextStyle(fontSize: 12, color: p.mute),
                             ),
                           ),

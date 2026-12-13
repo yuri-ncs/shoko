@@ -1,5 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
@@ -27,6 +30,10 @@
               android:resource="@style/NormalTheme"
               />
         </activity>
+        <service
+            android:name=".ReaderAudioService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
         <!-- One alias per icon (screen 11): the app enables only the chosen one. -->
         <activity-alias android:name=".IconEditorial" android:targetActivity=".MainActivity"
             android:exported="true" android:enabled="true" android:icon="@mipmap/ic_launcher">

@@ -8,11 +8,18 @@ import 'package:http/http.dart' as http;
 
 import 'l10n.dart';
 import 'models.dart';
+import 'source_repo.dart' show readUpTo;
 
 /// What the app says it is when it fetches a picture. A plain name: the
 /// pictures of a chapter come from wherever the source says (often another
 /// host than the site), by a plain GET, with no cookies.
 const pageImageUserAgent = 'Shoko/1.0';
+
+/// The most one picture may weigh. A tall webtoon strip runs to a few MB; past
+/// this it's a wrong address rather than a page, and it would be held whole in
+/// memory. Pictures come from any HTTPS host a source names, so this is the
+/// only bound on them.
+const maxPictureBytes = 20 * 1024 * 1024;
 
 /// The pictures of manga pages: fetched over the network once and kept on disk
 /// for a while, so going back a page (or reopening the chapter) doesn't fetch
@@ -78,28 +85,42 @@ class PageImages {
 
   Future<Uint8List> _fetch(Uri uri, String? referer) async {
     for (var attempt = 0; ; attempt++) {
-      final http.Response r;
+      // Running out of time stops the download itself, not only the wait.
+      final timeUp = Completer<void>();
+      final timer = Timer(const Duration(seconds: 30), timeUp.complete);
+      final int status;
+      Uint8List? bytes;
       try {
-        r = await _client
-            .get(
-              uri,
-              headers: {'User-Agent': pageImageUserAgent, 'Referer': ?referer},
-            )
-            .timeout(const Duration(seconds: 30));
-      } on TimeoutException {
+        final r = await _client.send(
+          http.AbortableRequest('GET', uri, abortTrigger: timeUp.future)
+            ..headers.addAll({
+              'User-Agent': pageImageUserAgent,
+              'Referer': ?referer,
+            }),
+        );
+        status = r.statusCode;
+        if (status == 200) {
+          bytes = await readUpTo(r.stream, maxPictureBytes);
+          if (bytes == null) throw FetchException(t('picture is too large'));
+        } else {
+          r.stream.listen(null).cancel().ignore(); // the error page isn't read
+        }
+      } on http.RequestAbortedException {
         throw FetchException(t('timed out'));
       } on SocketException catch (e) {
         throw FetchException(e.message);
       } on http.ClientException catch (e) {
         throw FetchException(e.message);
+      } finally {
+        timer.cancel();
       }
-      if (r.statusCode == 200 && r.bodyBytes.isNotEmpty) return r.bodyBytes;
+      if (bytes != null && bytes.isNotEmpty) return bytes;
       // Too many at once: wait a little and ask once more.
-      if (r.statusCode == 429 && attempt == 0) {
+      if (status == 429 && attempt == 0) {
         await Future<void>.delayed(const Duration(seconds: 2));
         continue;
       }
-      throw FetchException('HTTP ${r.statusCode}');
+      throw FetchException('HTTP $status');
     }
   }
 
@@ -149,36 +170,42 @@ final pageImages = PageImages();
 /// ones left behind. Moving to another part of the chapter moves the order
 /// with it, so a jump doesn't wait for pages nobody is looking at.
 class PageQueue {
-  /// How many pages load at once.
-  final int parallel;
-
-  /// How many pages after the one being looked at load ahead of time.
-  final int ahead;
+  int _parallel, _ahead;
   final int count;
   final Future<void> Function(int index) load;
 
   PageQueue({
     required this.count,
     required this.load,
-    this.parallel = 3,
-    this.ahead = 3,
-  });
+    int parallel = 3,
+    int ahead = 3,
+  }) : assert(parallel > 0),
+       assert(ahead >= 0),
+       _parallel = parallel,
+       _ahead = ahead;
 
   final _wanted = <int>{};
   final _running = <int>{};
   final _done = <int>{};
-  int _focus = 0;
+  int _focus = 0, _visible = 0;
   bool _closed = false;
 
   bool _settled(int index) => _done.contains(index) || _running.contains(index);
 
-  /// Page [index] is the one being looked at: it and the next ones go first.
-  void focusOn(int index) {
+  /// Updates the preload window and concurrency when the connection changes.
+  void configure({required int parallel, required int ahead}) {
+    assert(parallel > 0 && ahead >= 0);
+    _parallel = parallel;
+    _ahead = ahead;
+    _pump();
+  }
+
+  /// [index] is the first page in the current view. A spread gets both of
+  /// its pages before prefetching farther ahead.
+  void focusOn(int index, {int visiblePages = 1}) {
     if (_closed || count == 0) return;
     _focus = index.clamp(0, count - 1);
-    for (var i = _focus; i <= _focus + ahead && i < count; i++) {
-      if (!_settled(i)) _wanted.add(i);
-    }
+    _visible = visiblePages;
     _pump();
   }
 
@@ -204,17 +231,28 @@ class PageQueue {
   int _rank(int index) =>
       index >= _focus ? index - _focus : count + (_focus - index);
 
+  int? _next() {
+    // Prefetch candidates depend on the *current* focus and budget. A jump or
+    // a switch to a metered connection drops speculative work still waiting.
+    final stop = _focus + _visible + _ahead;
+    for (var i = _focus; _visible != 0 && i < stop && i < count; i++) {
+      if (!_settled(i)) return i;
+    }
+    if (_wanted.isEmpty) return null;
+    return _wanted.reduce((a, b) => _rank(a) <= _rank(b) ? a : b);
+  }
+
   void _pump() {
-    while (!_closed && _running.length < parallel && _wanted.isNotEmpty) {
-      final index = _wanted.reduce((a, b) => _rank(a) <= _rank(b) ? a : b);
+    while (!_closed && _running.length < _parallel) {
+      final index = _next();
+      if (index == null) return;
       _wanted.remove(index);
       _running.add(index);
-      load(index).whenComplete(() {
+      Future<void>.sync(() => load(index)).whenComplete(() {
         _running.remove(index);
         _done.add(index);
-        // Keep a few pages ahead of the reader ready.
-        if (!_closed) focusOn(_focus);
-      });
+        _pump();
+      }).ignore();
     }
   }
 

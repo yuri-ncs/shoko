@@ -89,6 +89,7 @@ const ptCore = <String, String>{
       '{name}: capítulo fora dos sites da fonte',
   'cover: {e}': 'capa: {e}',
   'cover is too large': 'capa grande demais',
+  'picture is too large': 'imagem grande demais',
   '{what} must come over HTTPS': '{what} precisa vir por HTTPS',
   '{what} answered HTTP {code}': '{what} respondeu HTTP {code}',
   '{what} is too large': '{what} é grande demais',
@@ -127,6 +128,9 @@ const ptCore = <String, String>{
   'repository has an unexpected format': 'repositório com formato inesperado',
   'field "{field}" is missing or is not text':
       'campo "{field}" ausente ou não é texto',
+  'field "{field}" is missing or is not a number':
+      'campo "{field}" ausente ou não é número',
+  'source without a language': 'fonte sem idioma',
   'expected an object': 'esperava um objeto',
   'expected a list': 'esperava uma lista',
   'list with more than {max} items': 'lista com mais de {max} itens',
@@ -280,6 +284,8 @@ const ptCore = <String, String>{
   'All done': 'Concluído',
   'Save': 'Salvar',
   'the script did not register the source': 'o script não registrou a fonte',
+  'the script did not start: {e}': 'o script não iniciou: {e}',
+  'cover: no image': 'capa: sem imagem',
   'the source does not have the operation {op}':
       'a fonte não tem a operação {op}',
 };

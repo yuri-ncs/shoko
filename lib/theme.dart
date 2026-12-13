@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' show max, min;
 
 import 'package:flutter/gestures.dart' show kPressTimeout, kTouchSlop;
 import 'package:flutter/services.dart';
@@ -377,6 +378,65 @@ class ReaderPalette {
     required this.chip,
     required Color acc,
   }) : coralAcc = acc;
+
+  /// The owner's theme ("Mine"): a background and a text color, the rest
+  /// worked out from them as the fixed themes are.
+  factory ReaderPalette.mine(Color bg, Color fg) {
+    final dark = bg.computeLuminance() < .5;
+    return ReaderPalette(
+      mineTheme,
+      bg: bg,
+      fg: fg,
+      mute: Color.lerp(fg, bg, .4)!,
+      line: fg.withValues(alpha: .14),
+      sheet: Color.lerp(bg, Colors.white, dark ? .05 : .45)!,
+      chip: fg.withValues(alpha: .08),
+      acc: dark ? const Color(0xFFF0764F) : const Color(0xFFB0451F),
+    );
+  }
+
+  /// This theme under the warm light, from 0 (off) to 1: less blue and a
+  /// little less green in every color. Done to the colors, not with a layer on
+  /// top: black stays black, and nothing is redrawn twice while scrolling.
+  ReaderPalette warmed(double warmth) {
+    if (warmth <= 0) return this;
+    Color warm(Color c) => Color.from(
+      alpha: c.a,
+      red: c.r,
+      green: c.g * (1 - .12 * warmth),
+      blue: c.b * (1 - .5 * warmth),
+    );
+    return ReaderPalette(
+      label,
+      bg: warm(bg),
+      fg: warm(fg),
+      mute: warm(mute),
+      line: warm(line),
+      sheet: warm(sheet),
+      chip: warm(chip),
+      acc: warm(coralAcc),
+    );
+  }
+}
+
+/// The stored name of the owner's theme ([ReaderPalette.mine]).
+const mineTheme = 'Mine';
+
+/// The reader themes to choose from: the fixed ones, then the owner's, made
+/// from [readerMineBgKey] and [readerMineFgKey] as stored (null: defaults).
+List<ReaderPalette> readerThemes(String? bg, String? fg) => [
+  ...readerPalettes,
+  ReaderPalette.mine(
+    Color(int.tryParse(bg ?? '') ?? 0xFF1D2A2E),
+    Color(int.tryParse(fg ?? '') ?? 0xFFD5E0E2),
+  ),
+];
+
+/// How far apart two colors are to the eye, from 1 (the same) to 21 (black
+/// on white). Text needs 4.5 to be read with ease (WCAG AA).
+double contrastRatio(Color a, Color b) {
+  final x = a.computeLuminance(), y = b.computeLuminance();
+  return (max(x, y) + .05) / (min(x, y) + .05);
 }
 
 const readerPalettes = [
@@ -410,6 +470,17 @@ const readerPalettes = [
     chip: Color(0x12F2EDE4),
     acc: Color(0xFFF0764F),
   ),
+  // Pure black: on an AMOLED screen the background is pixels turned off.
+  ReaderPalette(
+    'Black',
+    bg: Color(0xFF000000),
+    fg: Color(0xFFD6D0C6),
+    mute: Color(0xFF8C867C),
+    line: Color(0x1FF2EDE4),
+    sheet: Color(0xFF141311),
+    chip: Color(0x14F2EDE4),
+    acc: Color(0xFFF0764F),
+  ),
 ];
 
 /// The reader's line spacings: tight, medium, loose.
@@ -420,7 +491,11 @@ const keepScreenOnKey = 'keep_screen_on'; // '0' turns it off; on by default
 const autoDeleteReadKey = 'auto_delete_read'; // '1' turns it on
 const readerThemeKey = 'reader_theme',
     readerSerifKey = 'reader_serif',
-    readerFontKey = 'font_size';
+    readerFontKey = 'font_size',
+        // The colors of the owner's theme, as ARGB numbers.
+        readerMineBgKey =
+        'reader_mine_bg',
+    readerMineFgKey = 'reader_mine_fg';
 
 /// Small uppercase label (kicker · 11/700 +.12em).
 class Kicker extends StatelessWidget {

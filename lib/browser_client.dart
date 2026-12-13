@@ -122,7 +122,7 @@ class HiddenPage {
     final web = _web;
     _web = null;
     _ready = null;
-    web?.loadHtmlString('').ignore();
+    web?.loadHtmlString('<html></html>').ignore();
     for (final reply in _pending.values) {
       reply.future.ignore(); // its call may not be listening yet
       reply.completeError(StateError('the page was closed'));

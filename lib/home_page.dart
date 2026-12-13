@@ -66,13 +66,10 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
-  Future<void> _push(Widget page) async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute<void>(builder: (_) => page),
-    );
-    libraryChanged.value++;
-  }
+  // The tab reloads when the page closes (libraryChanged, in main.dart); the
+  // reader replaces itself, so waiting for it here would reload mid-reading.
+  void _push(Widget page) =>
+      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
 
   Widget _sectionHeader(String title, {bool more = true}) => Padding(
     padding: EdgeInsets.fromLTRB(22, 0, 10, 0),

@@ -138,9 +138,23 @@ other app data.
 ### Optional lists
 
 Besides the four functions, the source can register `popular()` and
-`latest()`, with no arguments, returning the same format as `search`. Explore
-shows "Popular" and "Latest" for the sources that have them; one that
-doesn't register them simply doesn't appear there.
+`latest()`, with no arguments, returning the same format as `search`.
+Explore lists enabled sources first. Opening a source requests Popular.
+Selecting Latest requests that list separately. A missing or empty list
+leaves the site's search available. The search field in the directory
+queries all enabled sources. Inside a catalog it queries just that source.
+
+### Site icons and covers
+
+Shoko tries `/favicon.ico` on the first declared origin. If the response is
+missing, too short or starts with an HTML tag, Shoko checks the first 32 KiB
+of the home page for a linked icon. Use an HTTPS image on a declared origin.
+The app skips SVG links and falls back to initials when decoding fails.
+Icons are limited to 512 KiB. No extra script operation is needed.
+
+For a cover on another declared host, Shoko sends the source origin with a
+trailing slash as the HTTP referrer. A chapter page can supply its own
+`referer` as described above.
 
 ## The repository
 
@@ -323,8 +337,12 @@ by marking the error:
 throw Object.assign(new Error('the site asked for verification'), { blocked: true })
 ```
 
-With `blocked: true` the app shows the "Verify" button instead of just the
-error.
+With `blocked: true` the app offers **Verify** and flags the source in
+Explore. Operations are tracked separately for the loaded source. A
+successful Latest request cannot clear a blocked Popular request. The
+globe in a catalog opens the first origin in the shared WebView. Returning
+refreshes the catalog or repeats the active search. Retry the affected
+operation to clear the warning.
 
 ### Versions
 

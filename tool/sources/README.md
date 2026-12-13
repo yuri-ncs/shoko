@@ -10,6 +10,25 @@ a file from the device". The guide to writing one is in
 | freewebnovel | [`../sources-example/freewebnovel.js`](../sources-example/freewebnovel.js) | freewebnovel.com | English |
 | Ranobes | `ranobes/ranobes.js` | ranobes.top | English |
 | MangaDex | `mangadex/mangadex.js` | mangadex.org | English and Portuguese (manga) |
+| Asura Scans | [asurascans.js](asurascans/asurascans.js) | asurascans.com | English (manga) |
+| MangaNato | [manganato.js](manganato/manganato.js) | www.manganato.gg | English (manga) |
+
+## Asura Scans and MangaNato
+
+Install each JavaScript file separately. Both sources support search,
+Popular, Latest and pasted title or chapter links. If the site asks for a
+browser check, use **Verify** in Shoko.
+
+- Asura Scans reads public links under `/comics/` and numbered page images.
+  Browser verification prevented an end-to-end live check. Chapters that
+  require a subscription or a different reader may be unavailable.
+- MangaNato reads its chapter index in batches and uses the site origin as
+  the image referrer. If autocomplete requests verification, an exact title
+  can still match the public title page. Shoko 1.5.3 and later include the
+  site origin as the referrer for covers on approved image hosts.
+
+Run `flutter test test/manga_sources_test.dart` with QuickJS configured to
+check both source headers and parsers against synthetic responses.
 
 ## MangaDex
 

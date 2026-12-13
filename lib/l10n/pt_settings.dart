@@ -156,6 +156,27 @@ const ptSettings = <String, String>{
   'Sample draft — the final text needs to be reviewed by a lawyer.':
       'Rascunho de exemplo — o texto final precisa ser revisado por um advogado.',
   'Nov 22, 2026': '22 nov 2026',
+  'Explore your weekly reading rhythm, monthly calendar and most read books':
+      'Veja seu ritmo semanal, o calendário mensal e as obras mais lidas',
+  'Dec 12, 2026': '12 dez 2026',
+  'Explore finds site icons listed on the home page, including MangaNato':
+      'A aba Explorar agora identifica ícones na página inicial de sites como o MangaNato',
+  'Covers now load on MangaNato and other sites that require a referrer':
+      'As capas agora carregam no MangaNato e em outros sites que exigem o endereço de origem',
+  'See which sources need verification and open their sites from Explore':
+      'Veja quais fontes pedem verificação e abra os sites pela aba Explorar',
+  'Tap a source in Explore to browse its catalog or search just that site':
+      'Toque em uma fonte na aba Explorar para ver o catálogo ou buscar só nesse site',
+  'Listen in the background, set a sleep timer or search within a chapter':
+      'Ouça em segundo plano, use o temporizador ou busque dentro do capítulo',
+  'Compare translations and keep a glossary for each book':
+      'Compare traduções e crie um glossário para cada obra',
+  'Import EPUB, TXT and CBZ files and see your reading statistics':
+      'Importe arquivos EPUB, TXT e CBZ e veja suas estatísticas de leitura',
+  'Back up your library and sync progress with an optional WebDAV folder':
+      'Use uma pasta WebDAV para guardar backups e sincronizar o progresso se quiser',
+  'Read manga in two-page spreads, adjust images and try text recognition':
+      'Leia mangás em página dupla, ajuste as imagens e experimente o reconhecimento de texto',
   'Nov 29, 2026': '29 nov 2026',
   'Manga: chapters made of pictures, a reader in strip or pages, and downloads':
       'Mangá: capítulos feitos de imagens, leitor em tira ou páginas, e downloads',
@@ -486,4 +507,43 @@ const ptSettings = <String, String>{
       'A chave da API iria sem criptografia: use um endereço https://',
   'AI answer cut short by the server (length limit)':
       'resposta da IA cortada pelo servidor (limite de tamanho)',
+  'Translation glossary': 'Glossário de tradução',
+  'Use preferred names and terms in future translations of this novel.':
+      'Use seus nomes e termos preferidos nas próximas traduções desta obra.',
+  'Add term': 'Adicionar termo',
+  'Edit term': 'Editar termo',
+  'Remove term': 'Remover termo',
+  'Original term': 'Termo original',
+  'Preferred translation': 'Tradução preferida',
+  'Enter the original term': 'Digite o termo original',
+  'Enter the preferred translation': 'Digite a tradução preferida',
+  'This term already exists': 'Esse termo já existe',
+  'Could not save the glossary': 'Não foi possível salvar o glossário',
+  'Translate ahead': 'Traduzir com antecedência',
+  '1 chapter': '1 capítulo',
+  '{count} chapters': '{count} capítulos',
+  'Original chapter': 'Capítulo original',
+  'Compare translations': 'Comparar original e tradução',
+  'Retranslate paragraph': 'Traduzir parágrafo novamente',
+  'The translator returned a different paragraph layout':
+      'O tradutor retornou uma estrutura de parágrafos diferente',
+  'This chapter changed. Reopen the comparison to try again.':
+      'O capítulo mudou. Abra a comparação de novo para tentar novamente.',
+  'Individual retranslation requires matching paragraph counts.':
+      'Para traduzir um parágrafo novamente, os dois textos precisam ter o mesmo número de parágrafos.',
+  'Choose an EPUB, TXT, or CBZ file.': 'Escolha um arquivo EPUB, TXT ou CBZ.',
+  'This comic has no supported images.':
+      'Esta obra não tem imagens em um formato compatível.',
+  'A comic page is empty.': 'Uma das páginas está vazia.',
+  'This book is too large to import.':
+      'Este livro é grande demais para importar.',
+  'This book has no readable text.': 'Este livro não tem texto legível.',
+  'Could not read this book file.':
+      'Não foi possível ler o arquivo deste livro.',
+  'Import a local book': 'Importar livro local',
+  'Add an EPUB, TXT, or CBZ file from this device to your library.':
+      'Adicione à sua biblioteca um arquivo EPUB, TXT ou CBZ deste aparelho.',
+  'Importing book…': 'Importando livro…',
+  'Choose file': 'Escolher arquivo',
+  'Open imported book': 'Abrir livro importado',
 };

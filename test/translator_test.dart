@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shoko/translation_glossary.dart';
 import 'package:shoko/translator.dart';
 
 void main() {
@@ -66,6 +67,26 @@ void main() {
       expect(translateLanguages, isNot(contains('en')));
       expect(languageName('ja'), 'Japanese');
       expect(languageName('pt'), 'Portuguese (Brazil)');
+    });
+
+    test('includes only glossary entries present in each AI chunk', () async {
+      final prompts = <String>[];
+      await aiTranslate(
+        cfg,
+        'Red Gate\n\nThe Dragon',
+        maxChars: 10,
+        glossary: TranslationGlossary({
+          'red gate': 'Portão Rubro',
+          'dragon': 'Dragão',
+        }),
+        client: MockClient((r) async {
+          final body = jsonDecode(r.body) as Map<String, dynamic>;
+          prompts.add((body['messages'] as List).first['content'] as String);
+          return reply('translated');
+        }),
+      );
+      expect(prompts[0], endsWith('{"red gate":"Portão Rubro"}'));
+      expect(prompts[1], endsWith('{"dragon":"Dragão"}'));
     });
 
     test(

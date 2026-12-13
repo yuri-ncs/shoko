@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'checker.dart' show chaptersArrived, loadChapterList;
 import 'source.dart';
+import 'source_tile.dart';
 import 'sources.dart';
 import 'l10n.dart';
 import 'library_page.dart' show coverImage;
@@ -22,10 +23,10 @@ import 'verify_page.dart';
 const _recentKey = 'recent_searches';
 
 /// Explore tab (screens 04 and 05): search by name or link, recent searches.
-/// Search runs on every enabled source and shows the results per source.
-/// Catalog, genres, popular and filters don't exist: the app has no catalog.
+/// Open one source to browse its catalog or search just that site.
 class ExplorePage extends StatefulWidget {
-  const ExplorePage({super.key});
+  final String? sourceId;
+  const ExplorePage({super.key, this.sourceId});
 
   @override
   State<ExplorePage> createState() => _ExplorePageState();
@@ -43,15 +44,18 @@ class _ExplorePageState extends State<ExplorePage> {
   Map<Source, SourceResults?>? _results;
   int _searchRun = 0; // answers of an older search are dropped
 
-  /// Source lists (popular, recent): loaded when the tab opens. Same shape as
-  /// [_results], per kind of list.
+  bool get _directory => widget.sourceId == null;
+  Iterable<Source> get _sources => sourceRegistry.enabled.where(
+    (s) => _directory || s.id == widget.sourceId,
+  );
+
   String _kind = 'popular';
-  final _listed = <String, Map<Source, SourceResults?>>{};
+  final _lists = <String, Future<SourceResults>>{};
 
   /// Source chosen in the chips above the results; null = all of them.
   String? _only;
 
-  /// Groups opened with "See all" ("search|id" or "kind|id", with the kind of list).
+  /// Groups opened with "See all" in the current search.
   final _expanded = <String>{};
 
   /// How many results a source shows while it shares the screen with others.
@@ -61,64 +65,54 @@ class _ExplorePageState extends State<ExplorePage> {
   void initState() {
     super.initState();
     _loadRecent();
-    shellTab.addListener(_onTab);
     sourcesChanged.addListener(_onSources);
-    _onTab();
   }
 
-  /// A source came, went, or was turned on or off: the lists shown were
-  /// asked of the old set, so they are asked again (now, if Explore is in
-  /// front; otherwise when it comes to the front).
   void _onSources() {
-    _listed.clear();
-    if (mounted) setState(() {});
-    _onTab();
+    _lists.clear();
+    _clear();
   }
 
-  /// Only fetches the lists when Explore is in front: no request at app
-  /// startup for a tab that might never be seen.
-  void _onTab() {
-    if (shellTab.value == 2) _loadList(_kind);
-  }
-
-  void _loadList(String kind, {bool again = false}) {
-    if (_listed.containsKey(kind) && !again) return;
-    final groups = <Source, SourceResults?>{
-      for (final source in sourceRegistry.enabled)
-        if (source is ListingSource) source: null,
-    };
-    _listed[kind] = groups;
-    if (mounted) setState(() {});
-    // Every source at once, each filling in its own group when it answers.
-    for (final source in groups.keys.toList()) {
-      () async {
-        SourceResults? got;
-        try {
-          final list = await (source as ListingSource).list(kind);
-          // Null: this source doesn't have this list.
-          got = list == null ? null : SourceResults(source, results: list);
-        } on Object catch (e) {
-          got = SourceResults(
-            source,
-            error: e is FetchException ? e.message : '$e',
-            blocked: e is FetchException && e.blocked,
-          );
-        }
-        if (!mounted || _listed[kind] != groups) return; // reloaded meanwhile
-        setState(() {
-          if (got == null) {
-            groups.remove(source);
-          } else {
-            groups[source] = got;
-          }
-        });
-      }();
+  Future<SourceResults> _list(Source source, String kind) async {
+    try {
+      final rows = await (source as ListingSource).list(kind);
+      return SourceResults(source, results: rows ?? const []);
+    } on Object catch (e) {
+      return SourceResults(
+        source,
+        error: e is FetchException ? e.message : '$e',
+        blocked: e is FetchException && e.blocked,
+      );
     }
+  }
+
+  Future<void> _openSite(String origin) async {
+    FocusScope.of(context).unfocus();
+    await openInBrowser(context, origin);
+    if (!mounted) return;
+    // The visible WebView shares its cookies with the source.
+    setState(_lists.clear);
+    if (_results != null) _search(_query);
+  }
+
+  void _openSources() => Navigator.push(
+    context,
+    MaterialPageRoute<void>(builder: (_) => const SourcesPage()),
+  );
+
+  Future<void> _browse(Source source) async {
+    FocusScope.of(context).unfocus();
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(body: ExplorePage(sourceId: source.id)),
+      ),
+    );
+    if (mounted) _loadRecent();
   }
 
   @override
   void dispose() {
-    shellTab.removeListener(_onTab);
     sourcesChanged.removeListener(_onSources);
     _text.dispose();
     super.dispose();
@@ -203,7 +197,7 @@ class _ExplorePageState extends State<ExplorePage> {
     if (input.contains(' ')) return null;
     final uri = Uri.tryParse(input.contains('://') ? input : 'https://$input');
     if (uri == null || !uri.host.contains('.')) return null;
-    for (final source in sourceRegistry.enabled) {
+    for (final source in _sources) {
       if (source is! LinkSource) continue;
       final link = source as LinkSource;
       if (!link.origins.contains(uri.origin)) continue;
@@ -217,18 +211,18 @@ class _ExplorePageState extends State<ExplorePage> {
     return null;
   }
 
-  /// Searches every enabled source at once; each group fills in when its
+  /// Searches the current selection. Each group fills in when its
   /// source answers. A failing source becomes an error row in its group.
   void _search(String input) {
     final run = ++_searchRun;
     final groups = <Source, SourceResults?>{
-      for (final source in sourceRegistry.enabled) source: null,
+      for (final source in _sources) source: null,
     };
     setState(() {
       _query = input;
       _results = groups;
       _only = null;
-      _expanded.removeWhere((key) => key.startsWith('search|'));
+      _expanded.clear();
     });
     _remember(input);
     for (final source in groups.keys.toList()) {
@@ -295,15 +289,8 @@ class _ExplorePageState extends State<ExplorePage> {
     );
   }
 
-  /// The groups of a search ([view] "search") or of a list (its kind), one per
-  /// source. With several sources on screen each shows a few results and a
-  /// "See all"; alone, or picked in the chips, it shows what it has.
-  List<Widget> _groups(
-    Map<Source, SourceResults?> groups, {
-    required String view,
-    required Widget Function(SourceResults) failure,
-    int? cap,
-  }) {
+  /// Global searches preview each site. A selected source shows all hits.
+  List<Widget> _groups(Map<Source, SourceResults?> groups) {
     final many = groups.length > 1;
     // A source picked in another view (or since removed) doesn't filter here.
     final only = groups.keys.any((s) => s.id == _only) ? _only : null;
@@ -324,17 +311,13 @@ class _ExplorePageState extends State<ExplorePage> {
             // Skeleton shaped like the results while this source answers.
             for (var i = 0; i < (shared ? 2 : 4); i++) const SkeletonRow()
           else if (got.error != null)
-            failure(got)
+            _failure(got, () => _submit(_query))
           else
             ...() {
-              final key = '$view|${source.id}';
+              final key = source.id;
               final all = got.results;
               final open = _expanded.contains(key);
-              final count = open
-                  ? all.length
-                  : shared
-                  ? _preview
-                  : cap ?? all.length;
+              final count = shared && !open ? _preview : all.length;
               return [
                 for (final r in all.take(count)) _result(r),
                 if (shared && !open && all.length > count)
@@ -468,6 +451,7 @@ class _ExplorePageState extends State<ExplorePage> {
     _clear();
     shellTab.value = 1;
     await maybeAskNotifications(context);
+    if (mounted && !_directory) Navigator.pop(context);
   }, source: source);
 
   /// Row shown in place of the results (or the list) of a source that failed:
@@ -573,6 +557,16 @@ class _ExplorePageState extends State<ExplorePage> {
     );
   }
 
+  Widget _searchHint() => Padding(
+    padding: EdgeInsets.fromLTRB(22, 24, 22, 0),
+    child: Text(
+      t(
+        'Search by title, or paste the link to a novel or manga page to add it directly.',
+      ),
+      style: TextStyle(fontSize: 13.5, height: 1.5, color: shokoSoft),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -581,13 +575,39 @@ class _ExplorePageState extends State<ExplorePage> {
     final total = answered.fold<int>(0, (a, g) => a + g.results.length);
     final failed = answered.any((g) => g.error != null);
     final searching = results != null && answered.length < results.length;
-    final lists = _listed[_kind];
+    final sources = _sources.toList();
+    final selected = _directory ? null : sources.firstOrNull;
+    final origin = selected is LinkSource
+        ? (selected as LinkSource).origins.firstOrNull
+        : null;
     return SafeArea(
       bottom: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ScreenTitle(t('Explore')),
+          if (_directory)
+            ScreenTitle(
+              t('Explore'),
+              actions: [
+                IconButton(
+                  tooltip: t('Open Sources'),
+                  onPressed: _openSources,
+                  icon: Icon(Symbols.tune_rounded),
+                ),
+              ],
+            )
+          else
+            PageHeader(
+              selected?.name ?? t('Sources'),
+              actions: [
+                if (origin != null)
+                  IconButton(
+                    tooltip: t('Open in browser'),
+                    onPressed: () => _openSite(origin),
+                    icon: const Icon(Symbols.public_rounded),
+                  ),
+              ],
+            ),
           Padding(
             padding: EdgeInsets.fromLTRB(18, 14, 18, 0),
             child: TextField(
@@ -597,7 +617,9 @@ class _ExplorePageState extends State<ExplorePage> {
               onSubmitted: _submit,
               style: TextStyle(fontSize: 15),
               decoration: InputDecoration(
-                hintText: t('Title or link…'),
+                hintText: selected == null
+                    ? t('Title or link…')
+                    : t('Search in {source}', {'source': selected.name}),
                 hintStyle: TextStyle(color: shokoDim),
                 fillColor: scheme.surfaceContainer,
                 contentPadding: EdgeInsets.symmetric(vertical: 15),
@@ -625,125 +647,131 @@ class _ExplorePageState extends State<ExplorePage> {
           ),
           Expanded(
             child: BackToTop(
-              bottom: aboveIsland,
+              bottom: _directory ? aboveIsland : null,
               child: ListView(
-                padding: EdgeInsets.only(bottom: 130),
+                key: ValueKey(results == null ? _kind : 'search'),
+                padding: EdgeInsets.only(bottom: _directory ? 130 : 44),
                 children: [
                   // Skeleton shaped like the results while the search runs.
                   if (_busy)
                     for (var i = 0; i < 4; i++) const SkeletonRow()
                   else if (results == null) ...[
-                    if (_recent.isNotEmpty) ...[
+                    if (sources.isEmpty)
                       Padding(
-                        padding: EdgeInsets.fromLTRB(22, 22, 22, 10),
-                        child: Kicker(t('RECENT SEARCHES')),
-                      ),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        padding: EdgeInsets.symmetric(horizontal: 22),
-                        child: Row(
-                          children: [
-                            for (final r in _recent)
-                              Padding(
-                                padding: EdgeInsets.only(right: 8),
-                                child: ActionChip(
-                                  avatar: Icon(
-                                    Symbols.history_rounded,
-                                    size: 17,
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                  label: Text(
-                                    r,
-                                    style: TextStyle(fontSize: 13.5),
-                                  ),
-                                  shape: StadiumBorder(
-                                    side: BorderSide(color: palette.ink(.18)),
-                                  ),
-                                  backgroundColor: Colors.transparent,
-                                  onPressed: () => _submit(r),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(22, 26, 22, 0),
-                      child: Text(
-                        t(
-                          'Search by title, or paste the link to a novel or manga page to add it directly.',
-                        ),
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          height: 1.5,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                    // To discover without knowing a name: what the sources list.
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(22, 26, 22, 4),
-                      child: SegBar(
-                        [for (final label in sourceLists.values) t(label)],
-                        sourceLists.keys.toList().indexOf(_kind),
-                        (i) {
-                          setState(() => _kind = sourceLists.keys.elementAt(i));
-                          _loadList(_kind);
-                        },
-                      ),
-                    ),
-                    if (lists == null)
-                      for (var i = 0; i < 4; i++) const SkeletonRow()
-                    else if (sourceRegistry.all.isEmpty)
-                      // The app ships with no source: say so, and where to add one.
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(22, 16, 22, 0),
+                        padding: EdgeInsets.fromLTRB(22, 24, 22, 0),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              t(
-                                'No source installed yet. Shoko reads novels through sources you add: each one teaches it a site.',
-                              ),
+                              sourceRegistry.all.isEmpty
+                                  ? t(
+                                      'No source installed yet. Shoko reads novels through sources you add: each one teaches it a site.',
+                                    )
+                                  : t('No enabled source to search.'),
                               style: TextStyle(
-                                fontSize: 13.5,
+                                fontSize: 14,
                                 height: 1.5,
                                 color: shokoSoft,
                               ),
                             ),
                             TextButton(
-                              onPressed: () async {
-                                await Navigator.push(
-                                  context,
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => const SourcesPage(),
-                                  ),
-                                );
-                                // A source may have been added: ask it for lists.
-                                _listed.clear();
-                                _loadList(_kind);
-                              },
+                              onPressed: _openSources,
                               child: Text(t('Open Sources')),
                             ),
                           ],
                         ),
                       )
-                    else if (lists.isEmpty)
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(22, 16, 22, 0),
-                        child: Text(
-                          t('No enabled source offers this list.'),
-                          style: TextStyle(fontSize: 13.5, color: shokoSoft),
+                    else if (selected != null) ...[
+                      if (selected is ListingSource) ...[
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(22, 20, 22, 8),
+                          child: SegBar(
+                            [for (final label in sourceLists.values) t(label)],
+                            sourceLists.keys.toList().indexOf(_kind),
+                            (i) => setState(
+                              () => _kind = sourceLists.keys.elementAt(i),
+                            ),
+                          ),
                         ),
-                      )
-                    else
-                      ..._groups(
-                        lists,
-                        view: _kind,
-                        failure: (g) =>
-                            _failure(g, () => _loadList(_kind, again: true)),
-                        cap: 15,
+                        FutureBuilder<SourceResults>(
+                          future: _lists.putIfAbsent(
+                            _kind,
+                            () => _list(selected, _kind),
+                          ),
+                          builder: (_, snapshot) {
+                            if (snapshot.connectionState !=
+                                ConnectionState.done) {
+                              return Column(
+                                children: [
+                                  for (var i = 0; i < 4; i++)
+                                    const SkeletonRow(),
+                                ],
+                              );
+                            }
+                            final group = snapshot.requireData;
+                            if (group.error != null) {
+                              return _failure(group, () {
+                                if (mounted) {
+                                  setState(_lists.clear);
+                                }
+                              });
+                            }
+                            if (group.results.isEmpty) return _searchHint();
+                            return Column(
+                              children: [
+                                for (final r in group.results) _result(r),
+                              ],
+                            );
+                          },
+                        ),
+                      ] else
+                        _searchHint(),
+                    ] else ...[
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(22, 24, 22, 12),
+                        child: Kicker(t('YOUR SOURCES')),
                       ),
+                      for (final source in sources)
+                        SourceTile(
+                          key: ValueKey(source),
+                          source: source,
+                          onTap: () => _browse(source),
+                        ),
+                      if (_recent.isNotEmpty) ...[
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(22, 22, 22, 10),
+                          child: Kicker(t('RECENT SEARCHES')),
+                        ),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          padding: EdgeInsets.symmetric(horizontal: 22),
+                          child: Row(
+                            children: [
+                              for (final r in _recent)
+                                Padding(
+                                  padding: EdgeInsets.only(right: 8),
+                                  child: ActionChip(
+                                    avatar: Icon(
+                                      Symbols.history_rounded,
+                                      size: 17,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                    label: Text(
+                                      r,
+                                      style: TextStyle(fontSize: 13.5),
+                                    ),
+                                    shape: StadiumBorder(
+                                      side: BorderSide(color: palette.ink(.18)),
+                                    ),
+                                    backgroundColor: Colors.transparent,
+                                    onPressed: () => _submit(r),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
                   ] else ...[
                     Padding(
                       padding: EdgeInsets.fromLTRB(22, 16, 22, 4),
@@ -815,11 +843,7 @@ class _ExplorePageState extends State<ExplorePage> {
                           ],
                         ),
                       ),
-                    ..._groups(
-                      results,
-                      view: 'search',
-                      failure: (g) => _failure(g, () => _submit(_query)),
-                    ),
+                    ..._groups(results),
                   ],
                 ],
               ),

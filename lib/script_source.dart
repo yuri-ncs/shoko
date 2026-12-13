@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:http/http.dart' as http;
 
 import 'browser_client.dart';
@@ -65,6 +66,12 @@ class ScriptSource
     this.language,
   });
 
+  // A working operation (e.g. Latest) does not prove another one
+  // (e.g. search) has cleared its browser check.
+  final _blockedOps = <String>{};
+  final _needsVerification = ValueNotifier(false);
+  ValueListenable<bool> get needsVerification => _needsVerification;
+
   bool _dead = false;
   FetchException get _deadError => FetchException(
     t(
@@ -107,8 +114,18 @@ class ScriptSource
   }) async {
     if (_dead) throw _deadError;
     try {
-      return await check(await runner.call(op, args).timeout(limit ?? timeout));
+      final result = await check(
+        await runner.call(op, args).timeout(limit ?? timeout),
+      );
+      if (_blockedOps.remove(op)) {
+        _needsVerification.value = _blockedOps.isNotEmpty;
+      }
+      return result;
     } on ScriptError catch (e) {
+      if (e.blocked) {
+        _blockedOps.add(op);
+        _needsVerification.value = true;
+      }
       // An optional operation the script doesn't have.
       if (e.missing && ifMissing != null) return ifMissing();
       throw FetchException('$name: ${e.message}', blocked: e.blocked);
@@ -231,7 +248,9 @@ class ScriptSource
     // site's answers), so the app fetches it itself.
     if (Uri.parse(url).origin != origin) {
       try {
-        return await pageImages.get(url);
+        // Match a browser's cross-origin image request. Some image hosts
+        // reject covers without a referrer. Never send the title or query.
+        return await pageImages.get(url, referer: '$origin/');
       } on Exception {
         return null;
       }

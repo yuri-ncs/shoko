@@ -8,6 +8,7 @@ import 'l10n.dart';
 import 'library_page.dart' show coverImage;
 import 'main.dart' show db;
 import 'reader_page.dart';
+import 'shell.dart' show pageRoutes;
 import 'shelves.dart';
 import 'theme.dart';
 
@@ -19,13 +20,31 @@ class HistoryPage extends StatefulWidget {
   State<HistoryPage> createState() => _HistoryPageState();
 }
 
-class _HistoryPageState extends State<HistoryPage> {
+class _HistoryPageState extends State<HistoryPage> with RouteAware {
   List<HistoryRow> _rows = const [];
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute) pageRoutes.subscribe(this, route);
+  }
+
+  /// Back from the reader, after however many chapters (it replaces itself,
+  /// so the page it pushed is gone long before).
+  @override
+  void didPopNext() => _load();
+
+  @override
+  void dispose() {
+    pageRoutes.unsubscribe(this);
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -77,15 +96,12 @@ class _HistoryPageState extends State<HistoryPage> {
       }
       items.add(
         InkWell(
-          onTap: () async {
-            await Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) => ReaderPage(novelId: h.novelId, ord: h.ord),
-              ),
-            );
-            await _load();
-          },
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => ReaderPage(novelId: h.novelId, ord: h.ord),
+            ),
+          ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(22, 8, 8, 8),
             child: Row(

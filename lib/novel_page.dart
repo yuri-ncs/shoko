@@ -17,8 +17,10 @@ import 'checker.dart'
         downloadChapters;
 import 'db.dart';
 import 'models.dart' show FetchException, ParseException;
-import 'sources.dart' show readsPages, sourceOrigin, sourceRegistry;
+import 'sources.dart'
+    show isLocalBook, readsPages, sourceOrigin, sourceRegistry;
 import 'gaps.dart';
+import 'glossary_page.dart';
 import 'l10n.dart';
 import 'library_page.dart' show blurredCover, coverImage;
 import 'main.dart' show db;
@@ -70,20 +72,23 @@ Future<bool> addToLibrary(BuildContext context, int id) async {
     );
     if (ok != true) return false;
   }
+  final shelves = await loadShelves(db);
   var shelf = await db.getSetting(addShelfKey) ?? readingShelf;
   if (shelf == 'ask' && context.mounted) {
-    final shelves = await loadShelves(db);
-    if (!context.mounted) return false;
     final i = await pickOption(
       context,
       t('Add to'),
       shelves.map(storedLabel).toList(),
       0,
     );
-    shelf = shelves[i ?? 0];
+    if (i == null) return false; // dismissed: nothing is added
+    shelf = shelves[i];
   }
+  // Older versions left a renamed or deleted category named here, and the
+  // novel would show on no tab.
+  if (!shelves.contains(shelf)) shelf = readingShelf;
   await db.addToLibrary(id);
-  if (shelf != readingShelf && shelf != 'ask') await db.setShelf([id], shelf);
+  if (shelf != readingShelf) await db.setShelf([id], shelf);
   libraryChanged.value++;
   return true;
 }
@@ -241,7 +246,7 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
   /// Pull to refresh: checks this novel's source for new chapters.
   Future<void> _refresh({bool retried = false}) async {
     final novel = _novel;
-    if (novel == null) return;
+    if (novel == null || isLocalBook(novel.source)) return;
     try {
       final n = await checkNovel(db, novel);
       await _load();
@@ -298,7 +303,7 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
       novel.id,
       afterOrd: novel.pointerOrd,
       limit: sizes[choice] == 0 ? novel.total : sizes[choice],
-      translate: await autoTranslator(db),
+      translate: await autoTranslator(db, novelId: novel.id),
     );
     await _load();
     if (!mounted) return;
@@ -464,7 +469,7 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
       novel.id,
       afterOrd: 0,
       ords: ords,
-      translate: await autoTranslator(db),
+      translate: await autoTranslator(db, novelId: novel.id),
     );
     await _load();
     if (!mounted) return;
@@ -682,23 +687,25 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
                         t('Mark read'),
                         _markPicked,
                       ),
-                _pickAction(
-                  Symbols.download_rounded,
-                  t('Download'),
-                  _downloading ? null : _downloadPicked,
-                ),
+                if (!isLocalBook(_novel!.source))
+                  _pickAction(
+                    Symbols.download_rounded,
+                    t('Download'),
+                    _downloading ? null : _downloadPicked,
+                  ),
                 _pickAction(
                   Symbols.star_rounded,
                   t('Favorite'),
                   _bookmarkPicked,
                   color: accentText,
                 ),
-                _pickAction(
-                  Symbols.delete_rounded,
-                  t('Delete'),
-                  _deletePicked,
-                  color: shokoDanger,
-                ),
+                if (!isLocalBook(_novel!.source))
+                  _pickAction(
+                    Symbols.delete_rounded,
+                    t('Delete'),
+                    _deletePicked,
+                    color: shokoDanger,
+                  ),
               ],
             ),
           ],
@@ -811,6 +818,18 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
                     Row(
                       spacing: 8,
                       children: [
+                        if (novel.inLibrary && !readsPages(novel.source))
+                          _round(
+                            Symbols.translate_rounded,
+                            t('Translation glossary'),
+                            () => Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    GlossaryPage(db: db, novel: novel),
+                              ),
+                            ),
+                          ),
                         if (link.isNotEmpty)
                           _round(
                             Symbols.share_rounded,
@@ -974,30 +993,32 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
                         ),
                       ),
                     ),
-                    SizedBox(width: 10),
-                    Tooltip(
-                      message: t('Download chapters'),
-                      child: Material(
-                        color: scheme.surfaceContainer,
-                        shape: CircleBorder(),
-                        child: InkWell(
-                          customBorder: CircleBorder(),
-                          onTap: _download,
-                          child: SizedBox(
-                            width: 54,
-                            height: 54,
-                            child: _downloading
-                                ? Padding(
-                                    padding: EdgeInsets.all(17),
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : Icon(Symbols.download_rounded),
+                    if (!isLocalBook(novel.source)) ...[
+                      SizedBox(width: 10),
+                      Tooltip(
+                        message: t('Download chapters'),
+                        child: Material(
+                          color: scheme.surfaceContainer,
+                          shape: CircleBorder(),
+                          child: InkWell(
+                            customBorder: CircleBorder(),
+                            onTap: _download,
+                            child: SizedBox(
+                              width: 54,
+                              height: 54,
+                              child: _downloading
+                                  ? Padding(
+                                      padding: EdgeInsets.all(17),
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : Icon(Symbols.download_rounded),
+                            ),
                           ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -1050,7 +1071,9 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
                       : CrossAxisAlignment.center,
                   children: [
                     Icon(
-                      source == null
+                      isLocalBook(novel.source)
+                          ? Symbols.folder_rounded
+                          : source == null
                           ? Symbols.link_off_rounded
                           : Symbols.public_rounded,
                       color: source == null
@@ -1070,13 +1093,15 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
                             ),
                           ),
                           Text(
-                            source?.name ?? t('No source'),
+                            isLocalBook(novel.source)
+                                ? t('Imported file')
+                                : source?.name ?? t('No source'),
                             style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                          if (source == null)
+                          if (source == null && !isLocalBook(novel.source))
                             Padding(
                               padding: EdgeInsets.only(top: 4, right: 4),
                               child: Text(
@@ -1093,7 +1118,7 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
                         ],
                       ),
                     ),
-                    if (novel.inLibrary)
+                    if (novel.inLibrary && !isLocalBook(novel.source))
                       IconButton(
                         icon: Icon(Symbols.swap_horiz_rounded),
                         tooltip: t('Switch source'),

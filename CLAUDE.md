@@ -14,7 +14,10 @@ flutter analyze
 flutter test
 flutter test test/db_test.dart                      # one file
 flutter test test/db_test.dart --name "migrat"      # tests whose name matches
+flutter test integration_test -d <device>           # on Android itself; before every APK
 ```
+
+- `integration_test/` checks what only Android's SQLite does (a row over 2 MB fails the whole query, 999 values per statement on Android 11 and older); `test/` runs desktop SQLite and can't see it. Run it before every APK. The emulator here is `shoko`: `flutter emulators --launch shoko`.
 
 - `test/direct_runner_test.dart` needs the QuickJS native library from the `jsf` package. Without it those tests are **skipped silently**. Run them on this Windows machine like this:
   `JSF_LIBRARY_PATH="$LOCALAPPDATA/Pub/Cache/hosted/pub.dev/jsf-1.2.1/windows/jsf.dll" flutter test test/direct_runner_test.dart`
@@ -39,7 +42,10 @@ flutter test test/db_test.dart --name "migrat"      # tests whose name matches
 ### Data and background work
 
 - `lib/db.dart`: one sqflite database (its schema version is in `Db.open`). Chapter text is **not** stored in the database; each chapter is a gzip file in a folder next to it. A downloaded manga chapter is one picture file per page in `<novel>/<chapter>/`, and its gzip file holds only the page count. The UI and the Workmanager task open the same file with `singleInstance: false`.
-- Reading progress has two layers. The novel's pointer (`pointer_ord`, `pointer_offset`, `pointer_done`) is the furthest chapter opened: "Continue" and "download next" work from it. Each chapter also has `chapters.progress`, from 0 to 1. A chapter counts as read only when it reached the end (`progress >= 1`). When `progress` is NULL the chapter goes by the pointer: read if it comes before it. Opening a later chapter leaves the earlier ones unread. "Read to here" and "mark novel read" reset every chapter to NULL. Use `NovelRow.progressOf` / `isRead` in Dart; the unread-count SQL in `_novelCols` follows the same rule.
+- Pictures are files, never database rows. A cover is `<novel>/cover-<hash>` next to the chapters (`Db.saveCover`), named in `novels.cover_file`; `NovelRow.cover` is that `File`. Up to version 20 covers were BLOBs in the novel's row: every library listing carried them, and on Android a row over 2 MB fails the whole query, so one big cover took the library down. The old column stays, emptied at open (`_moveCoversToFiles`). The name comes from the bytes so a new cover gets a new path: screens cache images by path.
+- A category's name is stored in the novels and in several settings (the list, hidden, download, "add new novels to"). Rename or delete it only through `Db.renameShelf`; a new setting that stores one goes in `_renameShelves` and its test.
+- Every settings key is in `keptOnReset` (`lib/db.dart`, what "Reset settings" keeps) or in the reset list of `test/settings_keys_test.dart`. A new key fails that test until you choose.
+- Reading progress has two layers. The novel's pointer (`pointer_ord`, `pointer_offset`, `pointer_done`) is the furthest chapter opened: "Continue" and "download next" work from it. Each chapter also has `chapters.progress`, from 0 to 1. A chapter counts as read only when it reached the end (`progress >= 1`). When `progress` is NULL the chapter goes by the pointer: read if it comes before it. Opening a later chapter leaves the earlier ones unread. "Read to here" and "mark novel read" reset every chapter to NULL. Use `NovelRow.progressOf` / `isRead` in Dart, and `_isRead` (`lib/db.dart`) for the same rule in SQL (the Unread filter, Storage's "already read"); the unread-count SQL in `_novelCols` is written apart, to count by index ranges. `db_test` checks they all agree with `isRead`.
 - Chapter lists (the novel page, the reader's chapter sheet) never load every chapter: `ChapterWindow` (`lib/chapter_window.dart`) reads a count and pages of 200 rows through `Db.chapterPage`. The Unread filter is SQL in `Db._kept` that mirrors `isRead`; `db_test` checks they agree, so change both together.
 - To add a schema version: bump `version`, add an `if (from < N)` step in `onUpgrade`, **and also run that step in `onCreate`**, because a fresh install replays the migrations there. Cover it in `test/migration_test.dart` or `test/db_test.dart`.
 - Backups (`Db.exportData` / `Db.importData`) name their columns one by one. A new column that holds the user's state (per novel or per chapter) must be added there too, and a backup made before it must still restore, with the default.
@@ -54,6 +60,10 @@ flutter test test/db_test.dart --name "migrat"      # tests whose name matches
 - Widgets import `package:material_ui/material_ui.dart`, not `package:flutter/material.dart`. Follow that in new files.
 - Screens are the `lib/*_page.dart` files. The design comes from `design/` (`Shoko Guide.dc.html` and the numbered mockups `design/screens/sNN.html`). Code and commit messages often refer to screens by number ("screen 06").
 - The app lock (`lib/lock.dart`) is drawn by `lockGate` in `MaterialApp.builder`, above the Navigator, not as a route: a screen pushed while locked (from a notification or a shortcut) opens under it, and no `pop` can close it. Keep it out of the route stack.
+- Both readers record an opened chapter through `chapterOpened` (`lib/reader_page.dart`): reading point, history, keep-screen-on, delete-after-reading. A rule for every opened chapter goes there.
+- The novel reader opens another chapter only through `_go`. Its route comes in along the gesture (`chapterEntry`): from below in Scroll mode, from the side in Pages, a fade for a jump. Whatever must carry over to the next chapter (reading aloud, auto-scroll) goes through `_go` as a `ReaderPage` argument, and what the reader holds for the screen (wakelock, brightness) is let go in `dispose` only when not `_leaving`.
+- Reloading after a page closes: a tab reloads through `libraryChanged`, which `main.dart` bumps on every pop, so it doesn't reload again after its own push. Any other screen reloads in `didPopNext` (`RouteAware` with `pageRoutes`, as `NovelPage` and `HistoryPage` do). Never wait for a pushed `ReaderPage` to reload: the reader replaces itself chapter after chapter, so that wait ends at the first next chapter.
+- Bytes from the network are read with `readUpTo` and a limit (`maxPictureBytes` for pictures): pictures come from any HTTPS host a source names.
 - A closure passed to `Isolate.run` must not capture a `State` or widget: it fails with "object is unsendable" (v1.1.1 left a novel page black this way). Call a top-level function that receives only plain data, as `lib/gaps.dart` does.
 - Every UI string is written in English inside `t('...')` from `lib/l10n.dart`, with `{name}` placeholders. The English text is also the lookup key. When you add or change a string, add its Portuguese entry to the matching `lib/l10n/pt_*.dart` table.
 
@@ -61,6 +71,9 @@ flutter test test/db_test.dart --name "migrat"      # tests whose name matches
 
 - Database tests use `sqflite_common_ffi`: `Db.open(path: inMemoryDatabasePath, factory: databaseFactoryFfi)`, after calling `sqfliteFfiInit()`.
 - Source logic is tested with fake `ScriptRunner` subclasses and made-up sites. There are no saved copies of real sites' pages.
+- Every fix comes with the test that would have caught it: write it, see it fail, then fix.
+- `test/conventions_test.dart` searches the source for mistakes that already shipped once: a `t()` text with no Portuguese, a reload after a push (see above), reader bookkeeping outside `chapterOpened`, `db.history()` outside its screen, network bytes read without a limit, pictures stored in the database. A text search can be wrong about a file: add the file to that rule's exceptions, with the reason.
+- `test/big_library_test.dart` builds a library at real size (300 novels, one with 5,000 chapters) and counts SQL statements with sqflite's logger. What a screen reads on every return stays a fixed number of queries; add a count there for a new one.
 
 ## Conventions
 

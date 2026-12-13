@@ -17,6 +17,7 @@ import io.flutter.plugin.common.MethodChannel
 // FlutterFragmentActivity: required by the biometrics plugin (local_auth).
 class MainActivity : FlutterFragmentActivity() {
     private var channel: MethodChannel? = null
+    private var readerAudio: ReaderAudioBridge? = null
 
     // The reader in Pages mode asks for the volume buttons: they turn the page.
     private var volumeTurnsPages = false
@@ -36,6 +37,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        readerAudio = ReaderAudioBridge(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "shoko/window")
         // "Esconder na troca de apps": FLAG_SECURE keeps the content out of the app switcher and screenshots.
         channel!!
@@ -54,6 +56,12 @@ class MainActivity : FlutterFragmentActivity() {
                     result.success(null)
                 } else if (call.method == "volumeKeys") {
                     volumeTurnsPages = call.arguments == true
+                    result.success(null)
+                } else if (call.method == "brightness") {
+                    // The reader's brightness, 0 to 1, for this window only; -1 gives it
+                    // back to the system (BRIGHTNESS_OVERRIDE_NONE).
+                    val value = (call.arguments as? Double)?.toFloat() ?: -1f
+                    window.attributes = window.attributes.apply { screenBrightness = value }
                     result.success(null)
                 } else if (call.method == "secure") {
                     if (call.arguments == true) {
@@ -165,5 +173,11 @@ class MainActivity : FlutterFragmentActivity() {
                     result.notImplemented()
                 }
             }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        readerAudio?.close()
+        readerAudio = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 }

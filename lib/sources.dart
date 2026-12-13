@@ -28,6 +28,7 @@ class SourceRegistry {
 
   /// A novel's source, enabled or not: disabling only removes it from search.
   Source? byId(String id) {
+    if (isLocalBook(id)) return null;
     for (final s in _all) {
       if (s.id == id) return s;
     }
@@ -157,9 +158,12 @@ Future<List<Source>> _build(Db db, SourceRow row, Set<String> kept) async {
   ];
 }
 
-/// Are the works of source [id] read as pictures (manga) instead of text? A
-/// source that is gone can't say: its works count as text.
+/// Imported works are stored locally and have no script source.
+bool isLocalBook(String id) => id == 'local-book' || id == 'local-cbz';
+
+/// A missing script defaults to text. Local comics always use the manga reader.
 bool readsPages(String? id, {SourceRegistry? registry}) {
+  if (id == 'local-cbz') return true;
   final source = id == null ? null : (registry ?? sourceRegistry).byId(id);
   return source is PagesSource && (source as PagesSource).readsPages;
 }

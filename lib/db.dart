@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' show sha1;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -15,6 +16,16 @@ import 'source_repo.dart' show installedSourceOk;
 /// those novels keep working.
 const legacySourceId = 'freewebnovel';
 
+const _glossaryTable = '''
+CREATE TABLE glossary(novel_id INTEGER NOT NULL, language TEXT NOT NULL,
+  term_key TEXT NOT NULL, term TEXT NOT NULL, replacement TEXT NOT NULL,
+  PRIMARY KEY(novel_id, language, term_key))''';
+
+/// Where a novel's stored cover is: a file next to its chapters, named in
+/// `novels.cover_file` (see [Db.saveCover]).
+File? _coverFile(Directory files, int novelId, String? name) =>
+    name == null ? null : File('${files.path}/$novelId/$name');
+
 class NovelRow {
   final int id;
   final String slug, title, coverUrl, latestUrl;
@@ -26,8 +37,8 @@ class NovelRow {
   /// Total chapters and how many already have their text stored.
   final int total, downloaded;
 
-  /// Cover image, downloaded once; null until then.
-  final Uint8List? cover;
+  /// Cover image file, downloaded once; null until then.
+  final File? cover;
 
   /// Notify about new chapters of this novel (the bell on the notifications
   /// screen).
@@ -99,7 +110,8 @@ class NovelRow {
   /// Has chapter [c] been read to the end?
   bool isRead(ChapterRow c) => progressOf(c) >= 1;
 
-  NovelRow.fromMap(Map<String, Object?> m)
+  /// [files] is the database's folder of files ([Db.files]).
+  NovelRow.fromMap(Map<String, Object?> m, Directory files)
     : id = m['id'] as int,
       slug = m['slug'] as String,
       title = m['title'] as String,
@@ -113,7 +125,7 @@ class NovelRow {
       unread = m['unread'] as int,
       total = m['total'] as int,
       downloaded = m['downloaded'] as int,
-      cover = m['cover'] as Uint8List?,
+      cover = _coverFile(files, m['id'] as int, m['cover_file'] as String?),
       notify = m['notify'] != 0,
       notifyLevel = (m['notify'] as int?) ?? 1,
       currentDownloaded = m['current_downloaded'] == 1,
@@ -319,9 +331,49 @@ Future<void> _v20(DatabaseExecutor db) => db.execute(
   'WHERE added_at IS NOT NULL AND progress IS NULL',
 );
 
+/// Version 21: covers leave the database for files next to the chapters
+/// (see [Db.saveCover]); the bytes already stored move when the app opens
+/// ([Db._moveCoversToFiles]). The old `cover` column stays, empty: Android
+/// 11's SQLite can't drop a column.
+Future<void> _v21(DatabaseExecutor db) =>
+    db.execute('ALTER TABLE novels ADD COLUMN cover_file TEXT');
+
 /// Leaves out the chapters opened and left unfinished: the "read" ones are
 /// those before the reading point that weren't.
 const _notUnfinished = 'AND (progress IS NULL OR progress >= 1)';
+
+/// Whether a chapter counts as read, as SQL over its `ord` and `progress`:
+/// [NovelRow.isRead]'s rule, for every query that asks it (test/db_test.dart
+/// checks they agree). [po], [pd] and [pf] name the novel's pointer_ord,
+/// pointer_done and pointer_offset in the query. The unread count in
+/// [Db._novelCols] is written apart, to count by index ranges.
+String _isRead(String po, String pd, String pf) =>
+    'CASE WHEN progress IS NULL '
+    'THEN ord < $po OR (ord = $po AND ($pd = 1 OR $pf = 1)) '
+    'ELSE progress >= 1 END';
+
+/// The settings "Reset settings" keeps: what isn't a setting (categories,
+/// lock and privacy, profile name, onboarding seen, last backup, the version
+/// seen, a finished migration) and what the app applies only once (language
+/// and launcher icon), which would otherwise stay on while the screens show
+/// the default. Every key is either here or in the reset list of
+/// test/settings_keys_test.dart.
+const keptOnReset = [
+  'text_in_files',
+  'shelves',
+  'hidden_shelves',
+  'lock_enabled',
+  'lock_bio',
+  'lock_after',
+  'hide_in_recents',
+  'always_anonymous',
+  'profile_name',
+  'onboarded',
+  'last_backup',
+  'seen_version',
+  'app_lang',
+  'app_icon',
+];
 
 /// Stored values that were Portuguese words until version 15, and their
 /// English replacements.
@@ -334,8 +386,58 @@ const _renamedSettings = {
   'reader_theme': {'Claro': 'Light', 'Sépia': 'Sepia', 'Escuro': 'Dark'},
   'app_accent': {'Âmbar': 'Amber', 'Azul': 'Blue', 'Lavanda': 'Lavender'},
   'app_icon': {'Marcador': 'Bookmark'},
-  'add_shelf': _renamedShelves,
 };
+
+/// Renames categories ([names]: old name → new name, or null to delete it) in
+/// every place that stores a category name: the novels, the owner's list,
+/// "add new novels to" and the lists of hidden and downloaded categories. A
+/// deleted one sends its novels and "add new novels to" back to Reading and
+/// leaves the lists. A new setting that names a category is rewritten here
+/// too, and goes in the rename test in test/db_test.dart.
+Future<void> _renameShelves(
+  DatabaseExecutor db,
+  Map<String, String?> names,
+) async {
+  for (final MapEntry(key: from, value: to) in names.entries) {
+    await db.update(
+      'novels',
+      {'shelf': to ?? readingShelf},
+      where: 'shelf = ?',
+      whereArgs: [from],
+    );
+    await db.update(
+      'settings',
+      {'value': to ?? readingShelf},
+      where: "key = 'add_shelf' AND value = ?",
+      whereArgs: [from],
+    );
+  }
+  // Lists of shelf names stored as JSON.
+  final lists = await db.query(
+    'settings',
+    where: "key IN ('shelves', 'hidden_shelves', 'dl_new_shelves')",
+  );
+  for (final row in lists) {
+    final Object? stored;
+    try {
+      stored = jsonDecode(row['value'] as String);
+    } on FormatException {
+      continue; // corrupted setting: the reader of it already ignores it
+    }
+    if (stored is! List) continue;
+    await db.update(
+      'settings',
+      {
+        'value': jsonEncode([
+          for (final n in stored)
+            if (names.containsKey(n)) ?names[n] else n, // null: deleted
+        ]),
+      },
+      where: 'key = ?',
+      whereArgs: [row['key']],
+    );
+  }
+}
 
 /// Version 16: the values stored in Portuguese (fixed shelves, log levels,
 /// theme, accent and icon names, the file "repository") become the English
@@ -344,14 +446,7 @@ const _renamedSettings = {
 /// serves `shelf`, `level` or `repo_url`: the three tables are small (the
 /// owner's library, 500 log rows, the installed sources) and this runs once.
 Future<void> _v16(DatabaseExecutor db) async {
-  for (final e in _renamedShelves.entries) {
-    await db.update(
-      'novels',
-      {'shelf': e.value},
-      where: 'shelf = ?',
-      whereArgs: [e.key],
-    );
-  }
+  await _renameShelves(db, _renamedShelves);
   for (final e in const {'ERRO': logError, 'AVISO': logWarning}.entries) {
     await db.update(
       'logs',
@@ -383,28 +478,6 @@ Future<void> _v16(DatabaseExecutor db) async {
         }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
     }
-  }
-  // Lists of shelf names stored as JSON.
-  final lists = await db.query(
-    'settings',
-    where: "key IN ('hidden_shelves', 'dl_new_shelves')",
-  );
-  for (final row in lists) {
-    final Object? names;
-    try {
-      names = jsonDecode(row['value'] as String);
-    } on FormatException {
-      continue; // corrupted setting: the reader of it already ignores it
-    }
-    if (names is! List) continue;
-    await db.update(
-      'settings',
-      {
-        'value': jsonEncode([for (final n in names) _renamedShelves[n] ?? n]),
-      },
-      where: 'key = ?',
-      whereArgs: [row['key']],
-    );
   }
 }
 
@@ -534,13 +607,13 @@ Future<void> _v9(DatabaseExecutor db) async {
 class HistoryRow {
   final int id, novelId, ord;
   final String title, novelTitle, coverUrl, source;
-  final Uint8List? cover;
+  final File? cover;
   final DateTime readAt;
 
   /// "finished", "38%" or empty: how far this chapter was read.
   final String progress;
 
-  HistoryRow.fromMap(Map<String, Object?> m)
+  HistoryRow.fromMap(Map<String, Object?> m, Directory files)
     : id = m['id'] as int,
       novelId = m['novel_id'] as int,
       ord = m['ord'] as int,
@@ -548,7 +621,11 @@ class HistoryRow {
       novelTitle = m['novel_title'] as String,
       coverUrl = m['cover_url'] as String,
       source = (m['source'] as String?) ?? '',
-      cover = m['cover'] as Uint8List?,
+      cover = _coverFile(
+        files,
+        m['novel_id'] as int,
+        m['cover_file'] as String?,
+      ),
       readAt = DateTime.fromMillisecondsSinceEpoch(m['read_at'] as int),
       progress = (m['progress'] as String?) ?? '';
 }
@@ -558,6 +635,23 @@ class HistoryRow {
 const _historyTable = '''
 CREATE TABLE history(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INTEGER NOT NULL,
   title TEXT NOT NULL, read_at INTEGER NOT NULL, UNIQUE(novel_id, ord))''';
+
+typedef RankedBook = ({
+  int id,
+  String title,
+  String coverUrl,
+  File? cover,
+  String source,
+  int chapters,
+});
+
+typedef ReadingStats = ({
+  int books,
+  int chapters,
+  int finished,
+  Map<String, int> days,
+  List<RankedBook> top,
+});
 
 class Db {
   final Database _db;
@@ -624,8 +718,8 @@ class Db {
   /// updating the app). Gradual and resumable: each chapter only loses its
   /// text in the database after the file has been written.
   Future<void> _moveTextToFiles() async {
-    const done = 'text_in_files';
-    if (await getSetting(done) == '1') return;
+    const doneKey = 'text_in_files';
+    if (await getSetting(doneKey) == '1') return;
     var moved = 0;
     while (true) {
       // No index on content: scans chapters, only once in the database's life.
@@ -652,9 +746,52 @@ class Db {
         );
       }
     }
-    await setSetting(done, '1');
+    await setSetting(doneKey, '1');
     // The database only gives the space back to the system once compacted.
     if (moved > 0) await _db.execute('VACUUM');
+  }
+
+  /// Moves to files the covers still inside the database (version 21), one
+  /// row at a time; a row only loses its cover after the file is written. A
+  /// cover too big for Android to read back (it failed every library listing)
+  /// is dropped instead: the Library downloads it again. Finds nothing to do
+  /// once they're all out.
+  Future<void> _moveCoversToFiles() async {
+    // Android reads a row through a 2 MB window, shared with the row's other
+    // columns. LENGTH runs inside SQLite: these rows never cross that window.
+    await _db.update(
+      'novels',
+      {'cover': null},
+      where: 'LENGTH(cover) > ?',
+      whereArgs: [1536 * 1024],
+    );
+    final ids = [
+      for (final r in await _db.query(
+        'novels',
+        columns: ['id'],
+        where: 'cover IS NOT NULL',
+      ))
+        r['id'] as int,
+    ];
+    for (final id in ids) {
+      final rows = await _db.query(
+        'novels',
+        columns: ['cover'],
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      if (rows.firstOrNull?['cover'] case final Uint8List bytes) {
+        await saveCover(id, bytes);
+      }
+      await _db.update(
+        'novels',
+        {'cover': null},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    }
+    // The database only gives the space back to the system once compacted.
+    if (ids.isNotEmpty) await _db.execute('VACUUM');
   }
 
   /// [files] is the chapters folder; by default it sits next to the database
@@ -672,7 +809,7 @@ class Db {
     final db = await f.openDatabase(
       where,
       options: OpenDatabaseOptions(
-        version: 20,
+        version: 22,
         // The UI and the daily task open the same file; with a single instance,
         // one's close() would close the other's connection.
         singleInstance: false,
@@ -723,6 +860,8 @@ class Db {
           if (from < 18) await _v18(db);
           if (from < 19) await _v19(db);
           if (from < 20) await _v20(db);
+          if (from < 21) await _v21(db);
+          if (from < 22) await db.execute(_glossaryTable);
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -754,12 +893,15 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
           await _v18(db);
           await _v19(db);
           await _v20(db);
+          await _v21(db);
+          await db.execute(_glossaryTable);
         },
       ),
     );
     final opened = Db._(db, files);
     try {
       await opened._moveTextToFiles();
+      await opened._moveCoversToFiles();
     } on Object catch (e) {
       // Disk full, for example: the app opens anyway; what wasn't moved stays
       // in the database and the move resumes the next time the app opens.
@@ -977,7 +1119,7 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
       'SELECT $_novelCols FROM novels n WHERE n.in_library = 1 '
       'ORDER BY n.title',
     );
-    return rows.map(NovelRow.fromMap).toList();
+    return rows.map((m) => NovelRow.fromMap(m, files)).toList();
   }
 
   /// Switches the source of novel [id]: the chapter list becomes the new
@@ -1046,7 +1188,7 @@ WHERE n.in_library = 1 AND n.id != ?
 LIMIT 1''',
       [id, id],
     );
-    return rows.isEmpty ? null : NovelRow.fromMap(rows.first);
+    return rows.isEmpty ? null : NovelRow.fromMap(rows.first, files);
   }
 
   /// The preview becomes a library novel; what was already read in it stays.
@@ -1073,7 +1215,7 @@ LIMIT 1''',
       'SELECT $_novelCols FROM novels n WHERE n.id = ?',
       [id],
     );
-    return rows.isEmpty ? null : NovelRow.fromMap(rows.first);
+    return rows.isEmpty ? null : NovelRow.fromMap(rows.first, files);
   }
 
   Future<void> deleteNovel(int id) async {
@@ -1081,10 +1223,76 @@ LIMIT 1''',
       await tx.delete('chapters', where: 'novel_id = ?', whereArgs: [id]);
       await tx.delete('history', where: 'novel_id = ?', whereArgs: [id]);
       await tx.delete('events', where: 'novel_id = ?', whereArgs: [id]);
+      await tx.delete('glossary', where: 'novel_id = ?', whereArgs: [id]);
       await tx.delete('novels', where: 'id = ?', whereArgs: [id]);
     });
     await _dropNovel(id);
   }
+
+  Future<Map<String, String>> translationGlossary(
+    int novelId,
+    String to,
+  ) async {
+    final rows = await _db.query(
+      'glossary',
+      columns: ['term', 'replacement'],
+      where: 'novel_id = ? AND language = ?',
+      whereArgs: [novelId, to],
+      orderBy: 'term_key',
+    );
+    return {
+      for (final row in rows)
+        row['term'] as String: row['replacement'] as String,
+    };
+  }
+
+  Future<void> saveGlossaryTerm(
+    int novelId,
+    String to,
+    String term,
+    String replacement, {
+    String? previousTerm,
+  }) async {
+    term = term.trim();
+    replacement = replacement.trim();
+    if (term.isEmpty || replacement.isEmpty) {
+      throw ArgumentError('Glossary terms and replacements must be nonempty');
+    }
+    await _db.transaction((tx) async {
+      final novel = await tx.query(
+        'novels',
+        columns: ['id'],
+        where: 'id = ?',
+        whereArgs: [novelId],
+      );
+      if (novel.isEmpty) return;
+      if (previousTerm != null &&
+          previousTerm.toLowerCase() != term.toLowerCase()) {
+        await _removeGlossaryTerm(tx, novelId, to, previousTerm);
+      }
+      await tx.insert('glossary', {
+        'novel_id': novelId,
+        'language': to,
+        'term_key': term.toLowerCase(),
+        'term': term,
+        'replacement': replacement,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    });
+  }
+
+  static Future<void> _removeGlossaryTerm(
+    DatabaseExecutor db,
+    int novelId,
+    String to,
+    String term,
+  ) => db.delete(
+    'glossary',
+    where: 'novel_id = ? AND language = ? AND term_key = ?',
+    whereArgs: [novelId, to, term.trim().toLowerCase()],
+  );
+
+  Future<void> removeGlossaryTerm(int novelId, String to, String term) =>
+      _removeGlossaryTerm(_db, novelId, to, term);
 
   /// Newest first, without the text (it can be large).
   Future<List<ChapterRow>> chapters(int novelId) async {
@@ -1150,9 +1358,7 @@ LIMIT 1''',
     'chapters, (SELECT pointer_ord AS po, pointer_done AS pd, '
         'pointer_offset AS pf FROM novels WHERE id = ?) '
         'WHERE novel_id = ? ${switch (filter) {
-          1 => 'AND CASE WHEN progress IS NULL '
-              'THEN NOT (ord < po OR (ord = po AND (pd = 1 OR pf = 1))) '
-              'ELSE progress < 1 END',
+          1 => 'AND NOT (${_isRead('po', 'pd', 'pf')})',
           2 => 'AND size IS NOT NULL',
           3 => 'AND bookmarked = 1',
           _ => '',
@@ -1313,7 +1519,9 @@ LIMIT 1''',
     final rows = await _db.query(
       'chapters',
       columns: ['id', 'novel_id'],
-      where: where,
+      // Imported files cannot be fetched again by the download queue.
+      where:
+          "($where) AND novel_id NOT IN (SELECT id FROM novels WHERE source IN ('local-book','local-cbz'))",
       whereArgs: args,
     );
     if (rows.isEmpty) return 0;
@@ -1383,6 +1591,15 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
     final saved = settings
         ? await _db.query('settings', limit: 200)
         : const <Map<String, Object?>>[];
+    final glossaries = <int, Map<String, Map<String, String>>>{};
+    for (final row in await _db.query('glossary')) {
+      final byLanguage = glossaries.putIfAbsent(
+        row['novel_id'] as int,
+        () => {},
+      );
+      final terms = byLanguage.putIfAbsent(row['language'] as String, () => {});
+      terms[row['term'] as String] = row['replacement'] as String;
+    }
     return {
       'app': 'shoko',
       'version': 4,
@@ -1390,6 +1607,7 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
         for (final n in novels)
           {
             ...n,
+            'glossary': ?glossaries[n['id']],
             if (!progress) ...{'pointer_ord': 0, 'pointer_offset': 0.0},
             'chapters': [
               for (final c in await _db.query(
@@ -1475,6 +1693,7 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
         int done,
         String shelf,
         int notify,
+        Map<String, Map<String, String>> glossary,
         List<ChapterRef> chapters,
         // How far each chapter was read and whether it is bookmarked, by
         // chapter URL: only those with their own.
@@ -1509,6 +1728,12 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
             done: (n['pointer_done'] as int?) ?? 1,
             shelf: (n['shelf'] as String?) ?? readingShelf,
             notify: (n['notify'] as int?) ?? 1,
+            glossary: {
+              for (final entry in ((n['glossary'] ?? const {}) as Map).entries)
+                entry.key as String: Map<String, String>.from(
+                  entry.value as Map,
+                ),
+            },
             chapters: [
               for (final c in (n['chapters'] as List).cast<Map>())
                 ChapterRef(
@@ -1582,6 +1807,7 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
         );
       }
       for (final n in novels) {
+        final int id;
         final existing = await tx.query(
           'novels',
           columns: ['id'],
@@ -1589,7 +1815,7 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
           whereArgs: [n.source, n.info.slug],
         );
         if (existing.isEmpty) {
-          final id = await tx.insert('novels', {
+          id = await tx.insert('novels', {
             'source': n.source,
             'slug': n.info.slug,
             'title': n.info.title,
@@ -1620,6 +1846,7 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
           }
           added++;
         } else {
+          id = existing.first['id'] as int;
           await tx.update(
             'novels',
             {
@@ -1628,9 +1855,24 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
               'pointer_done': n.done,
             },
             where: 'id = ? AND pointer_ord < ?',
-            whereArgs: [existing.first['id'], n.ord],
+            whereArgs: [id, n.ord],
           );
         }
+        final glossary = tx.batch();
+        for (final entry in n.glossary.entries) {
+          for (final MapEntry(key: term, value: replacement)
+              in entry.value.entries) {
+            if (term.trim().isEmpty || replacement.trim().isEmpty) continue;
+            glossary.insert('glossary', {
+              'novel_id': id,
+              'language': entry.key,
+              'term_key': term.trim().toLowerCase(),
+              'term': term.trim(),
+              'replacement': replacement.trim(),
+            }, conflictAlgorithm: ConflictAlgorithm.ignore);
+          }
+        }
+        if (glossary.length > 0) await glossary.commit(noResult: true);
       }
       for (final e in settings.entries) {
         await tx.insert('settings', {
@@ -1757,11 +1999,62 @@ WHERE id IN (${_marks(novelIds)})''', novelIds);
         'read_at': now.millisecondsSinceEpoch,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
 
+  /// One history row per chapter. Rereading moves it to the latest day.
+  /// Overall totals include the entire history. The daily counts and
+  /// ranking use the requested local interval [from, until).
+  Future<ReadingStats> readingStats({DateTime? from, DateTime? until}) async {
+    final bounds = [
+      from?.millisecondsSinceEpoch ?? 0,
+      until?.millisecondsSinceEpoch ?? 8640000000000000,
+    ];
+    final totals = (await _db.rawQuery('''
+SELECT COUNT(*) AS chapters, COUNT(DISTINCT h.novel_id) AS books,
+  SUM(CASE WHEN c.progress >= 1 OR (c.progress IS NULL AND
+    (h.ord < n.pointer_ord OR (h.ord = n.pointer_ord AND (n.pointer_done = 1 OR n.pointer_offset = 1)))) THEN 1 ELSE 0 END) AS finished
+FROM history h JOIN novels n ON n.id = h.novel_id
+JOIN chapters c ON c.novel_id = h.novel_id AND c.ord = h.ord
+''')).single;
+    final days = await _db.rawQuery('''
+SELECT date(h.read_at/1000,'unixepoch','localtime') AS day, COUNT(*) AS count
+FROM history h JOIN chapters c ON c.novel_id = h.novel_id AND c.ord = h.ord
+JOIN novels n ON n.id = h.novel_id
+WHERE h.read_at >= ? AND h.read_at < ? GROUP BY day
+''', bounds);
+    final top = await _db.rawQuery('''
+SELECT n.id, n.title, n.cover_url, n.cover_file, n.source, COUNT(*) AS count
+FROM history h JOIN novels n ON n.id = h.novel_id
+JOIN chapters c ON c.novel_id = h.novel_id AND c.ord = h.ord
+WHERE h.read_at >= ? AND h.read_at < ?
+GROUP BY n.id ORDER BY count DESC, MAX(h.read_at) DESC, n.id LIMIT 3
+''', bounds);
+    return (
+      top: [
+        for (final row in top)
+          (
+            id: row['id'] as int,
+            title: row['title'] as String,
+            coverUrl: row['cover_url'] as String,
+            cover: _coverFile(
+              files,
+              row['id'] as int,
+              row['cover_file'] as String?,
+            ),
+            source: row['source'] as String? ?? '',
+            chapters: row['count'] as int,
+          ),
+      ],
+      books: totals['books'] as int,
+      chapters: totals['chapters'] as int,
+      finished: totals['finished'] as int? ?? 0,
+      days: {for (final row in days) row['day'] as String: row['count'] as int},
+    );
+  }
+
   /// Most recent readings first.
   Future<List<HistoryRow>> history() async {
     final rows = await _db.rawQuery('''
 SELECT h.id, h.novel_id, h.ord, h.title, h.read_at,
-  n.title AS novel_title, n.cover_url, n.cover, n.source,
+  n.title AS novel_title, n.cover_url, n.cover_file, n.source,
   CASE
     WHEN c.progress >= 1 THEN 'finished'
     WHEN c.progress > 0 THEN CAST(ROUND(c.progress * 100) AS INTEGER) || '%'
@@ -1775,7 +2068,7 @@ SELECT h.id, h.novel_id, h.ord, h.title, h.read_at,
 FROM history h JOIN novels n ON n.id = h.novel_id
 LEFT JOIN chapters c ON c.novel_id = h.novel_id AND c.ord = h.ord
 ORDER BY h.read_at DESC, h.id DESC LIMIT 300''');
-    return rows.map(HistoryRow.fromMap).toList();
+    return rows.map((m) => HistoryRow.fromMap(m, files)).toList();
   }
 
   /// Id and title of the [limit] library novels read most recently, newest
@@ -1869,55 +2162,113 @@ GROUP BY n.id ORDER BY MAX(h.read_at) DESC, MAX(h.id) DESC LIMIT ?''',
   /// Bytes of text stored in chapters already read, summed over all novels.
   /// Scans the downloaded chapters; only called when the storage screen opens.
   Future<int> readDownloadSize() async {
-    final rows = await _db.rawQuery('''
-SELECT SUM(c.size + COALESCE(c.tsize, 0)) AS size
-FROM chapters c JOIN novels n ON n.id = c.novel_id
-WHERE c.size IS NOT NULL AND c.ord < n.pointer_ord
-  AND (c.progress IS NULL OR c.progress >= 1)''');
+    final rows = await _db.rawQuery(
+      'SELECT SUM(c.size + COALESCE(c.tsize, 0)) AS size $_readDownloaded',
+    );
     return (rows.first['size'] as int?) ?? 0;
   }
 
   /// Deletes the text of everything already read, in every novel. Returns how
   /// many chapters.
-  Future<int> clearAllReadContent() => _clear(
-    'size IS NOT NULL $_notUnfinished AND ord < '
-    '(SELECT pointer_ord FROM novels WHERE novels.id = chapters.novel_id)',
-    const [],
-  );
+  Future<int> clearAllReadContent() =>
+      _clear('id IN (SELECT c.id $_readDownloaded)', const []);
 
-  /// Space taken by the database plus the chapters stored in files.
+  /// The downloaded chapters already read, in every novel.
+  static final _readDownloaded =
+      'FROM chapters c JOIN novels n ON n.id = c.novel_id '
+      "WHERE n.source NOT IN ('local-book','local-cbz') AND c.size IS NOT NULL AND "
+      '${_isRead('n.pointer_ord', 'n.pointer_done', 'n.pointer_offset')}';
+
+  /// Space taken by the database plus the chapters and covers in files.
   Future<int> fileSize() async {
     final rows = await _db.rawQuery(
       'SELECT SUM(size + COALESCE(tsize, 0)) AS n FROM chapters '
       'WHERE size IS NOT NULL',
     );
-    final texts = (rows.first['n'] as int?) ?? 0;
+    final inFiles = ((rows.first['n'] as int?) ?? 0) + await coversSize();
     try {
-      return await File(_db.path).length() + texts;
+      return await File(_db.path).length() + inFiles;
     } on FileSystemException {
-      return texts;
+      return inFiles;
     }
   }
 
+  /// The stored covers' files. No index on cover_file: scans novels, which is
+  /// small.
+  Future<List<File>> _covers() async => [
+    for (final r in await _db.query(
+      'novels',
+      columns: ['id', 'cover_file'],
+      where: 'cover_file IS NOT NULL',
+    ))
+      _coverFile(files, r['id'] as int, r['cover_file'] as String)!,
+  ];
+
   /// How much the stored covers take up (the "image cache" of screen 34).
-  /// No index on cover: scans novels, which is small.
   Future<int> coversSize() async {
-    final rows = await _db.rawQuery(
-      'SELECT SUM(LENGTH(cover)) AS size FROM novels WHERE cover IS NOT NULL',
-    );
-    return rows.first['size'] as int? ?? 0;
+    var size = 0;
+    for (final f in await _covers()) {
+      try {
+        size += await f.length();
+      } on FileSystemException {
+        // gone: takes nothing
+      }
+    }
+    return size;
   }
 
   /// Deletes the stored covers; the Library downloads them again when needed.
-  Future<void> clearCovers() =>
-      _db.update('novels', {'cover': null}, where: 'cover IS NOT NULL');
+  Future<void> clearCovers() async {
+    final covers = await _covers();
+    await _db.update('novels', {
+      'cover_file': null,
+    }, where: 'cover_file IS NOT NULL');
+    for (final f in covers) {
+      await _deleteFile(f);
+    }
+  }
 
-  Future<void> saveCover(int novelId, Uint8List bytes) => _db.update(
-    'novels',
-    {'cover': bytes},
-    where: 'id = ?',
-    whereArgs: [novelId],
-  );
+  /// Stores the cover as a file next to the novel's chapters, out of the
+  /// database: every library listing reads the novels' rows, and a cover in
+  /// them cost megabytes per listing (and one over 2 MB failed every listing
+  /// on Android). The name comes from the bytes, so a new cover gets a new
+  /// name and a screen showing the old one (images are cached by path) picks
+  /// it up.
+  Future<void> saveCover(int novelId, Uint8List bytes) async {
+    final name = 'cover-${sha1.convert(bytes).toString().substring(0, 16)}';
+    final file = _coverFile(files, novelId, name)!;
+    await file.parent.create(recursive: true);
+    // Written whole or not at all: a half picture must not look stored.
+    final tmp = File('${file.path}.tmp');
+    await tmp.writeAsBytes(bytes, flush: true);
+    await tmp.rename(file.path);
+    final before = await _db.query(
+      'novels',
+      columns: ['cover_file'],
+      where: 'id = ?',
+      whereArgs: [novelId],
+    );
+    final changed = await _db.update(
+      'novels',
+      {'cover_file': name},
+      where: 'id = ?',
+      whereArgs: [novelId],
+    );
+    final old = before.firstOrNull?['cover_file'] as String?;
+    if (changed == 0) {
+      await _deleteFile(file); // the novel went meanwhile
+    } else if (old != null && old != name) {
+      await _deleteFile(_coverFile(files, novelId, old)!);
+    }
+  }
+
+  static Future<void> _deleteFile(File file) async {
+    try {
+      await file.delete();
+    } on FileSystemException {
+      // already gone, or held: a cover is only a copy of the site's
+    }
+  }
 
   Future<int?> _novelOf(int chapterId) async {
     final rows = await _db.query(
@@ -2209,6 +2560,114 @@ WHERE novel_id = ? AND ord = ?''',
         );
       });
 
+  /// Progress for novels in the library, keyed by portable source and chapter
+  /// identifiers. Chapters before the reading point can have implicit progress.
+  Future<Map<(String, String), Map<String, ({double fraction, bool pointer})>>>
+  readingProgress() async {
+    final rows = await _db.rawQuery('''
+SELECT n.source, n.slug, c.url, c.ord = n.pointer_ord AS at_pointer,
+  COALESCE(c.progress, CASE
+    WHEN c.ord < n.pointer_ord OR (c.ord = n.pointer_ord AND n.pointer_done = 1) THEN 1.0
+    WHEN c.ord = n.pointer_ord AND n.pointer_offset BETWEEN 0 AND 1 THEN n.pointer_offset
+    ELSE 0.0 END) AS fraction
+FROM novels n JOIN chapters c ON c.novel_id = n.id
+WHERE n.in_library = 1 AND (c.ord <= n.pointer_ord OR c.progress > 0)''');
+    final progress =
+        <(String, String), Map<String, ({double fraction, bool pointer})>>{};
+    for (final row in rows) {
+      final fraction = (row['fraction'] as num).toDouble().clamp(0.0, 1.0);
+      final pointer = row['at_pointer'] == 1;
+      if (fraction > 0 || pointer) {
+        final key = (row['source'] as String, row['slug'] as String);
+        (progress[key] ??= {})[row['url'] as String] = (
+          fraction: fraction,
+          pointer: pointer,
+        );
+      }
+    }
+    return progress;
+  }
+
+  /// Merges forward-only progress using this device's chapter ordering. Moving
+  /// the pointer must preserve unread chapters that the reader skipped.
+  Future<void> mergeReadingProgress(
+    Map<(String, String), Map<String, ({double fraction, bool pointer})>>
+    incoming,
+  ) => _db.transaction((tx) async {
+    for (final MapEntry(key: (source, slug), value: progress)
+        in incoming.entries) {
+      final novels = await tx.query(
+        'novels',
+        columns: ['id', 'pointer_ord', 'pointer_offset', 'pointer_done'],
+        where: 'source = ? AND slug = ? AND in_library = 1',
+        whereArgs: [source, slug],
+      );
+      if (novels.isEmpty) continue;
+      final novel = novels.single;
+      final novelId = novel['id'] as int;
+      final oldOrd = novel['pointer_ord'] as int;
+      final oldOffset = (novel['pointer_offset'] as num).toDouble();
+      final oldDone = novel['pointer_done'] == 1;
+      final oldFraction = oldDone
+          ? 1.0
+          : oldOffset <= 1
+          ? oldOffset
+          : 0.0;
+      final chapters = await tx.query(
+        'chapters',
+        columns: ['id', 'url', 'ord', 'progress'],
+        where: 'novel_id = ?',
+        whereArgs: [novelId],
+        orderBy: 'ord',
+      );
+      var nextOrd = oldOrd;
+      for (final chapter in chapters) {
+        final ord = chapter['ord'] as int;
+        if (ord > nextOrd && progress[chapter['url']]?.pointer == true) {
+          nextOrd = ord;
+        }
+      }
+      var nextFraction = nextOrd == oldOrd ? oldFraction : 0.0;
+      final batch = tx.batch();
+      for (final chapter in chapters) {
+        final ord = chapter['ord'] as int;
+        final explicit = (chapter['progress'] as num?)?.toDouble();
+        final local =
+            explicit ??
+            (ord < oldOrd
+                ? 1.0
+                : ord == oldOrd
+                ? oldFraction
+                : 0.0);
+        final remote = progress[chapter['url']]?.fraction ?? 0.0;
+        final merged = remote > local ? remote : local;
+        if (ord == nextOrd && merged > nextFraction) nextFraction = merged;
+        if (merged > local ||
+            (explicit == null && ord >= oldOrd && ord < nextOrd)) {
+          batch.update(
+            'chapters',
+            {'progress': merged},
+            where: 'id = ?',
+            whereArgs: [chapter['id']],
+          );
+        }
+      }
+      if (nextOrd > oldOrd || nextFraction > oldFraction) {
+        batch.update(
+          'novels',
+          {
+            'pointer_ord': nextOrd,
+            'pointer_offset': nextFraction,
+            'pointer_done': nextFraction >= 1 ? 1 : 0,
+          },
+          where: 'id = ?',
+          whereArgs: [novelId],
+        );
+      }
+      await batch.commit(noResult: true);
+    }
+  });
+
   // ----------------------------------------------------------------- sources
 
   /// The sources in priority order, without the script.
@@ -2347,15 +2806,11 @@ FROM sources ORDER BY position, id LIMIT 200''');
 
   // ------------------------------------------------------------- categories
 
-  /// Moves the novels of one category to another (renaming or deleting the
-  /// category). No index on shelf: scans novels, which is small (the owner's
-  /// library).
-  Future<void> moveShelf(String from, String to) => _db.update(
-    'novels',
-    {'shelf': to},
-    where: 'shelf = ?',
-    whereArgs: [from],
-  );
+  /// Renames category [from] to [to] everywhere it is stored, or deletes it
+  /// when [to] is null (see [_renameShelves]). No index on shelf: scans
+  /// novels, which is small (the owner's library).
+  Future<void> renameShelf(String from, String? to) =>
+      _db.transaction((tx) => _renameShelves(tx, {from: to}));
 
   /// How many novels in each category.
   Future<Map<String, int>> shelfCounts() async {
@@ -2370,15 +2825,11 @@ FROM sources ORDER BY position, id LIMIT 200''');
 
   // ------------------------------------------------------------- danger zone
 
-  /// Resets the settings to default, keeping what isn't a "setting":
-  /// categories, lock and privacy, profile name, onboarding seen and last
-  /// backup date.
+  /// Resets the settings to default, keeping [keptOnReset].
   Future<void> resetSettings() => _db.delete(
     'settings',
-    where:
-        "key NOT IN ('shelves', 'hidden_shelves', 'lock_enabled', 'lock_bio', "
-        "'lock_after', 'hide_in_recents', 'always_anonymous', "
-        "'profile_name', 'onboarded', 'last_backup', 'seen_version')",
+    where: 'key NOT IN (${_marks(keptOnReset)})',
+    whereArgs: keptOnReset,
   );
 
   /// Deletes everything from this device: library, progress, downloads and
@@ -2388,6 +2839,7 @@ FROM sources ORDER BY position, id LIMIT 200''');
     await _db.transaction((t) async {
       for (final table in const [
         'chapters',
+        'glossary',
         'history',
         'events',
         'logs',

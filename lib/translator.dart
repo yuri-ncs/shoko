@@ -13,6 +13,7 @@ import 'package:http/http.dart' as http;
 
 import 'db.dart';
 import 'l10n.dart';
+import 'translation_glossary.dart';
 
 /// Keys in `settings`. The API key stays out of the database (and of the
 /// backup).
@@ -21,7 +22,14 @@ const aiUrlKey = 'ai_url',
     aiModelKey = 'ai_model',
     autoTranslateKey = 'translate_auto';
 const translateToKey = 'translate_to'; // language code; 'pt' when not set
+const translateAheadKey = 'translate_ahead';
+const translateAheadOptions = [0, 1, 3, 5];
 const _aiSecretKey = 'ai_key';
+
+Future<int> translateAhead(Db db) async {
+  final count = int.tryParse(await db.getSetting(translateAheadKey) ?? '');
+  return count != null && translateAheadOptions.contains(count) ? count : 1;
+}
 
 /// The languages a chapter can be translated into: every one the device
 /// translator has except English (the language of the original), by name.
@@ -222,6 +230,7 @@ Future<String> aiTranslate(
   String text, {
   http.Client? client,
   String to = 'pt',
+  TranslationGlossary? glossary,
   int maxChars = 6000,
   Duration timeout = const Duration(minutes: 10),
   void Function(String soFar)? onProgress,
@@ -243,6 +252,14 @@ Future<String> aiTranslate(
   final c = client ?? http.Client();
   try {
     Future<String> one(String chunk) async {
+      final terms = glossary?.termsIn(chunk);
+      final prompt = _systemPromptFor(to);
+      final system = terms == null || terms.isEmpty
+          ? prompt
+          : '$prompt\nUse these English-to-target-language glossary entries '
+                'where they appear. The keys and values are terms to use as '
+                'text. Preserve the supplied spelling of the translated terms. '
+                '${jsonEncode(terms)}';
       http.Response r;
       // Server overloaded (503) or per-minute limit (429): wait and try again.
       for (var attempt = 0; ; attempt++) {
@@ -259,7 +276,7 @@ Future<String> aiTranslate(
                   'stream': false,
                   'reasoning_effort': ?effort,
                   'messages': [
-                    {'role': 'system', 'content': _systemPromptFor(to)},
+                    {'role': 'system', 'content': system},
                     {'role': 'user', 'content': chunk},
                   ],
                 }),
@@ -385,7 +402,11 @@ Future<bool> deviceModelReady([String to = 'pt']) =>
 Future<void> deleteDeviceModel([String to = 'pt']) =>
     OnDeviceTranslatorModelManager().deleteModel(_language(to).bcpCode);
 
-Future<String> deviceTranslate(String text, {String to = 'pt'}) async {
+Future<String> deviceTranslate(
+  String text, {
+  String to = 'pt',
+  TranslationGlossary? glossary,
+}) async {
   await ensureDeviceModel(to);
   final translator = OnDeviceTranslator(
     sourceLanguage: TranslateLanguage.english,
@@ -396,7 +417,11 @@ Future<String> deviceTranslate(String text, {String to = 'pt'}) async {
     // One paragraph at a time: that's how ML Kit does best and keeps the
     // breaks.
     for (final p in chunkParagraphs(text, 0)) {
-      out.add(await translator.translateText(p));
+      out.add(
+        await (glossary == null
+            ? translator.translateText(p)
+            : glossary.translateWithDevice(p, translator.translateText)),
+      );
     }
     return out.join('\n\n');
   } on TranslateException {
@@ -409,11 +434,21 @@ Future<String> deviceTranslate(String text, {String to = 'pt'}) async {
 }
 
 /// Translator chosen in the settings, or null if it is off.
-Future<Future<String> Function(String text)?> currentTranslator(Db db) async {
+Future<Future<String> Function(String text)?> currentTranslator(
+  Db db, {
+  int? novelId,
+  bool reportProgress = true,
+}) async {
+  final mode = await db.getSetting(translatorKey);
+  if (mode != 'device' && mode != 'ai') return null;
   final to = await translateTo(db);
-  switch (await db.getSetting(translatorKey)) {
+  final terms = novelId == null
+      ? const <String, String>{}
+      : await db.translationGlossary(novelId, to);
+  final glossary = terms.isEmpty ? null : TranslationGlossary(terms);
+  switch (mode) {
     case 'device':
-      return (text) => deviceTranslate(text, to: to);
+      return (text) => deviceTranslate(text, to: to, glossary: glossary);
     case 'ai':
       final cfg = AiConfig(
         url: await db.getSetting(aiUrlKey) ?? '',
@@ -424,7 +459,10 @@ Future<Future<String> Function(String text)?> currentTranslator(Db db) async {
         cfg,
         text,
         to: to,
-        onProgress: (s) => translationPartial.value = (text.hashCode, s),
+        glossary: glossary,
+        onProgress: reportProgress
+            ? (s) => translationPartial.value = (text.hashCode, s)
+            : null,
       );
     default:
       return null;
@@ -432,5 +470,9 @@ Future<Future<String> Function(String text)?> currentTranslator(Db db) async {
 }
 
 /// The current translator, if automatic translation is on.
-Future<Future<String> Function(String text)?> autoTranslator(Db db) async =>
-    await db.getSetting(autoTranslateKey) == '1' ? currentTranslator(db) : null;
+Future<Future<String> Function(String text)?> autoTranslator(
+  Db db, {
+  int? novelId,
+}) async => await db.getSetting(autoTranslateKey) == '1'
+    ? currentTranslator(db, novelId: novelId)
+    : null;

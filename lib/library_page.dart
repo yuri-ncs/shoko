@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui';
 import 'dart:ui' as ui show Image;
 import 'dart:typed_data';
@@ -27,7 +28,8 @@ import 'verify_page.dart';
 
 const _sortReversedKey = 'lib_sort_reversed'; // '1' flips the "Sort by" order
 
-/// Search result covers, in memory only. Library covers live in the database.
+/// Search result covers, in memory only. Library covers live in files
+/// ([Db.saveCover]).
 /// The newest 300 (each search result adds one); one that didn't come is
 /// dropped, so it is asked again the next time it shows.
 final _covers = <String, Future<Uint8List?>>{};
@@ -53,48 +55,39 @@ Future<Uint8List?> loadCover(String url, {required String source}) async {
   }
 }
 
-/// Cover bytes by address. Rows read again from the database bring new
-/// copies of the same bytes, and the image cache tells pictures apart by the
-/// copy: handing back the first one keeps each cover decoded across reloads
-/// (every return to a tab reads the library again).
-final _sameBytes = <String, Uint8List>{};
-
-/// Decoded at the width it is shown, not at the size the site sent.
-Widget _image(Uint8List? bytes) => bytes == null
+/// Decoded at the width it is shown, not at the size the site sent. The image
+/// cache goes by [picture]'s key (a file's path, a fetched cover's bytes), so a
+/// cover stays decoded across reloads of the library.
+Widget _image(ImageProvider? picture) => picture == null
     ? ColoredBox(
         color: palette.surfaceHigh,
         child: Center(child: Icon(Symbols.book_5_rounded, color: shokoFaint)),
       )
     : LayoutBuilder(
-        builder: (context, box) => Image.memory(
-          bytes,
+        builder: (context, box) => Image(
+          image: ResizeImage.resizeIfNeeded(
+            box.maxWidth.isFinite
+                ? (box.maxWidth * MediaQuery.devicePixelRatioOf(context))
+                      .round()
+                : null,
+            null,
+            picture,
+          ),
           fit: BoxFit.cover,
-          cacheWidth: box.maxWidth.isFinite
-              ? (box.maxWidth * MediaQuery.devicePixelRatioOf(context)).round()
-              : null,
           gaplessPlayback: true,
           errorBuilder: (_, _, _) => ColoredBox(color: palette.surfaceHigh),
         ),
       );
 
-/// The same bytes for the same cover across reloads (see [_sameBytes]).
-Uint8List? _kept(String url, Uint8List? saved) {
-  if (saved == null || url.isEmpty) return saved;
-  final kept = _sameBytes[url];
-  if (kept != null && kept.length == saved.length) return kept;
-  return _sameBytes[url] = saved;
-}
-
 /// Cover image, at whatever size the parent gives. With [saved], no network.
-Widget coverImage(String url, Uint8List? saved, String source) {
-  saved = _kept(url, saved);
-  return saved != null || url.isEmpty
-      ? _image(saved)
-      : FutureBuilder<Uint8List?>(
-          future: _cachedCover(url, source),
-          builder: (_, snap) => _image(snap.data),
-        );
-}
+Widget coverImage(String url, File? saved, String source) =>
+    saved != null || url.isEmpty
+    ? _image(saved == null ? null : FileImage(saved))
+    : FutureBuilder<Uint8List?>(
+        future: _cachedCover(url, source),
+        builder: (_, snap) =>
+            _image(snap.data == null ? null : MemoryImage(snap.data!)),
+      );
 
 /// Covers already blurred, by address. A blur filter on screen is redone on
 /// every frame (on a phone, the novel page dropped frames while its header
@@ -126,15 +119,15 @@ Future<ui.Image?> blurPicture(Uint8List bytes) async {
 }
 
 /// The cover blurred, filling its box: the novel page's backdrop.
-Widget blurredCover(String url, Uint8List? saved, String source) {
-  final bytes = _kept(url, saved);
-  if (url.isEmpty && bytes == null) return const SizedBox.shrink();
-  final key = url.isEmpty ? '${bytes!.length}' : url;
+Widget blurredCover(String url, File? saved, String source) {
+  if (url.isEmpty && saved == null) return const SizedBox.shrink();
+  // A new cover is a new file: its path tells it from the old one.
+  final key = saved?.path ?? url;
   // A few novels' worth: the page shows one at a time.
   if (_blurred.length > 8) _blurred.remove(_blurred.keys.first);
   return FutureBuilder<ui.Image?>(
     future: _blurred[key] ??=
-        (bytes != null ? Future.value(bytes) : _cachedCover(url, source)).then(
+        (saved != null ? _readCover(saved) : _cachedCover(url, source)).then(
           (b) => b == null ? null : blurPicture(b),
         ),
     builder: (_, snap) => snap.data == null
@@ -147,8 +140,17 @@ Widget blurredCover(String url, Uint8List? saved, String source) {
   );
 }
 
+/// A stored cover's bytes; null when its file is gone ("Clear" in Storage).
+Future<Uint8List?> _readCover(File file) async {
+  try {
+    return await file.readAsBytes();
+  } on FileSystemException {
+    return null;
+  }
+}
+
 /// Small list cover (radius 5, as in the design).
-Widget cover(String url, Uint8List? saved, String source) => ClipRRect(
+Widget cover(String url, File? saved, String source) => ClipRRect(
   borderRadius: BorderRadius.circular(5),
   child: SizedBox(width: 40, height: 60, child: coverImage(url, saved, source)),
 );
@@ -243,13 +245,11 @@ class _LibraryPageState extends State<LibraryPage> {
     return w / (w * 1.5 + text);
   }
 
-  Future<void> _openUpdates() async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute<void>(builder: (_) => const UpdatesPage()),
-    );
-    await _load();
-  }
+  // The tab reloads when the page closes (libraryChanged, in main.dart).
+  void _openUpdates() => Navigator.push(
+    context,
+    MaterialPageRoute<void>(builder: (_) => const UpdatesPage()),
+  );
 
   /// "Not checked for 28 days": the new-chapter check hasn't run for [days]
   /// on [count] novels of the shelf (null = all of them). Opens Updates.
@@ -342,10 +342,12 @@ class _LibraryPageState extends State<LibraryPage> {
     final type = await db.getSetting(libTypeKey) != '0';
     final sort = int.tryParse(await db.getSetting(libSortKey) ?? '') ?? 0;
     _sortReversed = await db.getSetting(_sortReversedKey) == '1';
-    final recent = <int, int>{};
-    for (final h in await db.history()) {
-      recent.putIfAbsent(h.novelId, () => recent.length);
-    }
+    // One row per novel: the history screen's list is per chapter and stops
+    // at 300, so a long binge on one novel pushed every other one out.
+    final recent = {
+      for (final (i, r) in (await db.recentlyRead(novels.length)).indexed)
+        r.id: i,
+    };
     if (!mounted) return;
     setState(() {
       if (layout != _layout) {
@@ -429,13 +431,10 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  Future<void> _open(NovelRow n) async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute<void>(builder: (_) => NovelPage(novelId: n.id)),
-    );
-    await _load();
-  }
+  void _open(NovelRow n) => Navigator.push(
+    context,
+    MaterialPageRoute<void>(builder: (_) => NovelPage(novelId: n.id)),
+  );
 
   Future<String?> _askShelfName() async {
     final text = TextEditingController();
@@ -516,13 +515,12 @@ class _LibraryPageState extends State<LibraryPage> {
     _setSelection({});
     setState(() => _working = true);
     var total = 0;
-    final translate = await autoTranslator(db);
     for (final n in targets) {
       total += await downloadChapters(
         db,
         n.id,
         afterOrd: n.pointerOrd,
-        translate: translate,
+        translate: await autoTranslator(db, novelId: n.id),
       );
     }
     libraryChanged.value++;
