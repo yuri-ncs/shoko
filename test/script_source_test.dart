@@ -373,7 +373,9 @@ void main() {
             : throw const ScriptError('no latest', missing: true),
       ),
     );
-    expect((await source.list('popular'))!.single.sourceId, 'someone/site-x');
+    final page = (await source.list('popular'))!;
+    expect(page.results.single.sourceId, 'someone/site-x');
+    expect(page.hasMore, isFalse);
     // The source lacks the list: not an error, it just does not show.
     expect(await source.list('latest'), isNull);
     // A list name the app does not know never reaches the script.

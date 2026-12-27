@@ -13,6 +13,10 @@ a file from the device". The guide to writing one is in
 | Asura Scans | [asurascans.js](asurascans/asurascans.js) | asurascans.com | English (manga) |
 | MangaNato | [manganato.js](manganato/manganato.js) | www.manganato.gg | English (manga) |
 
+Update the installed scripts through Add source to load more Popular and
+Latest results as you scroll. Pull down to refresh the current list.
+Older versions of the app still receive the first page.
+
 ## Asura Scans and MangaNato
 
 Install each JavaScript file separately. Both sources support search,
@@ -20,8 +24,9 @@ Popular, Latest and pasted title or chapter links. If the site asks for a
 browser check, use **Verify** in Shoko.
 
 - Asura Scans reads public links under `/comics/` and numbered page images.
-  Browser verification prevented an end-to-end live check. Chapters that
-  require a subscription or a different reader may be unavailable.
+  When a direct request triggers verification, the source opens the public
+  page in Shoko's WebView. Import the new script through Add source and
+  refresh existing titles. Early access chapters appear separately until free.
 - MangaNato reads its chapter index in batches and uses the site origin as
   the image referrer. If autocomplete requests verification, an exact title
   can still match the public title page. Shoko 1.5.3 and later include the

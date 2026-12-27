@@ -14,7 +14,7 @@ want to install one: Profile → Sources → Add source.
 registerSource({
   async search(query)           { return [{ key, title, coverUrl }] },
   async novel(key)              { return { title, coverUrl, latestChapterUrl,
-                                           author, status, synopsis, url } },
+                                           author, status, synopsis, url, lockedChapters } },
   async chapters(key, afterUrl) { return [{ title, url }] },
   async chapter(url)            { return { title, text } },
 })
@@ -26,6 +26,11 @@ registerSource({
 | `novel` | the novel's `key` | `title` and `latestChapterUrl` required; the rest is optional |
 | `chapters` | the `key` and, sometimes, `afterUrl` | up to 20,000 chapters, **in ascending order** |
 | `chapter` | a chapter's URL | `text` with the paragraphs separated by a blank line (`\n\n`), up to 2 MB |
+
+`novel` may return `lockedChapters`, up to 100 entries with `title` and
+an absolute `url` on a declared origin. Shoko shows them as unavailable.
+Keep them out of `chapters` and use the latest readable chapter for
+`latestChapterUrl`. Once released, move them into the normal chapter list.
 
 Optional: `chapterPage(key, step, near)`, for sites where reading the whole
 list takes many requests. The app calls it with `step` 1, 2, 3… and shows
@@ -137,8 +142,15 @@ other app data.
 
 ### Optional lists
 
-Besides the four functions, the source can register `popular()` and
-`latest()`, with no arguments, returning the same format as `search`.
+Besides the four functions, a source can register `popular(page)` and
+`latest(page)`. Pages start at 1. Return `{results, hasMore}` with up to
+200 search results per page and `hasMore: true` only when another page
+exists. A plain array still works as a single page. For compatibility with
+older apps, return the first page as an array when `page` is omitted.
+
+Explore loads the next page near the end of the list. It keeps the first
+occurrence of each key and stops when a page adds no new titles. A failed
+request can be retried without losing the previous pages.
 Explore lists enabled sources first. Opening a source requests Popular.
 Selecting Latest requests that list separately. A missing or empty list
 leaves the site's search available. The search field in the directory

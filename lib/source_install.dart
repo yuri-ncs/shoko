@@ -62,8 +62,12 @@ final fileRepo = Uri.parse('file');
 
 /// Reads a repository `.json` picked on the device. The scripts are looked
 /// up by name among the files picked along with it.
-Repo parseRepoFile(String json) =>
-    parseRepo(json, Uri.parse('https://file.invalid/shoko.json'));
+Repo parseRepoFile(String json, {Set<String> localNames = const {}}) =>
+    parseRepo(
+      json,
+      Uri.parse('https://file.invalid/shoko.json'),
+      localNames: localNames,
+    );
 
 /// Downloads and checks a repository's `.json`. Installs nothing.
 Future<Repo> fetchRepo(Uri url, {http.Client? client}) async =>
@@ -223,5 +227,6 @@ Repo parseSourceFile(String script, String fileName) {
         },
       ],
     }),
+    localNames: {fileName},
   );
 }

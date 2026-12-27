@@ -5,10 +5,10 @@
       "id": "freewebnovel",
       "name": "freewebnovel.com",
       "lang": "en",
-      "version": 5,
+      "version": 6,
       "origins": ["https://freewebnovel.com"],
       "script": "freewebnovel.js",
-      "sha256": "9cdd2fdda1fc106346d945eb3fc166f07c1ba0c71dd80083c3aa275ea13ad002"
+      "sha256": "3a148ebad4f89a4a2f5cbb0f9cc88ef9efc1938ebece7b5197ab120d21022393"
     }
   ]
 }

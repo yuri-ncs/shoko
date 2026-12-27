@@ -33,9 +33,12 @@ class _Site implements Source, ListingSource, LinkSource {
   }
 
   @override
-  Future<List<SearchResult>> list(String kind) async {
+  Future<CatalogPage> list(String kind, {int page = 1}) async {
     calls.add(kind);
-    return [SearchResult('book', '$name $kind', '', sourceId: id)];
+    return (
+      results: [SearchResult('book', '$name $kind', '', sourceId: id)],
+      hasMore: false,
+    );
   }
 
   @override
@@ -82,6 +85,27 @@ class _Challenge extends ScriptRunner {
   }
 }
 
+class _CatalogRunner extends ScriptRunner {
+  final calls = <String>[];
+  bool failNext = true;
+  @override
+  Future<Object?> call(String op, List<Object?> args) async {
+    final page = args.isEmpty ? 1 : args.single as int;
+    calls.add('$op $page');
+    if (page == 2 && failNext) {
+      failNext = false;
+      throw const ScriptError('Offline');
+    }
+    return {
+      'results': [
+        for (int i = page == 1 ? 1 : 15; i <= (page == 1 ? 15 : 26); i++)
+          {'key': 'book-$i', 'title': '$op book $i'},
+      ],
+      'hasMore': page == 1,
+    };
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
@@ -90,6 +114,47 @@ void main() {
       path: inMemoryDatabasePath,
       factory: databaseFactoryFfiNoIsolate,
     );
+  });
+  testWidgets('Latest appends near the end, retries and drops duplicates', (
+    tester,
+  ) async {
+    final runner = _CatalogRunner();
+    final site = ScriptSource(
+      const SourceRow(
+        id: 'test/catalog',
+        name: 'Catalog',
+        lang: 'en',
+        origins: ['https://example.org'],
+        version: 1,
+      ),
+      runner,
+    );
+    sourceRegistry.set([site], {site.id});
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: ExplorePage(sourceId: site.id)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Latest'));
+    await tester.pumpAndSettle();
+    expect(find.text('latest book 1'), findsOneWidget);
+    expect(runner.calls, ['popular 1', 'latest 1']);
+    Future<void> end() async {
+      await tester.drag(find.byType(ListView), const Offset(0, -1900));
+      await tester.pumpAndSettle();
+    }
+
+    await end();
+    expect(find.text('latest book 15'), findsOneWidget);
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.text('latest book 15'), findsOneWidget);
+    await end();
+    expect(find.text('latest book 26'), findsOneWidget);
+    expect(runner.calls, ['popular 1', 'latest 1', 'latest 2', 'latest 2']);
+    await tester.runAsync(() => GoogleFonts.pendingFonts());
+    await tester.pumpAndSettle();
   });
   testWidgets(
     'MangaNato declares a WebP icon instead of a usable favicon.ico',

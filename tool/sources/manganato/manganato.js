@@ -3,11 +3,13 @@
 // @name    MangaNato
 // @lang    en
 // @type    manga
-// @version 1
+// @version 3
 // @origin  https://www.manganato.gg
 // @origin  https://manganato.gg
 // @origin  https://img-r1.2xstorage.com
 // @origin  https://img-r2.2xstorage.com
+// @origin  https://imgs-2.2xstorage.com
+// @origin  https://storage.waitst.com
 // ==/ShokoSource==
 
 const site = 'https://www.manganato.gg';
@@ -47,12 +49,18 @@ function card(a) {
   };
 }
 
-async function catalog(list) {
-  const doc = await documentAt(site + '/manga-list/' + list);
+async function catalog(list, page) {
+  const base = site + '/manga-list/' + list;
+  const doc = await documentAt(page > 1 ? base + '?page=' + page : base);
   const rows = [...doc.querySelectorAll('a.list-story-item[href]')].map(card);
   const results = rows.filter(r => r.key && r.title);
   if (!results.length) throw new Error('MangaNato catalog unavailable');
-  return results.slice(0, 200);
+  const items = results.slice(0, 200);
+  if (page == null) return items;
+  const next = base + '?page=' + (page + 1);
+  const hasMore = [...doc.querySelectorAll('a[href*="page="]')]
+    .some(a => new URL(a.getAttribute('href'), base).href === next);
+  return {results: items, hasMore};
 }
 
 async function search(query) {
@@ -147,8 +155,8 @@ async function pages(url) {
 
 registerSource({
   search, fromUrl, novel, pages,
-  popular: () => catalog('hot-manga'),
-  latest: () => catalog('latest-manga'),
+  popular: page => catalog('hot-manga', page),
+  latest: page => catalog('latest-manga', page),
   chapters: (key, afterUrl) => listChapters(key, afterUrl),
   async chapter() { throw new Error('MangaNato uses pages'); },
 });

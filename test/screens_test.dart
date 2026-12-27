@@ -864,5 +864,6 @@ final _home = _FakeSource(legacySourceId, 'Glass Library', const []);
 class _ListFake extends _FakeSource implements ListingSource {
   _ListFake(super.id, super.name, super.titles);
   @override
-  Future<List<SearchResult>?> list(String kind) => search(kind);
+  Future<CatalogPage> list(String kind, {int page = 1}) async =>
+      (results: await search(kind), hasMore: false);
 }

@@ -124,6 +124,25 @@ Future<ui.Image?> _decodePage(
   }
 }
 
+/// Width over height assumed for a page whose picture hasn't come.
+const mangaPageRatio = .69;
+
+/// Width over height of an encoded picture, read from its header.
+Future<double> mangaPictureRatio(Uint8List bytes) async {
+  ui.ImmutableBuffer? buffer;
+  ui.ImageDescriptor? descriptor;
+  try {
+    buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+    descriptor = await ui.ImageDescriptor.encoded(buffer);
+    return descriptor.width / descriptor.height;
+  } on Object {
+    return mangaPageRatio; // not a picture: the widget says so in its place
+  } finally {
+    descriptor?.dispose();
+    buffer?.dispose();
+  }
+}
+
 /// Uses the engine decoder's format and orientation support. The pixel work
 /// runs off the UI isolate, with a bounded working image even for tall strips.
 /// Animated pages keep their source frames when displayed. OCR takes one frame.
@@ -164,6 +183,9 @@ class MangaPicture extends StatefulWidget {
   final Uint8List bytes;
   final MangaImageSettings settings;
   final int cacheWidth;
+
+  /// Width over height; holds the page's room while the picture decodes.
+  final double ratio;
   final BoxFit fit;
   final Alignment alignment;
   final String label;
@@ -174,6 +196,7 @@ class MangaPicture extends StatefulWidget {
     required this.bytes,
     required this.settings,
     required this.cacheWidth,
+    required this.ratio,
     required this.fit,
     required this.alignment,
     required this.label,
@@ -252,6 +275,10 @@ class _MangaPictureState extends State<MangaPicture> {
       gaplessPlayback: true,
       cacheWidth: widget.cacheWidth,
       semanticLabel: widget.label,
+      // An undecoded image is 0 high: in the strip, every page after it moved
+      // up at once and the scroll ran to another part of the chapter.
+      frameBuilder: (_, child, frame, _) =>
+          frame == null ? AspectRatio(aspectRatio: widget.ratio) : child,
       errorBuilder: widget.errorBuilder,
     );
     return widget.settings.hasColorAdjustment

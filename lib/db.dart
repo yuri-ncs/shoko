@@ -16,6 +16,9 @@ import 'source_repo.dart' show installedSourceOk;
 /// those novels keep working.
 const legacySourceId = 'freewebnovel';
 
+const _v23 =
+    "ALTER TABLE novels ADD COLUMN locked_chapters TEXT NOT NULL DEFAULT '{}'";
+
 const _glossaryTable = '''
 CREATE TABLE glossary(novel_id INTEGER NOT NULL, language TEXT NOT NULL,
   term_key TEXT NOT NULL, term TEXT NOT NULL, replacement TEXT NOT NULL,
@@ -61,6 +64,7 @@ class NovelRow {
   /// Author, status ("OnGoing", "Completed") and synopsis, as the site gives
   /// them.
   final String author, status, synopsis;
+  final Map<String, String> lockedChapters;
 
   /// The novel's address on the site; empty if the source doesn't provide it.
   final String url;
@@ -140,6 +144,11 @@ class NovelRow {
       author = (m['author'] as String?) ?? '',
       status = (m['status'] as String?) ?? '',
       synopsis = (m['synopsis'] as String?) ?? '',
+      lockedChapters = switch (m['locked_chapters']) {
+        null || '{}' => const {},
+        final String json => Map<String, String>.from(jsonDecode(json) as Map),
+        _ => const {},
+      },
       url = (m['url'] as String?) ?? '',
       inLibrary = m['in_library'] != 0,
       source = (m['source'] as String?) ?? legacySourceId;
@@ -809,7 +818,7 @@ class Db {
     final db = await f.openDatabase(
       where,
       options: OpenDatabaseOptions(
-        version: 22,
+        version: 23,
         // The UI and the daily task open the same file; with a single instance,
         // one's close() would close the other's connection.
         singleInstance: false,
@@ -862,6 +871,7 @@ class Db {
           if (from < 20) await _v20(db);
           if (from < 21) await _v21(db);
           if (from < 22) await db.execute(_glossaryTable);
+          if (from < 23) await db.execute(_v23);
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -895,6 +905,7 @@ CREATE TABLE chapters(id INTEGER PRIMARY KEY, novel_id INTEGER NOT NULL, ord INT
           await _v20(db);
           await _v21(db);
           await db.execute(_glossaryTable);
+          await db.execute(_v23);
         },
       ),
     );
@@ -964,6 +975,7 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
       'author': info.author,
       'status': info.status,
       'synopsis': info.synopsis,
+      'locked_chapters': jsonEncode(info.lockedChapters),
       'url': info.url,
       'in_library': inLibrary ? 1 : 0,
       'shelf': readingShelf, // explicit: old databases default to 'Lendo'
@@ -1151,7 +1163,7 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
       await tx.rawUpdate(
         '''
 UPDATE novels SET source = ?, slug = ?, title = ?, cover_url = ?, cover = NULL,
-  latest_url = ?, url = ?, author = ?, status = ?, synopsis = ?,
+  latest_url = ?, url = ?, author = ?, status = ?, synopsis = ?, locked_chapters = ?,
   pointer_offset = CASE WHEN pointer_ord > ? THEN 0 ELSE pointer_offset END,
   pointer_ord = MIN(pointer_ord, ?)
 WHERE id = ?''',
@@ -1165,6 +1177,7 @@ WHERE id = ?''',
           info.author,
           info.status,
           info.synopsis,
+          jsonEncode(info.lockedChapters),
           count,
           count,
           id,
@@ -2448,13 +2461,14 @@ GROUP BY n.id ORDER BY MAX(h.read_at) DESC, MAX(h.id) DESC LIMIT ?''',
     return inserted;
   });
 
-  /// Updates author, status and synopsis with what the novel's page has now.
+  /// Refresh availability even when the latest readable chapter is unchanged.
   Future<void> saveMeta(int novelId, NovelInfo info) => _db.update(
     'novels',
     {
       'author': info.author,
       'status': info.status,
       'synopsis': info.synopsis,
+      'locked_chapters': jsonEncode(info.lockedChapters),
       if (info.url.isNotEmpty) 'url': info.url,
     },
     where: 'id = ?',

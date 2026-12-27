@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
@@ -46,6 +47,24 @@ List<int> mangaSpread(int slot, int count, int perView, {bool rtl = false}) {
   return [for (var i = start; i < stop; i++) i];
 }
 
+/// Stops the strip where [stop] says, short of where a drag or fling would go.
+class _PageGate extends ScrollPhysics {
+  final double Function(double from, double to) stop;
+  const _PageGate(this.stop, {super.parent});
+
+  @override
+  _PageGate applyTo(ScrollPhysics? ancestor) =>
+      _PageGate(stop, parent: buildParent(ancestor));
+
+  @override
+  double applyBoundaryConditions(ScrollMetrics position, double value) {
+    final to = stop(position.pixels, value);
+    return to == value
+        ? super.applyBoundaryConditions(position, value)
+        : value - to;
+  }
+}
+
 /// Displays downloaded or online pages as a strip, single pages, or spreads.
 /// [PageQueue] prioritizes the current view when loading the chapter's images.
 class MangaReaderPage extends StatefulWidget {
@@ -77,6 +96,13 @@ class _MangaReaderState extends State<MangaReaderPage>
   final _bytes = <int, Uint8List>{};
   final _failed = <int, String>{}; // page -> why its picture didn't come
   int _lastWanted = 0;
+
+  /// Width over height of the pages whose picture has come. It stays after the
+  /// picture leaves memory, so a page keeps its height when scrolled back to.
+  final _ratios = <int, double>{};
+
+  /// The farthest page read, or resumed at. Pages before it are behind.
+  int _furthest = 0;
 
   final _scroll = ScrollController();
   final _progress = ValueNotifier<double>(0);
@@ -179,8 +205,54 @@ class _MangaReaderState extends State<MangaReaderPage>
       _stripFocusScheduled = false;
       if (!mounted) return;
       final current = _visibleStripPage();
-      if (current != null) _focusOn(current);
+      if (current == null) return;
+      if (_ratios.containsKey(current)) {
+        _furthest = math.max(_furthest, current);
+      }
+      _focusOn(current);
     });
+  }
+
+  /// Where page [index] starts in the strip and its height; null if the list
+  /// hasn't built it.
+  (double top, double height)? _stripBox(int index) {
+    final box = _stripItems[index]?.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    final viewport = RenderAbstractViewport.maybeOf(box);
+    if (viewport == null) return null;
+    return (viewport.getOffsetToReveal(box, 0).offset, box.size.height);
+  }
+
+  /// A page still loading holds the scroll: going on, at its bottom; going
+  /// back, at its top. One that failed lets it through.
+  double _stopAt(double from, double to) {
+    final view = _scroll.position.viewportDimension;
+    var stop = to;
+    for (final i in _stripItems.keys) {
+      if (_ratios.containsKey(i) || _failed.containsKey(i)) continue;
+      final box = _stripBox(i);
+      if (box == null) continue;
+      final (top, height) = box;
+      if (to > from && i >= _furthest && top + height > from) {
+        stop = math.min(stop, math.max(from, top + height - view));
+      } else if (to < from && i < _furthest && top <= from) {
+        stop = math.max(stop, math.min(from, top));
+      }
+    }
+    return stop;
+  }
+
+  /// How far the strip has to move so that what is being read stays in place
+  /// when page [index] takes the height of its picture.
+  double _shiftFor(int index, double ratio) {
+    final box = _paged || !_scroll.hasClients ? null : _stripBox(index);
+    if (box == null) return 0;
+    final (top, height) = box;
+    final position = _scroll.position;
+    final above = position.pixels - top;
+    if (above <= -position.viewportDimension) return 0; // still below
+    final share = index < _furthest ? 1.0 : (above / height).clamp(0.0, 1.0);
+    return share * (_viewport.width / ratio - height);
   }
 
   int? _visibleStripPage() {
@@ -289,6 +361,11 @@ class _MangaReaderState extends State<MangaReaderPage>
       final stored = db.storedPages(chapter);
       PagesSource? source;
       if (stored == null) {
+        if (novel.lockedChapters.containsKey(chapter.url)) {
+          throw ParseException(
+            t('This chapter is not yet available for free.'),
+          );
+        }
         final found = sourceOf(novel);
         if (found is! PagesSource) {
           throw ParseException(t('this source does not read pages'));
@@ -320,14 +397,16 @@ class _MangaReaderState extends State<MangaReaderPage>
         _rtl = _prefs[mangaRtlKey] != '0';
         _taps = _prefs[mangaTapsKey] != '0';
         _at = (_resumeAt * (pages.length - 1)).round();
+        _furthest = math.min(
+          pages.length - 1,
+          (_resumeAt * pages.length).floor(),
+        );
         _queue = PageQueue(count: pages.length, load: _loadPage);
         _updatePreload();
         if (_paged) {
           _syncPageLayout();
         } else {
-          _focusOn(
-            math.min(pages.length - 1, (_resumeAt * pages.length).floor()),
-          );
+          _focusOn(_furthest);
         }
         if (!_paged) _progress.value = _resumeAt;
       });
@@ -424,8 +503,12 @@ class _MangaReaderState extends State<MangaReaderPage>
         final image = page.image ?? await _source!.pageImage(page.url);
         bytes = await pageImages.get(image, referer: page.referer);
       }
+      final ratio = _ratios[index] ?? await mangaPictureRatio(bytes);
       if (!mounted) return;
+      final shift = _shiftFor(index, ratio);
+      if (shift != 0) _scroll.position.correctBy(shift);
       setState(() {
+        _ratios[index] = ratio;
         _bytes[index] = bytes;
         _memoryUsed += bytes.lengthInBytes;
         _failed.remove(index);
@@ -577,6 +660,7 @@ class _MangaReaderState extends State<MangaReaderPage>
                   (half ? 2 : 1))
               .round(),
         ),
+        ratio: _ratios[index] ?? mangaPageRatio,
         label: t('Page {n}', {'n': index + 1}),
         errorBuilder: (_, _, _) => _placeholder(
           index,
@@ -658,6 +742,7 @@ class _MangaReaderState extends State<MangaReaderPage>
             onInteractionEnd: (_) => _scheduleStripFocus(),
             child: ListView.builder(
               controller: _scroll,
+              physics: _PageGate(_stopAt),
               padding: EdgeInsets.zero,
               itemCount: pages.length + 1,
               itemBuilder: (_, i) => i == pages.length
@@ -671,29 +756,34 @@ class _MangaReaderState extends State<MangaReaderPage>
         ),
       );
 
-  /// Stands in for a page whose picture hasn't come: about a page's shape, so
-  /// the strip has its length from the start.
+  /// Stands in for a page whose picture isn't in memory: its own shape once
+  /// known, before that about a page's, so the strip has its length.
   Widget _placeholder(int index, String? failed) => AspectRatio(
-    aspectRatio: .69,
+    aspectRatio: failed == null
+        ? _ratios[index] ?? mangaPageRatio
+        : mangaPageRatio,
     child: Center(
       child: failed == null
-          ? Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  '${index + 1}',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: Color(0x99F2EDE4),
+          ? FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 12),
+                  Text(
+                    '${index + 1}',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: Color(0x99F2EDE4),
+                    ),
+                  ),
+                ],
+              ),
             )
           : Padding(
               padding: const EdgeInsets.symmetric(horizontal: 32),

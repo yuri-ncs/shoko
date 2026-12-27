@@ -2,7 +2,7 @@
 // @id      shoko/ranobes
 // @name    Ranobes
 // @lang    en
-// @version 4
+// @version 6
 // @origin  https://ranobes.top
 // ==/ShokoSource==
 //
@@ -69,13 +69,15 @@ async function get(url, { background = false } = {}) {
       continue;
     }
     if (r.status === 503 || r.status === 403) {
+      const body = await r.text().catch(() => '');
+      // A captcha comes with `Retry-After` too, but waiting never solves it.
+      const captcha = /captcha/i.test(body);
       // The door closed for a while: the site says for how long.
       const pause = parseInt(r.headers.get('retry-after'), 10);
-      if (pause > 0) throw new Error(`the site asked to wait ${pause} s before asking again`);
+      if (pause > 0 && !captcha) throw new Error(`the site asked to wait ${pause} s before asking again`);
       // "Checking your browser": only solved by actually opening the site.
       // The error flagged `blocked` makes the app offer the verification screen.
-      const body = await r.text().catch(() => '');
-      if (/Just a moment|Checking your browser|Проверяем браузер|Одну минуту|One moment/i.test(body)) {
+      if (captcha || /Just a moment|Checking your browser|Проверяем браузер|Одну минуту|One moment/i.test(body)) {
         throw Object.assign(new Error('the site asked for a browser check'), { blocked: true });
       }
     }
@@ -113,6 +115,17 @@ function rows(doc) {
     out.push({ key, title, coverUrl: cover ? abs(cover) : '' });
   }
   return out;
+}
+
+async function catalog(section, page) {
+  const base = BASE + '/' + section + '/';
+  const doc = await dom(page > 1 ? base + 'page/' + page + '/' : base);
+  const results = rows(doc);
+  if (page == null) return results;
+  const next = base + 'page/' + (page + 1);
+  const hasMore = [...doc.querySelectorAll('a[href*="/page/"]')]
+    .some(a => abs(a.getAttribute('href')).replace(/\/$/, '') === next);
+  return {results, hasMore};
 }
 
 // One page of the chapter index. The site delivers the list ready-made as
@@ -179,8 +192,8 @@ registerSource({
   },
 
   // Optional: lists for Explore.
-  async popular() { return rows(await dom(`${BASE}/ranking/`)); },
-  async latest() { return rows(await dom(`${BASE}/${SECTION}/`)); },
+  popular: page => catalog('ranking', page),
+  latest: page => catalog(SECTION, page),
 
   // -> { title, coverUrl, latestChapterUrl, author, status, synopsis, url }
   async novel(key) {

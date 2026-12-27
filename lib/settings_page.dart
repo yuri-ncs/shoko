@@ -1498,6 +1498,24 @@ class WhatsNewPage extends StatelessWidget {
   /// (version, date, items), from newest to oldest.
   static const releases = [
     (
+      '1.6.3',
+      'Dec 27, 2026',
+      [
+        'Manga strips wait for a page that is still loading and no longer jump to another part of the chapter',
+        'Sort the library by "Recently updated" to see new chapters first',
+      ],
+    ),
+    (
+      '1.6.2',
+      'Dec 15, 2026',
+      ['Popular and Latest load more titles as you scroll'],
+    ),
+    (
+      '1.6.1',
+      'Dec 15, 2026',
+      ['Early access chapters show as unavailable until the site releases them'],
+    ),
+    (
       '1.6.0',
       'Dec 12, 2026',
       [

@@ -2,7 +2,7 @@
 // @id      freewebnovel
 // @name    freewebnovel.com
 // @lang    en
-// @version 5
+// @version 6
 // @origin  https://freewebnovel.com
 // ==/ShokoSource==
 //
@@ -133,10 +133,21 @@ function rows(doc) {
 // What chapterPage() learned about a novel in its first step, by key.
 const lists = new Map();
 
+async function catalog(sort, page) {
+  const base = BASE + '/sort/' + sort;
+  const doc = html(await get(page > 1 ? base + '/' + page : base));
+  const results = rows(doc);
+  // Older versions of Shoko call without a page and expect an array.
+  if (page == null) return results;
+  const next = base + '/' + (page + 1);
+  const hasMore = [...doc.querySelectorAll('a[href]')]
+    .some(a => abs(a.getAttribute('href')) === next);
+  return {results, hasMore};
+}
+
 registerSource({
-  // Optional: lists for Explore. Same format as search.
-  async popular() { return rows(html(await get(`${BASE}/sort/most-popular`))); },
-  async latest() { return rows(html(await get(`${BASE}/sort/latest-release`))); },
+  popular: page => catalog('most-popular', page),
+  latest: page => catalog('latest-release', page),
 
   // Optional: the key of the novel a pasted address is about, or null. Lets
   // the reader add a novel by pasting the link to its page (or to a chapter).

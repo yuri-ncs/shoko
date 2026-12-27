@@ -16,7 +16,7 @@ The name is 書庫 (*shoko*), Japanese for "library stacks".
    field to search all enabled sources. Open a result and add it to your library.
 
 See the [reader guide](docs/reading.md) for controls, statistics and
-troubleshooting, and the [change log](CHANGELOG.md) for changes through 1.6.0.
+troubleshooting, and the [change log](CHANGELOG.md) for changes through 1.6.3.
 
 ## What it does
 

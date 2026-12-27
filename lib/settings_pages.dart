@@ -219,6 +219,7 @@ const librarySorts = [
   'Title (A–Z)',
   'Recently added',
   'Progress',
+  'Recently updated',
 ];
 
 Widget _page(String title, List<Widget> children) => Scaffold(

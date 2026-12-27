@@ -153,12 +153,19 @@ class ScriptSource
       _run('search', [query], (raw) => checkSearch(raw, id, row.origins));
 
   @override
-  Future<List<SearchResult>?> list(String kind) async {
+  Future<CatalogPage?> list(String kind, {int page = 1}) async {
     if (_dead || !sourceLists.containsKey(kind)) return null;
     return _run(
       kind,
-      const [],
-      (raw) => checkSearch(raw, id, row.origins),
+      [page],
+      (raw) => (
+        results: checkSearch(
+          raw is Map ? raw['results'] : raw,
+          id,
+          row.origins,
+        ),
+        hasMore: raw is Map && raw['hasMore'] == true,
+      ),
       ifMissing: () => null,
     );
   }

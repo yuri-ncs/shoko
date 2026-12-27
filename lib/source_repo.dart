@@ -64,7 +64,7 @@ bool _https(Uri? u) => u != null && u.scheme == 'https' && u.host.isNotEmpty;
 
 /// Reads the `.json` of a repository downloaded from [from]. Rejects, stating
 /// the reason, anything that isn't exactly the expected format.
-Repo parseRepo(String json, Uri from) {
+Repo parseRepo(String json, Uri from, {Set<String> localNames = const {}}) {
   if (!_https(from)) {
     throw RepoException(t('the repository address must be HTTPS'));
   }
@@ -110,7 +110,11 @@ Repo parseRepo(String json, Uri from) {
       // .json).
       final Uri script;
       try {
-        script = from.resolve(s['script'] as String);
+        final ref = s['script'] as String;
+        // A picked file name is one literal segment, even with #, ? or %.
+        script = from.resolve(
+          localNames.contains(ref) ? Uri.encodeComponent(ref) : ref,
+        );
       } on FormatException {
         throw RepoException(
           t('source {id}: invalid script address', {'id': id}),
@@ -304,6 +308,13 @@ NovelInfo checkNovelInfo(Object? raw, String key, List<String> origins) {
     title,
     _cover(m, origins),
     latest,
+    lockedChapters: {
+      for (final c in checkChapters(
+        _list(m['lockedChapters'] ?? const [], 100),
+        origins,
+      ))
+        c.url: c.title,
+    },
     author: _text(m, 'author', required: false),
     status: _text(m, 'status', required: false),
     synopsis: _text(m, 'synopsis', required: false),

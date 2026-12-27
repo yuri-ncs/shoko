@@ -1,5 +1,23 @@
 # Shoko change log
 
+## 1.6.3
+
+- Manga strips hold the scroll at a page that is still loading, and keep
+  their place when pictures arrive. They no longer jump to the end or back
+  to the first page. A page that failed to load lets the scroll through.
+- The library can be sorted by "Recently updated".
+- The Ranobes script (version 6) asks for site verification when the site
+  shows a captcha. Import it again through Add source.
+
+## 1.6.2
+
+- Popular and Latest load more titles near the end of the list, with
+  updated source scripts.
+
+## 1.6.1
+
+- Early access chapters show as unavailable until the site releases them.
+
 ## 1.6.0
 
 - Explore weekly reading patterns and active days, inspect a monthly

@@ -39,6 +39,25 @@ void main() {
 
   Future<ChapterRow> chapter(int ord) async => (await db.chapter(id, ord))!;
 
+  test(
+    'locked chapters stay outside the reading list until released',
+    () async {
+      final locked = NovelInfo(
+        'y',
+        'Y',
+        '',
+        ch(5),
+        lockedChapters: {ch(6): 'Chapter 6'},
+      );
+      final book = await db.addNovel(locked, refs(1, 5), t0);
+      expect((await db.novel(book))!.lockedChapters, locked.lockedChapters);
+      expect(await db.chapter(book, 6), isNull);
+      await db.saveMeta(book, NovelInfo('y', 'Y', '', ch(6)));
+      expect((await db.novel(book))!.lockedChapters, isEmpty);
+      expect(await db.appendChapters(book, refs(6, 6), ch(6), t1), 1);
+    },
+  );
+
   test('a chapter goes by the number in its title, else its place', () {
     expect(chapterNumber('Chapter 449'), '449');
     expect(chapterNumber('Chapter 0: Prologue, apparently?'), '0');

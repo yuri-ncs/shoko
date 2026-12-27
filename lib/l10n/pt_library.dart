@@ -1,6 +1,10 @@
 /// Portuguese texts of the reader, library, novel, home, history, inbox and
 /// updates screens.
 const ptLibrary = <String, String>{
+  '{chapters} · Not yet available for free':
+      '{chapters} · Ainda sem acesso gratuito',
+  'This chapter is not yet available for free.':
+      'Este capítulo ainda não foi liberado para leitura gratuita.',
   'Only for this book': 'Só para esta obra',
   'Find in chapter': 'Buscar no capítulo',
   'Compare texts': 'Comparar textos',

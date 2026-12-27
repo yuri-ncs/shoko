@@ -139,6 +139,31 @@ registerSource({
     runner.dispose();
   }, skip: skip);
 
+  test('Ranobes follows a next page only when linked', () async {
+    final runner = DirectScriptRunner(
+      ['https://ranobes.top'],
+      File('tool/sources/ranobes/ranobes.js').readAsStringSync(),
+      transport: SiteTransport(
+        client: MockClient((r) async {
+          final first = r.url.path == '/novels/';
+          if (!first && r.url.path != '/novels/page/2/') {
+            return http.Response('not found', 404);
+          }
+          return http.Response('''<html><body>
+          <div class="short-cont"><h2 class="title"><a href="/novels/${first ? 1 : 2}-book.html">Book</a></h2></div>
+          ${first ? '<a href="/novels/page/2/">2</a>' : '<a href="/novels/">1</a>'}
+        </body></html>''', 200);
+        }),
+      ),
+      domSource: _dom,
+    );
+    addTearDown(runner.dispose);
+    expect((await runner.call('latest', [1]) as Map)['hasMore'], isTrue);
+    final last = await runner.call('latest', [2]) as Map;
+    expect(last['hasMore'], isFalse);
+    expect((last['results'] as List).single['key'], 'novels/2-book');
+  }, skip: skip);
+
   test(
     'the freewebnovel script reads real-shaped pages with the DOM',
     () async {
@@ -148,6 +173,10 @@ registerSource({
         <div class="li-row"><div class="pic"><img src="/c/1.jpg"></div>
           <h3 class="tit"><a href="/novel/tale-one">Tale One</a></h3></div>
         <div class="li-row"><h3 class="tit"><a href="/novel/tale-two">Tale Two</a></h3></div>
+        <a href="/sort/most-popular/2">2</a>
+      </body></html>''',
+        '/sort/most-popular/2': '''<html><body>
+        <div class="li-row"><h3 class="tit"><a href="/novel/tale-three">Tale Three</a></h3></div>
       </body></html>''',
         '/novel/tale-one':
             '''<html><head>
@@ -185,6 +214,10 @@ registerSource({
         {'key': 'tale-one', 'title': 'Tale One', 'coverUrl': '$site/c/1.jpg'},
         {'key': 'tale-two', 'title': 'Tale Two', 'coverUrl': ''},
       ]);
+      expect((await runner.call('popular', [1]) as Map)['hasMore'], isTrue);
+      final last = await runner.call('popular', [2]) as Map;
+      expect(last['hasMore'], isFalse);
+      expect((last['results'] as List).single['key'], 'tale-three');
       final novel = await runner.call('novel', ['tale-one']) as Map;
       expect(
         [

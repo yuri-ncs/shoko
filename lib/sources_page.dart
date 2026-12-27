@@ -578,7 +578,9 @@ class _AddSourceState extends State<AddSourceSheet> {
 
   void _useFiles(Map<String, String> files) {
     _debounce?.cancel();
-    final lists = files.keys.where((n) => n.toLowerCase().endsWith('.json'));
+    final lists = files.keys.where(
+      (n) => n.trimRight().toLowerCase().endsWith('.json'),
+    );
     Repo? repo;
     String? error;
     try {
@@ -588,7 +590,7 @@ class _AddSourceState extends State<AddSourceSheet> {
       if (lists.isEmpty) {
         // No repository: each .js carries its own data in the header.
         final scripts = files.keys.where(
-          (n) => n.toLowerCase().endsWith('.js'),
+          (n) => n.trimRight().toLowerCase().endsWith('.js'),
         );
         if (scripts.isEmpty) {
           throw RepoException(
@@ -602,7 +604,10 @@ class _AddSourceState extends State<AddSourceSheet> {
             ...parseSourceFile(files[name]!, name).sources,
         ]);
       } else {
-        repo = parseRepoFile(files[lists.single]!);
+        repo = parseRepoFile(
+          files[lists.single]!,
+          localNames: files.keys.toSet(),
+        );
       }
       for (final s in repo.sources) {
         final name = s.scriptUrl.pathSegments.last;

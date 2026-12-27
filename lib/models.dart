@@ -31,6 +31,9 @@ typedef ChapterPage = ({
 class NovelInfo {
   final String slug, title, coverUrl, latestChapterUrl;
 
+  /// URL to title for chapters announced but not yet freely readable.
+  final Map<String, String> lockedChapters;
+
   /// Data from the novel's page; empty when the site doesn't provide them.
   final String author, status, synopsis;
 
@@ -46,6 +49,7 @@ class NovelInfo {
     this.status = '',
     this.synopsis = '',
     this.url = '',
+    this.lockedChapters = const {},
   });
 }
 

@@ -71,9 +71,11 @@ class SourceMissing implements Exception {
 /// Lists a source can offer besides search.
 const sourceLists = {'popular': 'Popular', 'latest': 'Latest'};
 
+typedef CatalogPage = ({List<SearchResult> results, bool hasMore});
+
 /// Source that can list novels without a search. It's optional: Explore only
 /// shows the lists of the sources that implement this.
 abstract interface class ListingSource {
   /// [kind] is a key of [sourceLists]. Null = the source has no such list.
-  Future<List<SearchResult>?> list(String kind);
+  Future<CatalogPage?> list(String kind, {int page = 1});
 }

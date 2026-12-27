@@ -2,13 +2,16 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shoko/db.dart';
 import 'package:shoko/script_source.dart';
 import 'package:shoko/source_install.dart';
 import 'package:shoko/source_repo.dart';
 import 'package:shoko/sources.dart';
+import 'package:shoko/sources_page.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 const _script = 'registerSource({})';
@@ -62,6 +65,43 @@ void main() {
 
   Future<SourceRow> installed() async =>
       (await db.sources()).singleWhere((s) => s.id == 'test/site-x');
+
+  const pickedScript = '''
+// ==ShokoSource==
+// @id test/site-x
+// @name Site X
+// @lang pt-BR
+// @version 1
+// @origin https://site-x.example
+// ==/ShokoSource==
+$_script''';
+
+  testWidgets('previews a picked script with a trailing space', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: AddSourceSheet(initialFiles: {'Minha Fonte.js ': pickedScript}),
+        ),
+      ),
+    );
+    await tester.runAsync(() => GoogleFonts.pendingFonts());
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Site X'), findsOneWidget);
+  });
+
+  for (final name in [
+    'Minha Fonte (1).js',
+    'Ação #2 + 100% [BR].js',
+    'Fonte%20literal.js',
+    '漫画 ? edição.js',
+  ]) {
+    test('imports the exact local file name $name', () async {
+      final repo = parseSourceFile(pickedScript, name);
+      expect(repo.sources.single.scriptUrl.pathSegments.last, name);
+      await installRepo(db, repo, fileRepo, files: {name: pickedScript});
+      expect(await db.sourceScript('test/site-x'), pickedScript);
+    });
+  }
 
   test('installs: downloads the script, checks sha256, stores in db', () async {
     final client = _server();

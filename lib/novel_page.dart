@@ -1221,6 +1221,35 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
                   ],
                 ),
               ),
+              if (_filter == 0 && novel.lockedChapters.isNotEmpty)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(22, 0, 22, 12),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Symbols.lock_rounded,
+                        size: 18,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          t('{chapters} · Not yet available for free', {
+                            'chapters': novel.lockedChapters.values
+                                .map((title) {
+                                  final number = chapterNumber(title);
+                                  return number == null
+                                      ? title
+                                      : t('Chapter {n}', {'n': number});
+                                })
+                                .join(', '),
+                          }),
+                          style: TextStyle(color: scheme.onSurfaceVariant),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               // The chapter list of a novel just opened arrives in pieces.
               if (novel.latestUrl.isEmpty && source != null)
                 Padding(
@@ -1310,12 +1339,14 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
 
   Widget _chapterRow(NovelRow novel, ChapterRow c) {
     final scheme = Theme.of(context).colorScheme;
+    // Older versions of a source may have included a locked chapter.
+    final locked = !c.downloaded && novel.lockedChapters.containsKey(c.url);
     final done = novel.progressOf(c);
     final read = done >= 1;
     final picked = _picked.containsKey(c.ord);
     return InkWell(
-      onTap: () => _picked.isEmpty ? _read(c.ord) : _pick(c),
-      onLongPress: () => _pick(c, range: _picked.isNotEmpty),
+      onTap: locked ? null : () => _picked.isEmpty ? _read(c.ord) : _pick(c),
+      onLongPress: locked ? null : () => _pick(c, range: _picked.isNotEmpty),
       child: Container(
         padding: EdgeInsets.fromLTRB(22, 6, 16, 6),
         decoration: BoxDecoration(
@@ -1342,6 +1373,16 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
                       ),
                     ),
                   ),
+                  if (locked) ...[
+                    SizedBox(width: 6),
+                    Icon(
+                      Symbols.lock_rounded,
+                      size: 16,
+                      semanticLabel: t(
+                        'This chapter is not yet available for free.',
+                      ),
+                    ),
+                  ],
                   if (c.bookmarked) ...[
                     SizedBox(width: 6),
                     Icon(

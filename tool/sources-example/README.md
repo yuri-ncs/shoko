@@ -11,6 +11,11 @@ carries no site.
 - `shoko.json` — the repository: lists the sources, the sites each one uses
   (`origins`), the script address and its `sha256`.
 
+For a site with early access, `novel(key)` can also return
+`lockedChapters: [{title: 'Chapter 49', url: 'https://example.org/chapter/49'}]`.
+Use the actual site's origin and keep `latestChapterUrl` at chapter 48 until
+chapter 49 is free. The example source only lists readable chapters.
+
 ## How to test on the device
 
 **From a file (the simplest way):** copy `freewebnovel.js` to the phone. In

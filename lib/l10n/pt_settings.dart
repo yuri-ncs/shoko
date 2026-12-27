@@ -156,6 +156,14 @@ const ptSettings = <String, String>{
   'Sample draft — the final text needs to be reviewed by a lawyer.':
       'Rascunho de exemplo — o texto final precisa ser revisado por um advogado.',
   'Nov 22, 2026': '22 nov 2026',
+  'Manga strips wait for a page that is still loading and no longer jump to another part of the chapter':
+      'As tiras de mangá esperam a página que ainda está carregando e não pulam mais para outra parte do capítulo',
+  'Sort the library by "Recently updated" to see new chapters first':
+      'Ordene a biblioteca por "Atualizados recentemente" para ver primeiro os capítulos novos',
+  'Popular and Latest load more titles as you scroll':
+      'Populares e Recentes carregam mais títulos conforme você rola',
+  'Early access chapters show as unavailable until the site releases them':
+      'Capítulos de acesso antecipado aparecem como indisponíveis até o site liberar',
   'Explore your weekly reading rhythm, monthly calendar and most read books':
       'Veja seu ritmo semanal, o calendário mensal e as obras mais lidas',
   'Dec 12, 2026': '12 dez 2026',
@@ -239,6 +247,7 @@ const ptSettings = <String, String>{
   'Unread first': 'Não lidos primeiro',
   'Title (A–Z)': 'Título (A–Z)',
   'Recently added': 'Adicionados recentemente',
+  'Recently updated': 'Atualizados recentemente',
   'Progress': 'Progresso',
   'The water had gone down during the night, and for the first time in weeks Ilse could see the marble floor of the North Wing.':
       'A água tinha baixado durante a noite, e pela primeira vez em semanas Ilse conseguiu ver o piso de mármore da Ala Norte.',

@@ -4,7 +4,7 @@
 // @lang    en
 // @lang    pt-BR
 // @type    manga
-// @version 1
+// @version 2
 // @origin  https://api.mangadex.org
 // @origin  https://mangadex.org
 // @origin  https://uploads.mangadex.org
@@ -75,16 +75,19 @@ function row(manga) {
 }
 
 // A list of manga that have chapters in this source's language.
-async function list(extra) {
+async function list(extra, page) {
+  const offset = ((page ?? 1) - 1) * 30;
   const data = await api('/manga', [
-    ['limit', 30],
+    ['limit', Math.min(30, 10000 - offset)],
+    ['offset', offset],
     ['includes[]', 'cover_art'],
     ['availableTranslatedLanguage[]', LANG],
     ['hasAvailableChapters', 'true'],
     ...RATINGS.map((r) => ['contentRating[]', r]),
     ...extra,
   ]);
-  return data.data.map(row).filter((m) => m.title);
+  const results = data.data.map(row).filter((m) => m.title);
+  return page == null ? results : {results, hasMore: offset + data.data.length < Math.min(data.total, 10000)};
 }
 
 // One request's worth of a manga's chapters in this language, oldest first.
@@ -112,8 +115,8 @@ registerSource({
   },
 
   // Optional: lists for Explore.
-  async popular() { return list([['order[followedCount]', 'desc']]); },
-  async latest() { return list([['order[latestUploadedChapter]', 'desc']]); },
+  async popular(page) { return list([['order[followedCount]', 'desc']], page); },
+  async latest(page) { return list([['order[latestUploadedChapter]', 'desc']], page); },
 
   // Optional: the manga a pasted address is about.
   fromUrl(url) {
