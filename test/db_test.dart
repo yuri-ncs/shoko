@@ -37,6 +37,61 @@ void main() {
   });
   tearDown(() => db.close());
 
+  test(
+    'backup preview counts duplicates and cancellation leaves data untouched',
+    () async {
+      final backup = await db.exportData();
+      final novels = backup['novels'] as List;
+      novels.add({...novels.first as Map<String, Object?>, 'slug': 'new-work'});
+      backup['settings'] = {'app_theme': 'light'};
+      final before = await db.exportData();
+      final result = await db.restoreBackup(backup, t1, (summary) async {
+        expect(summary.added, 1);
+        expect(summary.existing, 1);
+        expect(summary.chapters, 10);
+        expect(summary.settings, 1);
+        expect(summary.sources, isEmpty);
+        return false;
+      });
+      expect(result, isNull);
+      expect(await db.exportData(), before);
+      expect(await db.restoreBackup(backup, t1, (_) async => true), 1);
+      expect(await db.getSetting('app_theme'), 'light');
+      await expectLater(
+        db.restoreBackup(
+          {'app': 'shoko'},
+          t1,
+          (_) async => fail('invalid input reached confirmation'),
+        ),
+        throwsFormatException,
+      );
+    },
+  );
+
+  test(
+    'update checks share one interval and only the preference travels in backups',
+    () async {
+      const day = Duration(days: 1);
+      const key = 'app_update_checked';
+      final results = await Future.wait([
+        db.claimInterval(key, t0, day),
+        db.claimInterval(key, t0, day),
+      ]);
+      expect(results, unorderedEquals([true, false]));
+      expect(await db.claimInterval(key, t0.add(day), day), isTrue);
+      await db.setSetting('app_update_auto', '0');
+      await db.setSetting('app_update_pending', 'local');
+      final backup = await db.exportData();
+      final settings = backup['settings'] as Map;
+      expect(settings['app_update_auto'], '0');
+      expect(settings.containsKey(key), isFalse);
+      expect(settings.containsKey('app_update_pending'), isFalse);
+      backup['settings'] = {'app_update_pending': 'external'};
+      await db.importData(backup, t1);
+      expect(await db.getSetting('app_update_pending'), 'local');
+    },
+  );
+
   test('default backup restores local text and comic pages', () async {
     final book = await db.addNovel(info, refs(1, 1), t0, source: 'local-book');
     final comic = await db.addNovel(info, refs(1, 1), t0, source: 'local-cbz');

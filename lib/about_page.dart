@@ -3,6 +3,10 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import 'app_update.dart';
+import 'app_update_dialog.dart';
+import 'checker.dart' show scheduleAppUpdates;
+import 'main.dart' show db;
 import 'l10n.dart';
 import 'settings_page.dart';
 import 'theme.dart';
@@ -18,10 +22,14 @@ class AboutPage extends StatefulWidget {
 
 class _AboutPageState extends State<AboutPage> {
   String _version = '';
+  bool _auto = true;
 
   @override
   void initState() {
     super.initState();
+    db.getSetting(autoUpdateKey).then((value) {
+      if (mounted) setState(() => _auto = value != '0');
+    });
     PackageInfo.fromPlatform().then((info) {
       if (mounted) {
         setState(
@@ -83,6 +91,27 @@ class _AboutPageState extends State<AboutPage> {
           GroupTitle(t('THE APP')),
           GroupCard(
             children: [
+              ValueListenableBuilder<bool>(
+                valueListenable: checkingAppUpdate,
+                builder: (context, busy, _) => SettingRow(
+                  Symbols.system_update_rounded,
+                  busy ? t('Checking GitHub…') : t('Check for app updates'),
+                  onTap: busy ? null : () => checkAppUpdate(context, db),
+                ),
+              ),
+              SettingRow(
+                Symbols.schedule_rounded,
+                t('Automatic updates over Wi-Fi'),
+                subtitle: t(
+                  'Check GitHub daily and download updates over Wi-Fi. You decide when to install.',
+                ),
+                toggle: _auto,
+                onToggle: (enabled) async {
+                  await db.setSetting(autoUpdateKey, enabled ? '1' : '0');
+                  if (mounted) setState(() => _auto = enabled);
+                  await scheduleAppUpdates(db);
+                },
+              ),
               SettingRow(
                 Symbols.new_releases_rounded,
                 t("What's new in this version"),

@@ -1,7 +1,26 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Keep both the signing key and its credentials outside the checkout.
+val signingFile = file(providers.environmentVariable("SHOKO_SIGNING_PROPERTIES")
+    .orElse("${System.getProperty("user.home")}/.shoko-signing/release.properties").get())
+val releaseKeys = Properties().apply {
+    if (signingFile.isFile) signingFile.inputStream().use { load(it) }
+}
+val releaseConfigured = listOf("storeFile", "storePassword", "keyAlias").all {
+    !releaseKeys.getProperty(it).isNullOrBlank()
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    doFirst {
+        check(releaseConfigured) {
+            "Missing release signing settings. See CONTRIBUTING.md or set SHOKO_SIGNING_PROPERTIES."
+        }
+    }
 }
 
 android {
@@ -16,7 +35,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "app.shoko.shoko"
         // Device probe (tool/probe): installs alongside the app, without touching its data.
         if (project.hasProperty("probe")) applicationIdSuffix = ".probe"
@@ -28,11 +46,21 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("production") {
+            if (releaseConfigured) {
+                storeFile = signingFile.resolveSibling(releaseKeys.getProperty("storeFile"))
+                storeType = "PKCS12"
+                storePassword = releaseKeys.getProperty("storePassword")
+                keyAlias = releaseKeys.getProperty("keyAlias")
+                keyPassword = storePassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("production")
             // No R8: obfuscation breaks the google_mlkit_translation plugin registration
             // (NullPointerException in onAttachedToEngine). The only cost is a larger APK.
             isMinifyEnabled = false

@@ -1,9 +1,59 @@
 /// Portuguese texts of the settings screens (see pt.dart).
 const ptSettings = <String, String>{
+  'Open a .shoko file from your file manager and review the backup before restoring it':
+      'Abra um arquivo .shoko no gerenciador de arquivos e confira o backup antes de restaurar',
+  'Shoko downloads updates over Wi-Fi and asks before installing':
+      'O Shoko baixa atualizações por Wi-Fi e pede confirmação antes de instalar',
+  'Restore backup?': 'Restaurar backup?',
+  '1 new work': '1 obra nova',
+  '1 chapter in the backup': '1 capítulo no backup',
+  '1 setting will replace the corresponding preference.':
+      '1 configuração substituirá a preferência correspondente.',
+  '1 new script source': '1 nova fonte com script',
+  '{n} new works': '{n} obras novas',
+  '{n} already in your library': '{n} já na sua biblioteca',
+  '{n} chapters in the backup': '{n} capítulos no backup',
+  'Existing works keep the furthest chapter reached.':
+      'As obras que você já tem mantêm o capítulo mais avançado.',
+  '{n} settings will replace the corresponding preferences.':
+      '{n} configurações substituirão as preferências correspondentes.',
+  '{n} new script sources': '{n} novas fontes com scripts',
+  'Only restore scripts from a backup you trust.':
+      'Só restaure scripts de um backup em que você confia.',
   '{n} works, including imported books and comics':
       '{n} obras, incluindo livros e quadrinhos importados',
   'Could not save the backup. Check storage and try again.':
       'Erro ao salvar o backup. Confira o armazenamento e tente novamente.',
+  'Checking GitHub…': 'Consultando o GitHub…',
+  'Check for app updates': 'Buscar atualizações do app',
+  'Automatic updates over Wi-Fi': 'Atualizações automáticas por Wi-Fi',
+  'Check GitHub daily and download updates over Wi-Fi. You decide when to install.':
+      'Consulta o GitHub diariamente e baixa atualizações por Wi-Fi. Você decide quando instalar.',
+  'Connect to Wi-Fi to download the update.':
+      'Conecte-se ao Wi-Fi para baixar a atualização.',
+  'Download complete. Tap to review and install.':
+      'Download concluído. Toque para conferir e instalar.',
+  'App updates': 'Atualizações do app',
+  'No newer Shoko release is available.':
+      'Nenhuma versão mais recente do Shoko disponível.',
+  'No verified APK is available for this device.':
+      'Nenhum APK verificado disponível para este aparelho.',
+  'Could not check GitHub for updates. Try again later.':
+      'Não foi possível consultar o GitHub. Tente novamente mais tarde.',
+  'Shoko {version} is available': 'Shoko {version} disponível',
+  'Download verified. Android will ask you to confirm installation.':
+      'Download verificado. O Android vai pedir a confirmação da instalação.',
+  'The APK failed verification. Download it again.':
+      'Falha na verificação do APK. Baixe novamente.',
+  'Download failed. Check your connection and storage.':
+      'Falha no download. Confira a conexão e o armazenamento.',
+  'Allow installs from Shoko in Android settings, then tap Install again.':
+      'Permita instalações pelo Shoko nas configurações do Android e toque em Instalar novamente.',
+  'The APK version or signature does not match this installation.':
+      'A versão ou assinatura do APK é incompatível com esta instalação.',
+  'Could not open the Android installer.':
+      'Não foi possível abrir o instalador do Android.',
+  'Install': 'Instalar',
   'Never done': 'Nunca feito',
   'On device': 'No aparelho',
   'By AI': 'Por IA',
@@ -148,8 +198,8 @@ const ptSettings = <String, String>{
   "Library, progress, history, downloaded chapters and settings stay in a local database. The PIN and the AI key stay in the system's secure storage.":
       'Biblioteca, progresso, histórico, capítulos baixados e ajustes ficam num banco local. O PIN e a chave da IA ficam no cofre do sistema.',
   '2. What leaves the device': '2. O que sai do aparelho',
-  'Requests to the sources you added, to fetch novels and chapters. With AI translation on, the chapter text goes to the server you configured.':
-      'Pedidos às fontes que você adicionou, para buscar obras e capítulos. Com a tradução por IA ligada, o texto do capítulo vai para o servidor que você configurou.',
+  'Requests to the sources you added, to fetch novels and chapters. With AI translation on, the chapter text goes to the server you configured. Shoko contacts GitHub to check for app updates. You can turn off automatic checks in About.':
+      'Pedidos às fontes que você adicionou, para buscar obras e capítulos. Com a tradução por IA ligada, o texto do capítulo vai para o servidor que você configurou. O Shoko consulta o GitHub para buscar atualizações do app. Você pode desativar as verificações automáticas em Sobre.',
   "3. What doesn't exist": '3. O que não existe',
   'Accounts, ads, usage analytics and automatic error reports.':
       'Conta, anúncios, análise de uso e envio automático de relatórios de erro.',

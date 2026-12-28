@@ -23,7 +23,7 @@ Use Flutter 3.50+, Dart 3.12.1+, the Android SDK and JDK 17.
   a dedicated Android test device. Desktop SQLite misses Android row and
   parameter limits. Integration tests can erase installed app data.
 - `flutter build apk --release --split-per-abi` builds per-architecture APKs.
-  Configure release signing before distribution. The default uses the debug key.
+  Configure a private PKCS12 signing key as described in `CONTRIBUTING.md`.
 
 ## Code and Localization
 

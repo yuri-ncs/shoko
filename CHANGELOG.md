@@ -1,5 +1,13 @@
 # Shoko change log
 
+## 1.6.6
+
+- Review a `.shoko` backup in Shoko before restoring it from Android or the app.
+- Check GitHub Releases daily and download verified APKs over Wi-Fi.
+  Installation requires confirmation.
+- Sign production builds with a dedicated release key. Back up your data
+  before switching from a debug-signed installation.
+
 ## 1.6.5
 
 - The size of the app text can be changed in Appearance: small, default,

@@ -16,6 +16,15 @@ import io.flutter.plugin.common.MethodChannel
 
 // FlutterFragmentActivity: required by the biometrics plugin (local_auth).
 class MainActivity : FlutterFragmentActivity() {
+    private var backups: BackupFiles? = null
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == Intent.ACTION_VIEW) backups?.notifyOpen()
+    }
+
+    private var updates: AppUpdates? = null
     private var channel: MethodChannel? = null
     private var readerAudio: ReaderAudioBridge? = null
 
@@ -37,6 +46,8 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        backups = BackupFiles(this, flutterEngine.dartExecutor.binaryMessenger)
+        updates = AppUpdates(this, flutterEngine.dartExecutor.binaryMessenger)
         readerAudio = ReaderAudioBridge(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "shoko/window")
         // "Esconder na troca de apps": FLAG_SECURE keeps the content out of the app switcher and screenshots.
@@ -176,6 +187,10 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        backups?.close()
+        backups = null
+        updates?.close()
+        updates = null
         readerAudio?.close()
         readerAudio = null
         super.cleanUpFlutterEngine(flutterEngine)

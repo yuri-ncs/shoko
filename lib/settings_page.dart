@@ -1411,7 +1411,7 @@ class LegalPage extends StatelessWidget {
     ),
     (
       '2. What leaves the device',
-      'Requests to the sources you added, to fetch novels and chapters. With AI translation on, the chapter text goes to the server you configured.',
+      'Requests to the sources you added, to fetch novels and chapters. With AI translation on, the chapter text goes to the server you configured. Shoko contacts GitHub to check for app updates. You can turn off automatic checks in About.',
     ),
     (
       "3. What doesn't exist",
@@ -1499,6 +1499,14 @@ class WhatsNewPage extends StatelessWidget {
 
   /// (version, date, items), from newest to oldest.
   static const releases = [
+    (
+      '1.6.6',
+      'Dec 28, 2026',
+      [
+        'Open a .shoko file from your file manager and review the backup before restoring it',
+        'Shoko downloads updates over Wi-Fi and asks before installing',
+      ],
+    ),
     (
       '1.6.5',
       'Dec 27, 2026',

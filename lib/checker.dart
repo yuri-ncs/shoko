@@ -5,9 +5,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart';
+import 'package:http/http.dart' as http;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:workmanager/workmanager.dart';
 
+import 'app_update.dart';
+import 'app_update_worker.dart';
 import 'db.dart';
 import 'l10n.dart';
 import 'models.dart';
@@ -18,6 +21,8 @@ import 'theme.dart' show notificationsEnabledKey;
 import 'translator.dart';
 
 const _dailyTask = 'daily-check';
+const _updateTask = 'shoko-app-update';
+const _updateNotification = 1 << 21;
 
 /// The source of [novel]. Throws [SourceMissing] if it is no longer installed.
 Source sourceOf(NovelRow novel, {SourceRegistry? registry}) =>
@@ -577,11 +582,13 @@ int? _novelId(NotificationResponse? r) => int.tryParse(r?.payload ?? '');
 /// [onTap] receives the novel and whether the tap was on "Read now".
 Future<void> initNotifications([
   void Function(int novelId, bool read)? onTap,
+  VoidCallback? onAppUpdate,
 ]) => _plugin.initialize(
   settings: const InitializationSettings(
     android: AndroidInitializationSettings('@mipmap/ic_launcher'),
   ),
   onDidReceiveNotificationResponse: (r) {
+    if (r.payload == _updateTask) onAppUpdate?.call();
     final id = _novelId(r);
     if (id != null) onTap?.call(id, r.actionId == 'read');
   },
@@ -769,10 +776,11 @@ Future<void> notifyDownloaded(Db db, String title, int count) async {
 }
 
 /// Id of the novel, if the app was opened by tapping a notification.
-Future<(int, bool)?> launchTarget() async {
+Future<(int, bool)?> launchTarget({VoidCallback? onAppUpdate}) async {
   final d = await _plugin.getNotificationAppLaunchDetails();
   if (d?.didNotificationLaunchApp != true) return null;
-  final id = _novelId(d!.notificationResponse);
+  if (d!.notificationResponse?.payload == _updateTask) onAppUpdate?.call();
+  final id = _novelId(d.notificationResponse);
   return id == null ? null : (id, d.notificationResponse?.actionId == 'read');
 }
 
@@ -851,11 +859,59 @@ Future<void> runBackgroundCheckNow() async {
   );
 }
 
+/// App updates have their own Wi-Fi policy and run even if chapter checks are off.
+Future<void> scheduleAppUpdates(Db db) async {
+  if (await db.getSetting(autoUpdateKey) == '0') {
+    await Workmanager().cancelByUniqueName(_updateTask);
+    await _plugin.cancel(id: _updateNotification);
+    return;
+  }
+  await Workmanager().registerPeriodicTask(
+    _updateTask,
+    _updateTask,
+    // The foreground already checks at launch. Avoid starting another
+    // engine during onboarding, migration or a restore.
+    initialDelay: const Duration(hours: 1),
+    frequency: const Duration(days: 1),
+    constraints: Constraints(networkType: NetworkType.unmetered),
+    existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+  );
+}
+
+Future<void> _prepareAppUpdate(Db db) async {
+  final client = http.Client();
+  try {
+    final update = await fetchAppUpdate(db, const UpdateDevice(), client);
+    if (update == null ||
+        await db.getSetting(notificationsEnabledKey) == '0' ||
+        !await notificationsEnabled()) {
+      return;
+    }
+    await _plugin.show(
+      id: _updateNotification,
+      title: t('Shoko {version} is available', {'version': update.version}),
+      body: t('Download complete. Tap to review and install.'),
+      payload: _updateTask,
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          'app_updates',
+          t('App updates'),
+          importance: Importance.low,
+          playSound: false,
+        ),
+      ),
+    );
+  } finally {
+    client.close();
+  }
+}
+
 /// Schedules (or cancels) the background check according to the settings.
 /// With [changed], reschedules even if it already exists (the owner changed
 /// the interval or the Wi-Fi setting).
 Future<void> scheduleDaily(Db db, {bool changed = false}) async {
   await Workmanager().initialize(callbackDispatcher);
+  await scheduleAppUpdates(db);
   final hours =
       int.tryParse(await db.getSetting(checkEveryKey) ?? '') ??
       defaultCheckHours;
@@ -891,9 +947,13 @@ void callbackDispatcher() {
     WidgetsFlutterBinding.ensureInitialized();
     final db = await Db.open();
     applyLanguage(await db.getSetting(appLanguageKey));
-    await loadSources(db);
     try {
       await initNotifications();
+      if (task == _updateTask) {
+        await _prepareAppUpdate(db);
+        return true;
+      }
+      await loadSources(db);
       // Opening the app right after this run doesn't check everything again.
       await db.setSetting(
         _lastAutoCheckKey,
@@ -940,6 +1000,7 @@ void callbackDispatcher() {
         t('did not run: {e}', {'e': e}),
       );
       debugPrint('shoko: automatic check failed: $e');
+      if (task == _updateTask) return false;
     } finally {
       await db.close();
     }

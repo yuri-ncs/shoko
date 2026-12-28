@@ -668,6 +668,14 @@ typedef ReadingStats = ({
   List<RankedBook> top,
 });
 
+typedef BackupSummary = ({
+  int added,
+  int existing,
+  int chapters,
+  int settings,
+  List<String> sources,
+});
+
 class Db {
   final Database _db;
 
@@ -1679,7 +1687,11 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
       orderBy: 'id',
     );
     final saved = settings
-        ? await _db.query('settings', limit: 200)
+        ? await _db.query(
+            'settings',
+            where: "key NOT GLOB 'app_update_*' OR key = 'app_update_auto'",
+            limit: 200,
+          )
         : const <Map<String, Object?>>[];
     final glossaries = <int, Map<String, Map<String, String>>>{};
     for (final row in await _db.query('glossary')) {
@@ -1775,7 +1787,16 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
   /// those that already exist, the reading point only moves forward. Returns
   /// how many went in. Throws [FormatException] without changing anything if
   /// [data] isn't a valid backup.
-  Future<int> importData(Object? data, DateTime now) async {
+  Future<int> importData(Object? data, DateTime now) async =>
+      (await restoreBackup(data, now, (_) async => true))!;
+
+  /// Preview the validated input before any database or library file writes.
+  /// A null result means the user cancelled.
+  Future<int?> restoreBackup(
+    Object? data,
+    DateTime now,
+    Future<bool> Function(BackupSummary) confirm,
+  ) async {
     final List<
       ({
         NovelInfo info,
@@ -1865,7 +1886,9 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
       ];
       settings = {
         for (final e in ((root['settings'] ?? const {}) as Map).entries)
-          e.key as String: e.value as String,
+          if (!(e.key as String).startsWith('app_update_') ||
+              e.key == 'app_update_auto')
+            e.key as String: e.value as String,
       };
       sources = [
         for (final m in ((root['sources'] ?? const []) as List).cast<Map>())
@@ -1891,6 +1914,8 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
       ];
     } on TypeError {
       throw FormatException(t('backup has an unexpected format'));
+    } on RangeError {
+      throw FormatException(t('backup has an unexpected format'));
     }
     // Validate all embedded pages before changing the library.
     final pendingPages = <(int, String, List<String>)>[];
@@ -1907,6 +1932,27 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
         }
       }
     }
+    final keys = {for (final n in novels) (n.source, n.info.slug)};
+    final stored = await _db.query('novels', columns: ['source', 'slug']);
+    final existing = stored
+        .where((row) => keys.contains((row['source'], row['slug'])))
+        .length;
+    final sourceIds = {
+      for (final row in await _db.query('sources', columns: ['id'])) row['id'],
+    };
+    if (!await confirm((
+      added: keys.length - existing,
+      existing: existing,
+      chapters: novels.fold<int>(0, (sum, n) => sum + n.chapters.length),
+      settings: settings.length,
+      sources: [
+        for (final s in sources)
+          if (sourceIds.add(s['id'])) s['name'] as String,
+      ],
+    ))) {
+      return null;
+    }
+
     final pendingTexts = <(int, String, String, String?)>[];
     final added = await _db.transaction((tx) async {
       var added = 0;
@@ -2984,6 +3030,24 @@ FROM sources ORDER BY position, id LIMIT 200''');
       await t.delete('sources', where: 'script IS NOT NULL');
     });
     if (files.existsSync()) await files.delete(recursive: true);
+  }
+
+  /// Competing foreground and background requests can only claim one interval.
+  Future<bool> claimInterval(
+    String key,
+    DateTime now,
+    Duration interval,
+  ) async {
+    final stamp = now.millisecondsSinceEpoch;
+    // On Android both connections share a SQLite worker. Keep the check and
+    // write in one statement so neither connection blocks the other's commit.
+    final changes = await _db.rawUpdate(
+      'INSERT OR REPLACE INTO settings (key, value) SELECT ?, ? '
+      'WHERE NOT EXISTS (SELECT 1 FROM settings WHERE key = ? '
+      'AND CAST(value AS INTEGER) > ? AND CAST(value AS INTEGER) <= ?)',
+      [key, '$stamp', key, stamp - interval.inMilliseconds, stamp],
+    );
+    return changes == 1;
   }
 
   Future<String?> getSetting(String key) async {

@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'app_update_dialog.dart';
 import 'checker.dart';
 import 'backup_page.dart';
 import 'appearance_page.dart' show appIconKey;
@@ -60,8 +61,8 @@ Future<void> main() async {
     platform: WidgetsBinding.instance.platformDispatcher.platformBrightness,
   );
   applyTextSize(await db.getSetting(appTextSizeKey));
-  await initNotifications(openNovel);
-  final launch = await launchTarget();
+  await initNotifications(openNovel, _openAppUpdate);
+  final launch = await launchTarget(onAppUpdate: () => _updateRequested = true);
   anonymous.value = await db.getSetting(alwaysAnonymousKey) == '1';
   watchConnectivity();
   await applyWindowSecure();
@@ -85,9 +86,11 @@ Future<void> main() async {
   final firstRun =
       await db.getSetting(onboardedKey) != '1' && (await db.novels()).isEmpty;
   WidgetsBinding.instance.addPostFrameCallback((_) async {
+    _canOpenBackup = true;
+    await _openBackup();
     // First use: onboarding before anything else. Those who already have a
     // library don't see it.
-    if (firstRun) {
+    if (firstRun && (await db.novels()).isEmpty) {
       await navigatorKey.currentState?.push(
         PageRouteBuilder<void>(
           pageBuilder: (_, _, _) => const OnboardingPage(),
@@ -111,6 +114,7 @@ Future<void> main() async {
         MaterialPageRoute<void>(builder: (_) => const WhatsNewPage()),
       );
     }
+    _checkAppVersion();
   });
   unawaited(scheduleDaily(db));
   // Switching tabs reloads the screens: what changed in one shows in the other.
@@ -141,10 +145,19 @@ class _ShokoAppState extends State<ShokoApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    backupChannel.setMethodCallHandler((call) async {
+      if (call.method == 'open') {
+        _backupRequested = true;
+        await _openBackup();
+      }
+    });
+    appLocked.addListener(_onUnlocked);
   }
 
   @override
   void dispose() {
+    backupChannel.setMethodCallHandler(null);
+    appLocked.removeListener(_onUnlocked);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -153,7 +166,7 @@ class _ShokoAppState extends State<ShokoApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) noteAppPaused();
     if (state == AppLifecycleState.resumed) {
-      lockIfNeeded(resumed: true);
+      unawaited(lockIfNeeded(resumed: true).then((_) => _onUnlocked()));
       _checkNow();
     }
   }
@@ -194,6 +207,58 @@ class _ShokoAppState extends State<ShokoApp> with WidgetsBindingObserver {
       home: const Shell(),
     ),
   );
+}
+
+bool _backupRequested = true, _canOpenBackup = false, _openingBackup = false;
+
+Future<void> _openBackup() async {
+  if (!_canOpenBackup ||
+      _openingBackup ||
+      appLocked.value ||
+      WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+    return;
+  }
+  final context = navigatorKey.currentState?.overlay?.context;
+  if (context == null) return;
+  _openingBackup = true;
+  try {
+    while (_backupRequested && !appLocked.value && context.mounted) {
+      _backupRequested = false;
+      await takeBackup(context);
+    }
+  } finally {
+    _openingBackup = false;
+  }
+}
+
+void _onUnlocked() {
+  if (_backupRequested) {
+    unawaited(_openBackup());
+  } else if (!_openingBackup) {
+    _checkAppVersion();
+  }
+}
+
+bool _updateRequested = false;
+
+void _openAppUpdate() {
+  _updateRequested = true;
+  _checkAppVersion();
+}
+
+void _checkAppVersion() {
+  final nav = navigatorKey.currentState;
+  if (nav == null || appLocked.value || (nav.canPop() && !_updateRequested)) {
+    return;
+  }
+  if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+    return;
+  }
+  final context = nav.overlay?.context;
+  if (context == null) return;
+  final manual = _updateRequested;
+  _updateRequested = false;
+  unawaited(checkAppUpdate(context, db, automatic: !manual));
 }
 
 /// Looks for new chapters when opening and returning to the app (see

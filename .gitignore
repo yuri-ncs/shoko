@@ -1,6 +1,11 @@
 # Miscellaneous
 *.class
 *.log
+*.p12
+*.jks
+*.keystore
+key.properties
+release.properties
 *.pyc
 *.swp
 .DS_Store

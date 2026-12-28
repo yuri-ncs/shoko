@@ -31,6 +31,27 @@ void main() {
   });
   tearDown(() => db.close());
 
+  test(
+    'UI and worker can compete for the update interval without blocking SQLite',
+    () async {
+      final worker = await Db.open(path: path);
+      try {
+        const key = 'app_update_checked';
+        const day = Duration(days: 1);
+        for (var i = 0; i < 5; i++) {
+          final now = DateTime(2026, 12, 1 + i);
+          final results = await Future.wait([
+            db.claimInterval(key, now, day),
+            worker.claimInterval(key, now, day),
+          ]).timeout(const Duration(seconds: 4));
+          expect(results, unorderedEquals([true, false]));
+        }
+      } finally {
+        await worker.close();
+      }
+    },
+  );
+
   // Seen on the emulator (2026-12): a 3 MB cover in the novel's row failed
   // every library listing with "Row too big to fit into CursorWindow".
   // Covers moved to files; one stored before that must not keep the library

@@ -41,9 +41,44 @@ flutter build apk --release --split-per-abi
 Find the ARM64, 32-bit ARM and x86-64 APKs in `build/app/outputs/flutter-apk/`.
 For example, an ARM64 phone uses `app-arm64-v8a-release.apk`.
 
-**Release signing** currently uses the debug key in
-[the Android build configuration](android/app/build.gradle.kts). Configure
-a release key before distribution. Keep signing keys and passwords outside Git.
+### Release signing
+
+Debug builds use the local Android debug key. Release builds require a
+private PKCS12 keystore. Set `SHOKO_SIGNING_PROPERTIES` to an absolute path
+or place `release.properties` in `~/.shoko-signing/`. Use these fields with
+your own values.
+
+```properties
+storeFile=shoko-release.p12
+keyAlias=shoko-release
+storePassword=<your-private-password>
+```
+
+The keystore path is relative to the properties file. Use the same password
+for the store and key. Restrict access and back up both files securely
+outside Git. Only the maintainer's original key can sign official updates.
+
+### Prepare an app update
+
+The [updater](lib/app_update.dart) reads the latest stable GitHub Release
+for `yuri-ncs/shoko`. It ignores drafts and prereleases. For each release:
+
+1. Increase both the three-part version and the build number in
+   `pubspec.yaml`. Use a matching tag such as `v1.7.0` for version `1.7.0`.
+2. Run the Android tests and build signed APKs as described above. Keep
+   the same package ID and signing certificate as the installed app.
+   Each new APK must have a higher Android version code for its ABI.
+3. Attach `app-arm64-v8a-release.apk`, `app-armeabi-v7a-release.apk` and
+   `app-x86_64-release.apk` to a draft release. Keep these filenames.
+   A universal `app-release.apk` is also supported as a fallback.
+4. Add release notes and check the uploaded assets before publishing the
+   release as latest. The updater requires GitHub's SHA-256 digest and
+   file size for each APK. Test the upgrade on a dedicated device with
+   an older, identically signed build and confirm the library survives.
+
+A debug-signed installation cannot accept a differently signed production
+APK through this updater. Verify a backup and keep original files before
+planning a signing transition.
 
 ## Find the code
 

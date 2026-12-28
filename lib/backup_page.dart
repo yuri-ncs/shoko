@@ -7,6 +7,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'checker.dart' show scheduleAppUpdates;
 import 'downloads_page.dart' show formatBytes;
 import 'db.dart';
 import 'l10n.dart';
@@ -85,6 +86,7 @@ Future<void> maybeAutoBackup(Db db) async {
     ok = await saveToDownloads(
       'shoko-auto-${_stamp(now)}.shoko',
       _encode(data),
+      mime: 'application/vnd.shoko.backup',
       prefix: 'shoko-auto-',
       keep: 3,
     );
@@ -112,6 +114,157 @@ Future<void> maybeAutoBackup(Db db) async {
       t('Backup'),
       t("Automatic backup couldn't be written"),
     );
+  }
+}
+
+Future<bool> confirmBackup(
+  BuildContext context,
+  String name,
+  BackupSummary summary,
+) async {
+  return await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: Text(t('Restore backup?')),
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                summary.added == 1
+                    ? t('1 new work')
+                    : t('{n} new works', {'n': summary.added}),
+              ),
+              Text(t('{n} already in your library', {'n': summary.existing})),
+              Text(
+                summary.chapters == 1
+                    ? t('1 chapter in the backup')
+                    : t('{n} chapters in the backup', {'n': summary.chapters}),
+              ),
+              if (summary.existing > 0) ...[
+                const SizedBox(height: 12),
+                Text(t('Existing works keep the furthest chapter reached.')),
+              ],
+              if (summary.settings > 0) ...[
+                const SizedBox(height: 12),
+                Text(
+                  summary.settings == 1
+                      ? t('1 setting will replace the corresponding preference.')
+                      : t(
+                          '{n} settings will replace the corresponding preferences.',
+                          {'n': summary.settings},
+                        ),
+                ),
+              ],
+              if (summary.sources.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  summary.sources.length == 1
+                      ? t('1 new script source')
+                      : t('{n} new script sources', {
+                          'n': summary.sources.length,
+                        }),
+                ),
+                Text(
+                  summary.sources.join(', '),
+                  maxLines: 5,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(t('Only restore scripts from a backup you trust.')),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(t('Cancel')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(t('Restore')),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+}
+
+Future<void> restoreFile(
+  BuildContext context,
+  String name,
+  Future<Uint8List> Function() read,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  void say(String message) {
+    if (messenger.mounted) {
+      messenger.showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  try {
+    final data = await _decode(await read());
+    var sources = 0;
+    final added = await db.restoreBackup(data, DateTime.now(), (summary) async {
+      sources = summary.sources.length;
+      return context.mounted && await confirmBackup(context, name, summary);
+    });
+    if (added == null) return;
+    await loadSources(db);
+    await scheduleAppUpdates(db);
+    applyAppearance(
+      theme: await db.getSetting(appThemeKey) ?? 'dark',
+      accentLabel: await db.getSetting(appAccentKey) ?? 'Coral',
+      platform: WidgetsBinding.instance.platformDispatcher.platformBrightness,
+    );
+    applyTextSize(await db.getSetting(appTextSizeKey));
+    libraryChanged.value++;
+    say(
+      sources > 0
+          ? t(
+              'Backup restored: {n} novel(s) added and {s} script source(s) — check them in Profile → Sources',
+              {'n': added, 's': sources},
+            )
+          : t('Backup restored: {n} novel(s) added', {'n': added}),
+    );
+  } on FormatException {
+    say(t("That file isn't a Shoko backup"));
+  } on Exception {
+    say(t("Couldn't read the file"));
+  }
+}
+
+const backupChannel = MethodChannel('shoko/backup');
+
+Future<void> takeBackup(BuildContext context) async {
+  try {
+    final file = await backupChannel.invokeMapMethod<String, String>('take');
+    if (file == null) return;
+    final temp = File(file['path']!);
+    try {
+      if (context.mounted) {
+        await restoreFile(context, file['name']!, temp.readAsBytes);
+      }
+    } finally {
+      if (await temp.exists()) await temp.delete();
+    }
+  } on PlatformException catch (error) {
+    if (!context.mounted) return;
+    final message = error.code == 'format'
+        ? t("That file isn't a Shoko backup")
+        : t("Couldn't read the file");
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  } on MissingPluginException {
+    // No Android document provider in desktop tests.
   }
 }
 
@@ -174,7 +327,7 @@ class _BackupPageState extends State<BackupPage> {
       final saved = await FilePicker.saveFile(
         fileName: name,
         bytes: _encode(data),
-        mimeType: 'application/json',
+        mimeType: 'application/vnd.shoko.backup',
       );
       if (saved == null) return; // the user cancelled the location picker
       await db.setSetting(lastBackupKey, '${now.millisecondsSinceEpoch}');
@@ -193,35 +346,13 @@ class _BackupPageState extends State<BackupPage> {
 
   Future<void> _restore() async {
     final file = await FilePicker.pickFile();
-    if (file == null) return;
+    if (file == null || !mounted) return;
+    setState(() => _running = true);
     try {
-      final bytes = await file.xFile.readAsBytes();
-      final before = (await db.sources()).length;
-      final added = await db.importData(await _decode(bytes), DateTime.now());
-      await loadSources(db); // the backup may have brought sources
-      // And the theme and text size, when it carries settings.
-      applyAppearance(
-        theme: await db.getSetting(appThemeKey) ?? 'dark',
-        accentLabel: await db.getSetting(appAccentKey) ?? 'Coral',
-        platform: WidgetsBinding.instance.platformDispatcher.platformBrightness,
-      );
-      applyTextSize(await db.getSetting(appTextSizeKey));
-      final sources = (await db.sources()).length - before;
-      libraryChanged.value++;
-      await _load();
-      // A source is third-party code: the user is told it came in.
-      _say(
-        sources > 0
-            ? t(
-                'Backup restored: {n} novel(s) added and {s} script source(s) — check them in Profile → Sources',
-                {'n': added, 's': sources},
-              )
-            : t('Backup restored: {n} novel(s) added', {'n': added}),
-      );
-    } on FormatException {
-      _say(t("That file isn't a Shoko backup"));
-    } on FileSystemException {
-      _say(t("Couldn't read the file"));
+      await restoreFile(context, file.name, () => file.xFile.readAsBytes());
+      if (mounted) await _load();
+    } finally {
+      if (mounted) setState(() => _running = false);
     }
   }
 

@@ -64,6 +64,20 @@ the newer file with the same source ID.
 See the [reader guide](docs/reading.md) for gestures, file limits,
 experimental manga text recognition and troubleshooting.
 
+## App updates
+
+Open **Profile → About Shoko → Check for app updates** to look for a
+newer stable build on [GitHub Releases](https://github.com/yuri-ncs/shoko/releases).
+Shoko checks daily over Wi-Fi, including in the background, and downloads
+the matching APK. Turn automatic updates off in About if you prefer manual
+checks. Review the release notes and tap **Install** to open the Android
+installer. A verified download can be installed offline.
+
+The first build with this feature must be installed manually. A Git tag
+alone does not provide an installable update. If you have a debug-signed
+build, verify your backup and save your original files outside the app
+before uninstalling it to switch to the production signature.
+
 ## Your data
 
 Your library, reading history and downloads live on your device. Lock Shoko
@@ -72,8 +86,11 @@ keep a session out of your history.
 
 - **Translation** runs on the device with ML Kit or through a server you
   configure. Choosing a server sends it the text you translate.
-- **Backups** save your library and reading progress. Keep your original
-  EPUB, TXT and CBZ files in case you need to import them again.
+- **Backups** save your library and reading progress. Open a `.shoko` file
+  in your file manager and select Shoko, or use **Backup and data** in the
+  app. Review the works, settings and script sources before tapping
+  **Restore**. Only import trusted backups. Keep your original EPUB, TXT
+  and CBZ files in case you need to import them again.
 - **Sync** is optional. Connect your own [WebDAV folder](docs/webdav.md)
   to upload encrypted backups or sync reading progress between devices.
 
