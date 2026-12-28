@@ -319,11 +319,13 @@ class _LibraryPageState extends State<LibraryPage> {
       case 4:
         list.sort((a, b) => progress(b).compareTo(progress(a)));
       case 5:
-        // When a check last brought a chapter; those with none go last.
-        final never = DateTime(0);
+        DateTime? release(NovelRow n) => n.latestPublished ?? n.lastAdded;
         list.sort((a, b) {
-          final byDate = (b.lastAdded ?? never).compareTo(a.lastAdded ?? never);
-          return byDate != 0 ? byDate : a.title.compareTo(b.title);
+          final first = release(a), second = release(b);
+          if (first == second) return a.title.compareTo(b.title);
+          if (first == null) return 1;
+          if (second == null) return -1;
+          return second.compareTo(first);
         });
     }
     return _sortReversed ? list.reversed.toList() : list;

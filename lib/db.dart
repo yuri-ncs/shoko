@@ -89,6 +89,9 @@ class NovelRow {
   final int fresh;
   final DateTime? lastAdded;
 
+  /// Release date of the newest chapter, when supplied by the source.
+  final DateTime? latestPublished;
+
   /// Where you stopped in the pointer's chapter: "38%", "Read" or empty if
   /// you haven't started yet (or if the stored position is an old one, in
   /// pixels).
@@ -138,6 +141,9 @@ class NovelRow {
       pointerTitle = (m['pointer_title'] as String?) ?? '',
       latestTitle = (m['latest_title'] as String?) ?? '',
       fresh = (m['fresh'] as int?) ?? 0,
+      latestPublished = m['latest_published'] == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(m['latest_published'] as int),
       lastAdded = m['last_added'] == null
           ? null
           : DateTime.fromMillisecondsSinceEpoch(m['last_added'] as int),
@@ -942,12 +948,16 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
     AND c.size IS NOT NULL) AS current_downloaded,
   (SELECT c.title FROM chapters c WHERE c.novel_id = n.id AND c.ord = n.pointer_ord)
     AS pointer_title,
-  (SELECT c.title FROM chapters c WHERE c.novel_id = n.id ORDER BY c.ord DESC LIMIT 1)
-    AS latest_title,
-  (SELECT c.added_at FROM chapters c WHERE c.novel_id = n.id ORDER BY c.ord DESC LIMIT 1)
-    AS last_added,
+  last.title AS latest_title, last.added_at AS last_added,
+  last.published_at AS latest_published,
   (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.pointer_ord
     AND c.added_at IS NOT NULL AND c.progress IS NULL) AS fresh''';
+
+  // Fetch the latest chapter once, including for novels with no chapters yet.
+  static const _novelSelect =
+      '''
+SELECT $_novelCols FROM novels n LEFT JOIN chapters last ON last.id =
+  (SELECT c.id FROM chapters c WHERE c.novel_id = n.id ORDER BY c.ord DESC LIMIT 1)''';
 
   /// Inserts the novel and its chapters. Slug already exists: returns the id
   /// without changing anything.
@@ -1124,11 +1134,16 @@ n.*, (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id AND c.ord > n.poin
     await _drop(stale);
   }
 
+  Future<bool> inLibrary(int id) async => (await _db.rawQuery(
+    'SELECT 1 FROM novels WHERE id = ? AND in_library = 1',
+    [id],
+  )).isNotEmpty;
+
   Future<List<NovelRow>> novels() async {
     // A single user's whole library. No index on in_library: the table has a few hundred rows at most and
     // nearly all are in the library; an index wouldn't filter anything.
     final rows = await _db.rawQuery(
-      'SELECT $_novelCols FROM novels n WHERE n.in_library = 1 '
+      '$_novelSelect WHERE n.in_library = 1 '
       'ORDER BY n.title',
     );
     return rows.map((m) => NovelRow.fromMap(m, files)).toList();
@@ -1195,7 +1210,7 @@ WHERE id = ?''',
     // sources slips through.
     final rows = await _db.rawQuery(
       '''
-SELECT $_novelCols FROM novels n
+$_novelSelect
 WHERE n.in_library = 1 AND n.id != ?
   AND LOWER(TRIM(n.title)) = (SELECT LOWER(TRIM(title)) FROM novels WHERE id = ?)
 LIMIT 1''',
@@ -1207,6 +1222,52 @@ LIMIT 1''',
   /// The preview becomes a library novel; what was already read in it stays.
   Future<void> addToLibrary(int id) =>
       _db.update('novels', {'in_library': 1}, where: 'id = ?', whereArgs: [id]);
+
+  /// Takes a novel out of the library but keeps it as a preview, so its open
+  /// page still works: the chapter list and the cover stay; progress,
+  /// downloads, history and glossary go. Not for imported books: their files
+  /// are the only copy, so there would be nothing left to read.
+  Future<void> removeFromLibrary(int id) async {
+    await _db.transaction((tx) async {
+      for (final table in const ['history', 'events', 'glossary']) {
+        await tx.delete(table, where: 'novel_id = ?', whereArgs: [id]);
+      }
+      await tx.update(
+        'chapters',
+        {
+          'content': null,
+          'translated': null,
+          'size': null,
+          'tsize': null,
+          'progress': null,
+          'added_at': null,
+          'bookmarked': 0,
+        },
+        where: 'novel_id = ?',
+        whereArgs: [id],
+      );
+      await tx.update(
+        'novels',
+        {
+          'in_library': 0,
+          'pointer_ord': 0,
+          'pointer_offset': 0.0,
+          'pointer_done': 1,
+          'notify': 1,
+          'shelf': readingShelf,
+        },
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    });
+    final dir = Directory('${files.path}/$id');
+    if (!dir.existsSync()) return;
+    final cover = (await novel(id))?.cover?.uri.pathSegments.last;
+    await for (final f in dir.list()) {
+      if (f.uri.pathSegments.lastWhere((s) => s.isNotEmpty) == cover) continue;
+      await f.delete(recursive: true);
+    }
+  }
 
   /// Deletes the previews left behind (novel opened and not added), with
   /// chapters and history. Returns how many there were.
@@ -1224,10 +1285,7 @@ LIMIT 1''',
   }
 
   Future<NovelRow?> novel(int id) async {
-    final rows = await _db.rawQuery(
-      'SELECT $_novelCols FROM novels n WHERE n.id = ?',
-      [id],
-    );
+    final rows = await _db.rawQuery('$_novelSelect WHERE n.id = ?', [id]);
     return rows.isEmpty ? null : NovelRow.fromMap(rows.first, files);
   }
 
@@ -1571,11 +1629,30 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
 
   // ---------------------------------------------------------------- backup
 
+  /// Estimate of the encoded size, before reading any images into memory.
+  Future<int> comicBackupBytes() async {
+    final rows = await _db.rawQuery('''
+      SELECT SUM(c.size) AS bytes FROM chapters c JOIN novels n ON n.id = c.novel_id
+      WHERE n.in_library = 1 AND n.source = 'local-cbz'
+    ''');
+    return ((rows.single['bytes'] as int?) ?? 0) * 4 ~/ 3;
+  }
+
+  Future<List<String>> _exportPages(int novel, int chapter) async {
+    final dir = _pages(novel, chapter);
+    final count = int.parse((await _read(_text(novel, chapter))) ?? '');
+    return [
+      for (var i = 0; i < count; i++)
+        base64Encode(await File('${dir.path}/$i').readAsBytes()),
+    ];
+  }
+
   /// Backup as a JSON map. The library (novels with their category and bell,
   /// chapter list and bookmarks) always goes in; [progress] carries the reading
   /// point and how far each chapter was read, [settings] the settings and
   /// [content] the text of the downloaded chapters, which makes the file heavy.
   /// Covers are left out: the app downloads them again.
+  /// Local books and comics always include their readable content.
   Future<Map<String, Object?>> exportData({
     bool progress = true,
     bool settings = true,
@@ -1647,8 +1724,10 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
                     'progress': c['progress'],
                   if (c['bookmarked'] == 1) 'bookmarked': 1,
                   // The text lives in a file; in the backup it goes in full.
-                  // Pictures don't go: their chapters download again.
-                  if (content &&
+                  // Imported files have no remote copy to fetch after restore.
+                  if (n['source'] == 'local-cbz' && c['size'] != null)
+                    'pages': await _exportPages(n['id'] as int, c['id'] as int),
+                  if ((content || n['source'] == 'local-book') &&
                       c['size'] != null &&
                       !_pages(n['id'] as int, c['id'] as int).existsSync()) ...{
                     'content': await _read(
@@ -1712,6 +1791,7 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
         // chapter URL: only those with their own.
         Map<String, (double?, int)> marks,
         // Text stored in the backup, by chapter URL (original, translation).
+        Map<String, List<String>> pages,
         Map<String, (String, String?)> texts,
       })
     >
@@ -1767,6 +1847,12 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
                     (c['bookmarked'] as int?) ?? 0,
                   ),
             },
+            pages: {
+              if (n['source'] == 'local-cbz')
+                for (final c in (n['chapters'] as List).cast<Map>())
+                  if (c['pages'] != null)
+                    c['url'] as String: List<String>.from(c['pages'] as List),
+            },
             texts: {
               for (final c in (n['chapters'] as List).cast<Map>())
                 if (c['content'] != null)
@@ -1806,8 +1892,21 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
     } on TypeError {
       throw FormatException(t('backup has an unexpected format'));
     }
-    // (novel, chapter url, text, translation): written to file after the
-    // rows exist.
+    // Validate all embedded pages before changing the library.
+    final pendingPages = <(int, String, List<String>)>[];
+    for (final novel in novels) {
+      for (final pages in novel.pages.values) {
+        if (pages.isEmpty) {
+          throw FormatException(t('backup has an unexpected format'));
+        }
+        for (final page in pages) {
+          if (page.isEmpty || page.length > 32 * 1024 * 1024) {
+            throw FormatException(t('backup has an unexpected format'));
+          }
+          base64Decode(page);
+        }
+      }
+    }
     final pendingTexts = <(int, String, String, String?)>[];
     final added = await _db.transaction((tx) async {
       var added = 0;
@@ -1854,9 +1953,6 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
             );
           }
           await marks.commit(noResult: true);
-          for (final t in n.texts.entries) {
-            pendingTexts.add((id, t.key, t.value.$1, t.value.$2));
-          }
           added++;
         } else {
           id = existing.first['id'] as int;
@@ -1870,6 +1966,14 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
             where: 'id = ? AND pointer_ord < ?',
             whereArgs: [id, n.ord],
           );
+        }
+        for (final entry in n.pages.entries) {
+          pendingPages.add((id, entry.key, entry.value));
+        }
+        if (existing.isEmpty || n.source == 'local-book') {
+          for (final t in n.texts.entries) {
+            pendingTexts.add((id, t.key, t.value.$1, t.value.$2));
+          }
         }
         final glossary = tx.batch();
         for (final entry in n.glossary.entries) {
@@ -1896,11 +2000,25 @@ FROM chapters WHERE size IS NOT NULL GROUP BY novel_id''');
       await _v16(tx); // a backup from before version 16 brings the old values
       return added;
     });
+    for (final (novelId, url, pages) in pendingPages) {
+      final rows = await _db.query(
+        'chapters',
+        columns: ['id'],
+        where: 'novel_id = ? AND url = ? AND size IS NULL',
+        whereArgs: [novelId, url],
+      );
+      if (rows.isEmpty) continue;
+      await savePages(
+        rows.first['id'] as int,
+        pages.length,
+        (i) async => base64Decode(pages[i]),
+      );
+    }
     for (final (novelId, url, text, translated) in pendingTexts) {
       final rows = await _db.query(
         'chapters',
         columns: ['id'],
-        where: 'novel_id = ? AND url = ?',
+        where: 'novel_id = ? AND url = ? AND size IS NULL',
         whereArgs: [novelId, url],
       );
       if (rows.isEmpty) continue;
@@ -2424,13 +2542,14 @@ GROUP BY n.id ORDER BY MAX(h.read_at) DESC, MAX(h.id) DESC LIMIT ?''',
     int novelId,
     List<ChapterRef> refs,
     String latestUrl,
-    DateTime now,
-  ) => _db.transaction((tx) async {
+    DateTime now, {
+    bool requireLibrary = false,
+  }) => _db.transaction((tx) async {
     // Novel removed during the check: don't leave orphan chapters.
     final alive = await tx.query(
       'novels',
       columns: ['id'],
-      where: 'id = ?',
+      where: requireLibrary ? 'id = ? AND in_library = 1' : 'id = ?',
       whereArgs: [novelId],
     );
     if (alive.isEmpty) return 0;

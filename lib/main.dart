@@ -59,6 +59,7 @@ Future<void> main() async {
     accentLabel: await db.getSetting(appAccentKey) ?? 'Coral',
     platform: WidgetsBinding.instance.platformDispatcher.platformBrightness,
   );
+  applyTextSize(await db.getSetting(appTextSizeKey));
   await initNotifications(openNovel);
   final launch = await launchTarget();
   anonymous.value = await db.getSetting(alwaysAnonymousKey) == '1';
@@ -185,7 +186,8 @@ class _ShokoAppState extends State<ShokoApp> with WidgetsBindingObserver {
       supportedLocales: const [Locale('en'), Locale('pt', 'BR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       navigatorKey: navigatorKey,
-      builder: lockGate,
+      builder: (context, child) =>
+          withAppTextSize(context, lockGate(context, child)),
       navigatorObservers: [_RefreshOnBack(), pageRoutes],
       theme: buildShokoTheme(),
       scrollBehavior: const GlowScroll(),

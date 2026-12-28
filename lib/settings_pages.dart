@@ -386,23 +386,26 @@ class _NovelReaderSettingsState extends State<NovelReaderSettingsPage>
           borderRadius: BorderRadius.circular(18),
         ),
         child: ExcludeSemantics(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: size * readerParagraphGaps[gap],
-            children: [
-              for (final text in [
-                t(
-                  'The water had gone down during the night, and for the first time in weeks Ilse could see the marble floor of the North Wing.',
-                ),
-                t('Someone had left a lamp burning by the stairs.'),
-              ])
-                ReaderParagraph(
-                  text,
-                  style: style,
-                  indent: size * readerIndents[indent],
-                  justify: justify,
-                ),
-            ],
+          child: withoutAppTextSize(
+            context,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: size * readerParagraphGaps[gap],
+              children: [
+                for (final text in [
+                  t(
+                    'The water had gone down during the night, and for the first time in weeks Ilse could see the marble floor of the North Wing.',
+                  ),
+                  t('Someone had left a lamp burning by the stairs.'),
+                ])
+                  ReaderParagraph(
+                    text,
+                    style: style,
+                    indent: size * readerIndents[indent],
+                    justify: justify,
+                  ),
+              ],
+            ),
           ),
         ),
       ),

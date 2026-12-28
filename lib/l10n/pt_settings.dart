@@ -1,5 +1,9 @@
 /// Portuguese texts of the settings screens (see pt.dart).
 const ptSettings = <String, String>{
+  '{n} works, including imported books and comics':
+      '{n} obras, incluindo livros e quadrinhos importados',
+  'Could not save the backup. Check storage and try again.':
+      'Erro ao salvar o backup. Confira o armazenamento e tente novamente.',
   'Never done': 'Nunca feito',
   'On device': 'No aparelho',
   'By AI': 'Por IA',
@@ -19,7 +23,8 @@ const ptSettings = <String, String>{
   'APP': 'APLICATIVO',
   'YOUR DATA': 'SEUS DADOS',
   'Appearance': 'Aparência',
-  'Theme, accent color, icon': 'Tema, cor de destaque, ícone',
+  'Theme, text size, accent color, icon':
+      'Tema, tamanho do texto, cor de destaque, ícone',
   'App language': 'Idioma do app',
   'Notifications': 'Notificações',
   'What, when and for which novels': 'O quê, quando e de quais obras',
@@ -156,6 +161,14 @@ const ptSettings = <String, String>{
   'Sample draft — the final text needs to be reviewed by a lawyer.':
       'Rascunho de exemplo — o texto final precisa ser revisado por um advogado.',
   'Nov 22, 2026': '22 nov 2026',
+  'Choose the size of the app text in Appearance; the text of the chapters keeps its own size, in the reader':
+      'Escolha o tamanho do texto do app em Aparência; o texto dos capítulos continua com tamanho próprio, no leitor',
+  'Restoring a backup applies its theme and text size right away':
+      'Restaurar um backup aplica o tema e o tamanho do texto na hora',
+  'Removing a title from the library keeps its page open, so you can go on reading, check for chapters or add it back':
+      'Remover um título da biblioteca mantém a página dele aberta, para continuar lendo, buscar capítulos ou adicionar de volta',
+  'A title removed during a check or a download gets no more notifications or downloads':
+      'Um título removido durante uma verificação ou um download não recebe mais notificações nem downloads',
   'Manga strips wait for a page that is still loading and no longer jump to another part of the chapter':
       'As tiras de mangá esperam a página que ainda está carregando e não pulam mais para outra parte do capítulo',
   'Sort the library by "Recently updated" to see new chapters first':
@@ -364,6 +377,12 @@ const ptSettings = <String, String>{
   '{note} — now: dark': '{note} — agora: escuro',
   'Back': 'Voltar',
   'APP THEME': 'TEMA DO APP',
+  'TEXT SIZE': 'TAMANHO DO TEXTO',
+  'Small': 'Pequeno',
+  'Large': 'Grande',
+  'Larger': 'Maior',
+  'The text of the chapters has its own size, in the reader.':
+      'O texto dos capítulos tem tamanho próprio, no leitor.',
   'ACCENT COLOR': 'COR DE DESTAQUE',
   '{name} accent': 'Destaque {name}',
   'APP ICON': 'ÍCONE DO APP',
@@ -467,7 +486,8 @@ const ptSettings = <String, String>{
   'Make another': 'Fazer outro',
   'Create backup': 'Criar backup',
   'Restore': 'Restaurar',
-  'Keeps the 3 most recent': 'Guarda os 3 mais recentes',
+  'Keeps the last 3 backups, including imported books and comics':
+      'Guarda os 3 últimos backups, incluindo livros e quadrinhos importados',
   'Daily': 'Diário',
   'Monthly': 'Mensal',
   'Folder': 'Pasta',

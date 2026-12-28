@@ -182,6 +182,95 @@ void main() {
     );
   });
 
+  test(
+    'a novel removed on its page starts over and can still be checked',
+    () async {
+      site['a'] = 5;
+      final n = await add('a', 5);
+      await db.saveCover(n.id, Uint8List.fromList([1, 2, 3]));
+      await db.openChapter(n.id, 3);
+      await db.addHistory(n.id, 3, 'C3', t0);
+      await downloadChapters(
+        db,
+        n.id,
+        afterOrd: 0,
+        limit: 2,
+        gap: Duration.zero,
+        registry: reg,
+      );
+      expect((await db.novel(n.id))!.downloaded, 2);
+
+      await db.removeFromLibrary(n.id);
+      expect(await db.novels(), isEmpty);
+      expect(await db.history(), isEmpty);
+      final left = (await db.novel(n.id))!;
+      expect(
+        (left.inLibrary, left.total, left.unread, left.downloaded),
+        (false, 5, 5, 0),
+      );
+      expect(left.pointerOrd, 0);
+      expect(left.cover!.existsSync(), isTrue);
+      expect(left.cover!.parent.listSync(), hasLength(1)); // only the cover
+
+      site['a'] = 7;
+      expect(await checkNovel(db, left, source: web, now: t1), 2);
+      expect((await db.novel(n.id))!.total, 7);
+      // The automatic check leaves it alone.
+      site['a'] = 8;
+      expect((await checkAll(db, registry: reg)).added, isEmpty);
+      expect((await db.novel(n.id))!.total, 7);
+    },
+  );
+
+  test(
+    'a novel removed during the check gets no news and no downloads',
+    () async {
+      site['a'] = 6;
+      site['b'] = 6;
+      site['c'] = 6;
+      final a = await add('a', 5);
+      final b = await add('b', 5);
+      final c = await add('c', 5);
+      await db.markChecked(b.id, t0.add(const Duration(seconds: 1)));
+      await db.markChecked(c.id, t1);
+      final told = <String>[];
+      web.onAsk = (slug) async {
+        if (slug == 'b') await db.removeFromLibrary(b.id); // while it is asked
+      };
+      await checkAll(
+        db,
+        registry: reg,
+        gap: Duration.zero,
+        onNew: (n, _) async {
+          told.add(n.slug);
+          // Already checked, waiting for its download; and one not reached yet.
+          await db.removeFromLibrary(a.id);
+          await db.removeFromLibrary(c.id);
+        },
+      );
+      expect(told, ['a']);
+      expect((await db.novel(b.id))!.fresh, 0);
+      expect((await db.novel(a.id))!.downloaded, 0);
+      expect((await db.novel(c.id))!.total, 5);
+    },
+  );
+
+  test('removing a novel stops its download', () async {
+    site['a'] = 5;
+    final a = await add('a', 5);
+    web.onChapter = () => db.removeFromLibrary(a.id);
+    await downloadChapters(
+      db,
+      a.id,
+      afterOrd: 0,
+      gap: Duration.zero,
+      registry: reg,
+    );
+    expect(web.requests, 1);
+    expect((await db.novel(a.id))!.downloaded, 0);
+    expect(await db.events(), isEmpty);
+  });
+
   test('notifies per novel at once, even if another breaks later', () async {
     site['a'] = 7;
     site['b'] = 6;
@@ -537,6 +626,8 @@ class _Site implements Source {
   final blocked = <String>{}, crash = <String>{};
   final lag = <String, int>{}; // chapters the index does not list yet
   int requests = 0;
+  Future<void> Function(String slug)? onAsk; // runs while a novel is asked for
+  Future<void> Function()? onChapter;
 
   @override
   String get id => legacySourceId; // what novels get when none is given
@@ -556,6 +647,7 @@ class _Site implements Source {
   @override
   Future<NovelInfo> novel(String key) async {
     _ask(key);
+    await onAsk?.call(key);
     return NovelInfo(key, key, '', ch(key, total[key]!));
   }
 
@@ -577,6 +669,7 @@ class _Site implements Source {
   Future<ChapterContent> chapter(String url) async {
     final parts = Uri.parse(url).pathSegments;
     _ask(parts[1]);
+    await onChapter?.call();
     return ChapterContent('C', 'text of ${parts[2]}');
   }
 

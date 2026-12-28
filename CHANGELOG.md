@@ -1,5 +1,22 @@
 # Shoko change log
 
+## 1.6.5
+
+- The size of the app text can be changed in Appearance: small, default,
+  large or larger. The text of the chapters keeps its own size, in the reader.
+- Restoring a backup applies its theme and text size right away.
+- The Asura Scans script (version 5) adds titles, opens chapters and
+  downloads again: the site stopped letting its pages load the way the script
+  read them. Import it again through Add source.
+
+## 1.6.4
+
+- Removing a title from the library on its page keeps the page open: it can
+  still be read, checked for new chapters and added back. Leaving the page
+  without adding it back deletes it.
+- A title removed while the new-chapter check or a download is running no
+  longer gets notifications or more downloads.
+
 ## 1.6.3
 
 - Manga strips hold the scroll at a page that is still loading, and keep

@@ -119,7 +119,9 @@ void main() {
       );
       addTearDown(restored.close);
       await restored.importData(data, DateTime(2026));
-      final restoredId = await importLocalBook(restored, comic, 'Comic.cbz');
+      final restoredId = (await restored.novels()).single.id;
+      expect((await restored.novel(restoredId))!.downloaded, 1);
+      expect(await importLocalBook(restored, comic, 'Comic.cbz'), restoredId);
       expect((await restored.novel(restoredId))?.source, localComicSource);
       expect((await restored.novel(restoredId))?.pointerOffset, .25);
       final restoredChapter = (await restored.chapter(restoredId, 1))!;

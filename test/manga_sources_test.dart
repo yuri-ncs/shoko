@@ -66,54 +66,6 @@ void main() {
       expect(scriptKind(script), 'manga');
     });
 
-    if (asura) {
-      test('Asura navigates to public chapters in browser mode', () async {
-        // Model the WebView case where navigation works but fetch is blocked.
-        final runner = DirectScriptRunner(
-          origins,
-          '''
-let active = false;
-globalThis.document = {
-  createElement(tag) {
-    if (tag !== 'iframe' || active) throw new Error('Unexpected frame');
-    active = true;
-    return {remove() { active = false; }};
-  },
-  body: {
-    appendChild(frame) {
-      const doc = new DOMParser().parseFromString(
-        '<html><body><img alt="Page 1" src="/1.webp"></body></html>', 'text/html');
-      doc.location = new URL(frame.src);
-      doc.title = frame.src.endsWith('/2') ? 'Just a moment...' : 'Chapter';
-      frame.contentDocument = doc;
-      frame.onload();
-    }
-  }
-};
-$script
-''',
-          domSource: () => File('assets/js/dom.js').readAsString(),
-          transport: SiteTransport(
-            client: MockClient(
-              (_) async => http.Response('Access denied', 403),
-            ),
-          ),
-        );
-        addTearDown(runner.dispose);
-        await expectLater(
-          runner.call('pages', ['${prefix}2']),
-          throwsA(
-            isA<ScriptError>().having((e) => e.blocked, 'challenge', true),
-          ),
-        );
-        final pages = checkPages(
-          await runner.call('pages', ['${prefix}1']),
-          origins,
-        );
-        expect(pages.single.image, '$site/1.webp');
-      }, skip: skip);
-    }
-
     test('$name parses search, updates, and pages in the app engine', () async {
       String? forbidden;
       final runner = DirectScriptRunner(
@@ -132,6 +84,26 @@ $script
               body = second
                   ? '{"data":[{"title":"Next","slug":"next"}],"meta":{"has_more":false}}'
                   : '{"data":[{"title":"A Story","public_url":"/comics/$key","cover":"https://cdn.asurascans.com/a.webp"}],"meta":{"has_more":true}}';
+            } else if (asura && url.path == '/api/series/$key') {
+              body =
+                  '{"series":{"title":"A Story","description":"<p>One &amp;</p><p>two</p>","author":"Someone","status":"ongoing","cover":"https://cdn.asurascans.com/a.webp"}}';
+            } else if (asura && url.path == '/api/series/$key/chapters') {
+              // Newest first, 500 at most in one answer, like the site.
+              final offset = int.parse(url.queryParameters['offset']!);
+              final all = [
+                '{"number":602,"is_premium":true}',
+                '{"number":601,"is_premium":false,"early_access_until":"2999-01-01T00:00:00Z"}',
+                for (var n = 600; n > 1; n--)
+                  '{"number":$n,"is_premium":false}',
+                '{"number":1.5,"is_premium":false}',
+                '{"number":1,"early_access_until":"2020-01-01T00:00:00Z","published_at":"2020-01-01T00:00:00Z"}',
+              ];
+              body = '{"data":[${all.skip(offset).take(500).join(',')}]}';
+            } else if (asura && url.path == '/api/series/$key/chapters/602') {
+              body = '{"data":{"is_locked":true,"chapter":{"pages":[]}}}';
+            } else if (asura && url.path == '/api/series/$key/chapters/1') {
+              body =
+                  '{"data":{"is_locked":false,"chapter":{"pages":[{"url":"https://example.org/a.webp"},{"url":"https://example.org/b.webp"}]}}}';
             } else if (url.path == '/home/search/json') {
               body =
                   '[{"name":"A Story","slug":"$key","thumb":"https://img-r1.2xstorage.com/thumb/a.webp"}]';
@@ -151,12 +123,7 @@ $script
               body =
                   '<div class="manga-info-text"><h1>A Story</h1></div>'
                   '<a href="${prefix}2">Chapter 2</a><a href="${prefix}1">First Chapter</a>'
-                  '<a href="${prefix}3">Chapter 3 Locked</a>'
-                  '<astro-island props=\'{"chapters":[1,[[0,{"number":[0,4],"is_premium":[0,true]}],[0,{"number":[0,2],"is_premium":[0,false]}]]]}\'></astro-island>'
-                  '<a href="${prefix}4">Chapter 4</a>'
                   '<a href="${prefix}1.5">Chapter 1.5</a><a href="${prefix}1">Chapter 1</a>';
-            } else if (url.toString() == '${prefix}4') {
-              body = '<div>Checking chapter access</div>';
             } else if (url.toString() == '${prefix}1') {
               body =
                   '<img src="/banner"><div class="container-chapter-reader">'
@@ -214,14 +181,15 @@ $script
         origins,
       );
       expect(info.title, 'A Story');
-      expect(info.latestChapterUrl, '${prefix}2');
+      expect(info.latestChapterUrl, '$prefix${asura ? 600 : 2}');
       if (asura) {
+        expect(info.synopsis, 'One & two');
         expect(info.lockedChapters, {
-          '${prefix}3': 'Chapter 3',
-          '${prefix}4': 'Chapter 4',
+          '${prefix}601': 'Chapter 601',
+          '${prefix}602': 'Chapter 602',
         });
         await expectLater(
-          runner.call('pages', ['${prefix}4']),
+          runner.call('pages', ['${prefix}602']),
           throwsA(
             isA<ScriptError>()
                 .having((e) => e.blocked, 'verification', false)
@@ -237,7 +205,8 @@ $script
         await runner.call('chapters', [key, null]),
         origins,
       );
-      expect(chapters.map((c) => c.title), [
+      expect(chapters, hasLength(asura ? 601 : 3));
+      expect(chapters.take(3).map((c) => c.title), [
         'Chapter 1',
         'Chapter 1.5',
         'Chapter 2',
@@ -246,7 +215,8 @@ $script
         await runner.call('chapters', [key, chapters[1].url]),
         origins,
       );
-      expect(updates.single.url, info.latestChapterUrl);
+      expect(updates, hasLength(chapters.length - 2));
+      expect(updates.last.url, info.latestChapterUrl);
       final pages = checkPages(
         await runner.call('pages', [chapters.first.url]),
         origins,

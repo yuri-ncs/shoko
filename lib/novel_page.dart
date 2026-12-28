@@ -133,6 +133,7 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
   NovelRow? _novel;
   ChapterRow? _current; // the chapter at the reading point
   bool _downloading = false;
+  bool _removed = false; // taken out of the library on this page
   final _scroll = ScrollController();
 
   /// List filter: 0 all, 1 unread, 2 downloaded, 3 favorites. Remembered per
@@ -194,6 +195,7 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
     chaptersArrived.removeListener(_onArrived);
     _window.dispose();
     _scroll.dispose();
+    if (_removed) _dropRemoved().ignore();
     super.dispose();
   }
 
@@ -376,9 +378,31 @@ class _NovelPageState extends State<NovelPage> with RouteAware {
       ),
     );
     if (ok != true) return;
+    // An imported book has no source to read it from again: nothing to show.
+    if (isLocalBook(novel.source)) {
+      await db.deleteNovel(novel.id);
+      libraryChanged.value++;
+      if (mounted) Navigator.pop(context);
+      return;
+    }
+    await db.removeFromLibrary(novel.id);
+    _removed = true;
+    libraryChanged.value++;
+    if (!mounted) return _dropRemoved();
+    await _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(t('Removed from the library'))));
+  }
+
+  /// Page closed on a novel removed in it and not added back: it goes for
+  /// good, as a preview opened from search does.
+  Future<void> _dropRemoved() async {
+    final novel = await db.novel(widget.novelId);
+    if (novel == null || novel.inLibrary) return;
     await db.deleteNovel(novel.id);
     libraryChanged.value++;
-    if (mounted) Navigator.pop(context);
   }
 
   bool _shown(NovelRow novel, ChapterRow c) => switch (_filter) {

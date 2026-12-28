@@ -2449,35 +2449,38 @@ class _ReaderPageState extends State<ReaderPage>
                       SizedBox(height: 22),
                       SelectionArea(
                         key: _textKey,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final (i, paragraph)
-                                in text.split('\n\n').indexed)
-                              Padding(
-                                padding: EdgeInsets.only(
-                                  bottom: _font * readerParagraphGaps[_gap],
-                                ),
-                                // The paragraph being read aloud is marked.
-                                child: DecoratedBox(
-                                  key: i == _found
-                                      ? _foundKey
-                                      : (i == _speaking ? _spokenKey : null),
-                                  decoration: BoxDecoration(
-                                    color: i == _found
-                                        ? p.acc.withValues(alpha: .22)
-                                        : (i == _speaking ? p.chip : null),
-                                    borderRadius: BorderRadius.circular(6),
+                        child: withoutAppTextSize(
+                          context,
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (final (i, paragraph)
+                                  in text.split('\n\n').indexed)
+                                Padding(
+                                  padding: EdgeInsets.only(
+                                    bottom: _font * readerParagraphGaps[_gap],
                                   ),
-                                  child: ReaderParagraph(
-                                    paragraph,
-                                    style: style,
-                                    indent: _font * readerIndents[_indent],
-                                    justify: _justify,
+                                  // The paragraph being read aloud is marked.
+                                  child: DecoratedBox(
+                                    key: i == _found
+                                        ? _foundKey
+                                        : (i == _speaking ? _spokenKey : null),
+                                    decoration: BoxDecoration(
+                                      color: i == _found
+                                          ? p.acc.withValues(alpha: .22)
+                                          : (i == _speaking ? p.chip : null),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: ReaderParagraph(
+                                      paragraph,
+                                      style: style,
+                                      indent: _font * readerIndents[_indent],
+                                      justify: _justify,
+                                    ),
                                   ),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                       // The card's buttons are not taps on the text.

@@ -585,9 +585,9 @@ $js
       act: (t) async {
         await t.drag(find.byType(CustomScrollView), const Offset(0, -520));
         await t.pump(const Duration(milliseconds: 300));
-        await t.longPress(find.text('Ch. 41'));
+        await t.longPress(find.text('Chapter 41: The borrowed lantern'));
         await t.pump(const Duration(milliseconds: 300));
-        await t.longPress(find.text('Ch. 39'));
+        await t.longPress(find.text('Chapter 39: The missing step'));
       },
     ),
   );

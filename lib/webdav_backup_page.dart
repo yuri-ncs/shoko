@@ -175,7 +175,9 @@ class _WebDavBackupPageState extends State<WebDavBackupPage> {
   Future<void> _upload() async {
     if (!await _confirm(
           t('Upload encrypted backup?'),
-          t('The upload replaces the existing Shoko backup in this folder.'),
+          t(
+            'This backup includes imported books and comics and replaces the existing backup in this folder.',
+          ),
           t('Upload'),
         ) ||
         !mounted) {

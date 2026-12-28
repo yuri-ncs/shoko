@@ -37,6 +37,39 @@ void main() {
   });
   tearDown(() => db.close());
 
+  test('default backup restores local text and comic pages', () async {
+    final book = await db.addNovel(info, refs(1, 1), t0, source: 'local-book');
+    final comic = await db.addNovel(info, refs(1, 1), t0, source: 'local-cbz');
+    await db.saveContent((await db.chapter(book, 1))!.id, 'original');
+    await db.savePages(
+      (await db.chapter(comic, 1))!.id,
+      2,
+      (i) async => Uint8List.fromList([i, 42]),
+    );
+    final data = jsonDecode(jsonEncode(await db.exportData()));
+    await db.deleteNovel(book);
+    await db.deleteNovel(comic);
+    await db.importData(data, t1);
+    final restored = await db.novels();
+    int local(String source) =>
+        restored.singleWhere((n) => n.source == source).id;
+    expect((await db.chapter(local('local-book'), 1))!.content, 'original');
+    final pages = db.storedPages((await db.chapter(local('local-cbz'), 1))!)!;
+    expect(pages.map((f) => f.readAsBytesSync()), [
+      [0, 42],
+      [1, 42],
+    ]);
+  });
+
+  test('corrupt comic pages fail before restoring any novels', () async {
+    final comic = await db.addNovel(info, refs(1, 1), t0, source: 'local-cbz');
+    final data = jsonDecode(jsonEncode(await db.exportData()));
+    await db.deleteNovel(comic);
+    data['novels'].last['chapters'].first['pages'] = ['%%%'];
+    await expectLater(db.importData(data, t1), throwsFormatException);
+    expect(await db.novels(), hasLength(1));
+  });
+
   Future<ChapterRow> chapter(int ord) async => (await db.chapter(id, ord))!;
 
   test(

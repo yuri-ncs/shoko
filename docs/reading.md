@@ -15,8 +15,9 @@ limits on extracted content. Shoko follows the EPUB reading order and
 extracts text. A CBZ becomes one chapter with images in natural filename
 order. Individual CBZ images can be up to 24 MiB.
 
-Keep the original files. After restoring a backup, import the same bytes
-again to reconnect the content with its library entry. Editing the file
+Backups include imported text and comic pages. Keep the original files
+for older backups. If a restored book has no content, import the same
+file again to reconnect it with its library entry. Editing the file
 changes its identity. See [WebDAV backup and sync](webdav.md) for what
 travels between devices.
 

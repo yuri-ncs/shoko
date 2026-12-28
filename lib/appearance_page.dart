@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'l10n.dart';
 import 'main.dart' show db;
+import 'settings_widgets.dart' show SegBar;
 import 'theme.dart';
 
 /// Screen 11: app theme and accent color, with a live preview.
@@ -57,6 +58,12 @@ class _AppearancePageState extends State<AppearancePage> {
     );
     await db.setSetting(appThemeKey, appThemeId);
     await db.setSetting(appAccentKey, accentName);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _setTextSize(double size) async {
+    applyTextSize('$size');
+    await db.setSetting(appTextSizeKey, '$size');
     if (mounted) setState(() {});
   }
 
@@ -335,7 +342,11 @@ class _AppearancePageState extends State<AppearancePage> {
                 physics: const NeverScrollableScrollPhysics(),
                 mainAxisSpacing: 10,
                 crossAxisSpacing: 10,
-                childAspectRatio: 2.6,
+                // Taller when the text is larger, so the two lines fit.
+                childAspectRatio:
+                    2.6 /
+                    (MediaQuery.textScalerOf(context).scale(14) / 14 / 1.15)
+                        .clamp(1, 2),
                 children: appThemes.map(_themeTile).toList(),
               ),
             ),
@@ -348,6 +359,27 @@ class _AppearancePageState extends State<AppearancePage> {
                           : t('{note} — now: dark', {'note': note})
                     : note,
                 style: TextStyle(fontSize: 12.5, color: p.muted),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 28, 22, 12),
+              child: Kicker(t('TEXT SIZE')),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: SegBar(
+                [for (final (label, _) in appTextSizes) t(label)],
+                appTextSizes.indexWhere((s) => s.$2 == appTextSize),
+                (i) => _setTextSize(appTextSizes[i].$2),
+                track: p.surface,
+                height: 40,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 10, 22, 0),
+              child: Text(
+                t('The text of the chapters has its own size, in the reader.'),
+                style: TextStyle(fontSize: 12.5, height: 1.45, color: p.muted),
               ),
             ),
             Padding(

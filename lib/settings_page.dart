@@ -114,7 +114,7 @@ class _SettingsState extends State<SettingsPage> {
       'GENERAL',
       Symbols.palette_rounded,
       'Appearance',
-      t('Theme, accent color, icon'),
+      t('Theme, text size, accent color, icon'),
       () => const AppearancePage(),
     ),
     (
@@ -613,6 +613,7 @@ class _AdvancedState extends State<AdvancedPage> {
     final platform = MediaQuery.platformBrightnessOf(context);
     await db.resetSettings();
     applyAppearance(theme: 'dark', accentLabel: 'Coral', platform: platform);
+    applyTextSize(null);
     await scheduleDaily(db, changed: true);
     libraryChanged.value++;
     _say(t('Settings reset'));
@@ -632,6 +633,7 @@ class _AdvancedState extends State<AdvancedPage> {
     anonymous.value = false;
     hiddenUnlocked.value = false;
     applyAppearance(theme: 'dark', accentLabel: 'Coral', platform: platform);
+    applyTextSize(null);
     await scheduleDaily(db, changed: true);
     libraryChanged.value++;
     shellTab.value = 0;
@@ -1497,6 +1499,22 @@ class WhatsNewPage extends StatelessWidget {
 
   /// (version, date, items), from newest to oldest.
   static const releases = [
+    (
+      '1.6.5',
+      'Dec 27, 2026',
+      [
+        'Choose the size of the app text in Appearance; the text of the chapters keeps its own size, in the reader',
+        'Restoring a backup applies its theme and text size right away',
+      ],
+    ),
+    (
+      '1.6.4',
+      'Dec 27, 2026',
+      [
+        'Removing a title from the library keeps its page open, so you can go on reading, check for chapters or add it back',
+        'A title removed during a check or a download gets no more notifications or downloads',
+      ],
+    ),
     (
       '1.6.3',
       'Dec 27, 2026',

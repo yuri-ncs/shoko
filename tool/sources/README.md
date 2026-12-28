@@ -23,10 +23,10 @@ Install each JavaScript file separately. Both sources support search,
 Popular, Latest and pasted title or chapter links. If the site asks for a
 browser check, use **Verify** in Shoko.
 
-- Asura Scans reads public links under `/comics/` and numbered page images.
-  When a direct request triggers verification, the source opens the public
-  page in Shoko's WebView. Import the new script through Add source and
-  refresh existing titles. Early access chapters appear separately until free.
+- Asura Scans reads titles, chapters and page images from the site's public
+  API (version 5; earlier versions read its pages, which stopped working).
+  Import the new script through Add source. Titles already in the library keep
+  working. Early access chapters appear separately until free.
 - MangaNato reads its chapter index in batches and uses the site origin as
   the image referrer. If autocomplete requests verification, an exact title
   can still match the public title page. Shoko 1.5.3 and later include the

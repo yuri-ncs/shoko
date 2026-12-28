@@ -106,6 +106,9 @@ class WebDavBackup {
     final previous = await _read(resource);
     // Verify the passphrase before replacing a backup from another device.
     if (previous != null) await _decrypt(previous, resource);
+    if (await db.comicBackupBytes() > _fileLimit) {
+      throw const WebDavException(WebDavFailure.tooLarge);
+    }
     final data = await db.exportData(settings: false);
     await _write(resource, data, previous: previous);
   }

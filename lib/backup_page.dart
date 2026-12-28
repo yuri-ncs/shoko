@@ -72,24 +72,25 @@ Future<bool> saveToDownloads(
 
 /// Automatic backup: runs when the app opens and the interval is due. Keeps
 /// the three most recent in Downloads/Shoko (library, progress and settings;
-/// downloaded chapters are left out so the file stays small).
+/// imported books are included, downloads from online sources are omitted).
 Future<void> maybeAutoBackup(Db db) async {
   if (await db.getSetting(autoBackupKey) != '1') return;
   final days = int.tryParse(await db.getSetting(autoBackupDaysKey) ?? '') ?? 7;
   final now = DateTime.now();
   final last = int.tryParse(await db.getSetting(_autoBackupAtKey) ?? '');
   if (!autoBackupDue(now, last, days)) return;
-  final data = await db.exportData(
-    progress: true,
-    settings: true,
-    content: false,
-  );
-  final ok = await saveToDownloads(
-    'shoko-auto-${_stamp(now)}.shoko',
-    _encode(data),
-    prefix: 'shoko-auto-',
-    keep: 3,
-  );
+  var ok = false;
+  try {
+    final data = await db.exportData();
+    ok = await saveToDownloads(
+      'shoko-auto-${_stamp(now)}.shoko',
+      _encode(data),
+      prefix: 'shoko-auto-',
+      keep: 3,
+    );
+  } on Exception {
+    // Keep the last successful timestamp so the next launch retries.
+  }
   if (ok) {
     await db.setSetting(_autoBackupAtKey, '${now.millisecondsSinceEpoch}');
     await db.setSetting(lastBackupKey, '${now.millisecondsSinceEpoch}');
@@ -183,6 +184,8 @@ class _BackupPageState extends State<BackupPage> {
           _last = now;
         });
       }
+    } on Exception {
+      _say(t('Could not save the backup. Check storage and try again.'));
     } finally {
       if (mounted) setState(() => _running = false);
     }
@@ -196,6 +199,13 @@ class _BackupPageState extends State<BackupPage> {
       final before = (await db.sources()).length;
       final added = await db.importData(await _decode(bytes), DateTime.now());
       await loadSources(db); // the backup may have brought sources
+      // And the theme and text size, when it carries settings.
+      applyAppearance(
+        theme: await db.getSetting(appThemeKey) ?? 'dark',
+        accentLabel: await db.getSetting(appAccentKey) ?? 'Coral',
+        platform: WidgetsBinding.instance.platformDispatcher.platformBrightness,
+      );
+      applyTextSize(await db.getSetting(appTextSizeKey));
       final sources = (await db.sources()).length - before;
       libraryChanged.value++;
       await _load();
@@ -460,7 +470,9 @@ class _BackupPageState extends State<BackupPage> {
                 SettingRow(
                   Symbols.schedule_rounded,
                   t('Automatic backup'),
-                  subtitle: t('Keeps the 3 most recent'),
+                  subtitle: t(
+                    'Keeps the last 3 backups, including imported books and comics',
+                  ),
                   toggle: _auto,
                   onToggle: (v) async {
                     await db.setSetting(autoBackupKey, v ? '1' : '0');
@@ -526,7 +538,9 @@ class _BackupPageState extends State<BackupPage> {
               children: [
                 _include(
                   t('Library'),
-                  _novels == 1 ? t('1 novel') : t('{n} novels', {'n': _novels}),
+                  t('{n} works, including imported books and comics', {
+                    'n': _novels,
+                  }),
                   true,
                   null,
                 ),

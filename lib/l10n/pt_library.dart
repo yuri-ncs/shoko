@@ -248,6 +248,7 @@ const ptLibrary = <String, String>{
   'Copy the novel link': 'Copiar link da obra',
   'Link copied': 'Link copiado',
   'Remove from the library': 'Remover da biblioteca',
+  'Removed from the library': 'Removido da biblioteca',
   'ONGOING': 'EM ANDAMENTO',
   'COMPLETED': 'COMPLETO',
   'chapters': 'capítulos',

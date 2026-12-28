@@ -144,6 +144,48 @@ ShokoPalette paletteFor(String id, Brightness platform) => switch (id) {
   _ => _dark,
 };
 
+/// Text size of the app's screens, over the system's. The text of a chapter
+/// has its own size, in the reader.
+const appTextSizeKey = 'app_text_size';
+const appTextSizes = [
+  ('Small', .9),
+  ('Default', 1.0),
+  ('Large', 1.15),
+  ('Larger', 1.3),
+];
+double appTextSize = 1;
+
+/// [stored] is the value of [appTextSizeKey]; null goes back to the default.
+void applyTextSize(String? stored) {
+  final size = double.tryParse(stored ?? '');
+  appTextSize = appTextSizes.any((s) => s.$2 == size) ? size! : 1;
+  appearance.value++;
+}
+
+/// Wraps the whole app: every text below follows [appTextSize].
+// shortcut: with a size other than the default, Android's own scale counts as
+// linear (large titles grow as much as the rest); follow its curve if titles
+// come out too big.
+Widget withAppTextSize(BuildContext context, Widget child) {
+  final system = MediaQuery.textScalerOf(context);
+  return MediaQuery(
+    data: MediaQuery.of(context).copyWith(
+      textScaler: appTextSize == 1
+          ? system
+          : TextScaler.linear(system.scale(14) / 14 * appTextSize),
+    ),
+    child: child,
+  );
+}
+
+/// Undoes [withAppTextSize] for [child]: only the system's size counts.
+Widget withoutAppTextSize(BuildContext context, Widget child) => MediaQuery(
+  data: MediaQuery.of(
+    context,
+  ).copyWith(textScaler: MediaQueryData.fromView(View.of(context)).textScaler),
+  child: child,
+);
+
 void applyAppearance({
   required String theme,
   required String accentLabel,

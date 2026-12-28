@@ -25,8 +25,16 @@ void main() {
         await db.close();
         await dir.delete(recursive: true);
       });
-      // The order they were added in is not the order they were updated in.
-      for (final (title, day) in [('Beta', 5), ('Alpha', null), ('Gamma', 9)]) {
+      // Delta already had its latest release when added to the library.
+      await db.addNovel(NovelInfo('Delta', 'Delta', '', 'delta/1'), [
+        ChapterRef('Chapter 1', 'delta/1', date: DateTime(2026, 1, 10)),
+      ], DateTime(2026, 1, 10));
+      // Gamma was detected after Delta, but published a day earlier.
+      for (final (title, day) in [
+        ('Beta', 5),
+        ('Alpha', null),
+        ('Gamma', 10),
+      ]) {
         String url(int n) => 'https://example.org/$title/$n';
         final id = await db.addNovel(NovelInfo(title, title, '', url(1)), [
           ChapterRef('Chapter 1', url(1)),
@@ -34,9 +42,15 @@ void main() {
         if (day == null) continue;
         await db.appendChapters(
           id,
-          [ChapterRef('Chapter 2', url(2))],
+          [
+            ChapterRef(
+              'Chapter 2',
+              url(2),
+              date: title == 'Gamma' ? DateTime(2026, 1, 9) : null,
+            ),
+          ],
           url(2),
-          DateTime(2026, 1, day),
+          DateTime(2026, 1, day, 18),
         );
       }
       await db.setSetting(
@@ -55,6 +69,7 @@ void main() {
       await tester.pump();
     }
     double top(String title) => tester.getTopLeft(find.text(title)).dy;
+    expect(top('Delta'), lessThan(top('Gamma')));
     expect(top('Gamma'), lessThan(top('Beta')));
     expect(top('Beta'), lessThan(top('Alpha')));
     await tester.pumpWidget(const SizedBox());

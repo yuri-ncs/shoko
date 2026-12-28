@@ -151,6 +151,7 @@ Future<int> checkNovel(
     fresh,
     caughtUp ? info.latestChapterUrl : novel.latestUrl,
     now ?? DateTime.now(),
+    requireLibrary: novel.inLibrary,
   );
 }
 
@@ -232,6 +233,8 @@ Future<int> downloadChapters(
   if (pictures != null || !translatesSource(src, await translateTo(db))) {
     translate = null;
   }
+  Future<bool> removed() async =>
+      novel.inLibrary && !await db.inLibrary(novelId);
   final title = novel.title;
   var done = 0;
   final previous = _downloadTurn, turn = Completer<void>();
@@ -256,26 +259,34 @@ Future<int> downloadChapters(
       if (done > 0) await Future<void>.delayed(gap); // don't hammer the site
       // The phone may have left Wi-Fi since the download started.
       if (!await downloadAllowed(db)) break;
+      // Removed from the library since it started.
+      if (await removed()) break;
       try {
         if (pictures != null) {
           final pages = await pictures.pages(c.url);
+          if (await removed()) break;
           await db.savePages(c.id, pages.length, (i) async {
             final page = pages[i];
-            return pageImages.get(
+            final bytes = await pageImages.get(
               page.image ?? await pictures.pageImage(page.url),
               referer: page.referer,
               cache: false,
             );
+            if (await removed()) throw const _DownloadRemoved();
+            return bytes;
           });
           done++;
           continue;
         }
         final fetched = await src.chapter(c.url);
+        if (await removed()) break;
         final text = fetched.text;
         await db.saveContent(c.id, text, published: fetched.date);
         if (translate != null) {
           try {
-            await db.saveTranslation(c.id, await translate(text));
+            final translated = await translate(text);
+            if (await removed()) break;
+            await db.saveTranslation(c.id, translated);
           } on Exception catch (e) {
             translate = null; // translator down: don't insist on the next ones
             await db.addLog(
@@ -285,6 +296,8 @@ Future<int> downloadChapters(
             );
           }
         }
+      } on _DownloadRemoved {
+        break;
       } on Exception catch (e) {
         await db.addLog(
           logError,
@@ -304,6 +317,7 @@ Future<int> downloadChapters(
     downloadPaused.value = false;
     turn.complete();
   }
+  if (await removed()) return 0;
   if (done > 0) {
     await db.addEvent(
       novelId,
@@ -316,6 +330,10 @@ Future<int> downloadChapters(
     );
   }
   return done;
+}
+
+class _DownloadRemoved implements Exception {
+  const _DownloadRemoved();
 }
 
 class CheckResult {
@@ -401,7 +419,9 @@ Future<CheckResult> checkAll(
       // may have done it meanwhile, and the pointer may have moved.
       final novel = await db.novel(listed.id);
       final checked = novel?.checkedAt;
-      if (novel == null || (checked != null && !checked.isBefore(started))) {
+      if (novel == null ||
+          !novel.inLibrary ||
+          (checked != null && !checked.isBefore(started))) {
         continue;
       }
       final Source src;
@@ -425,7 +445,7 @@ Future<CheckResult> checkAll(
       try {
         final n = await checkNovel(db, novel, source: src);
         streak[src.id] = 0;
-        if (n > 0) {
+        if (n > 0 && await db.inLibrary(novel.id)) {
           added[novel] = n;
           await db.addEvent(
             novel.id,
@@ -470,6 +490,7 @@ Future<CheckResult> checkAll(
     for (final novel in added.keys) {
       if (outOfTime()) break;
       if (dlShelves != null && !dlShelves.contains(novel.shelf)) continue;
+      if (!await db.inLibrary(novel.id)) continue;
       try {
         final got = await downloadChapters(
           db,

@@ -32,8 +32,8 @@ const ptSources = <String, String>{
   'Could not complete the WebDAV operation. Check the connection and try again.':
       'Não foi possível concluir a operação WebDAV. Verifique a conexão e tente novamente.',
   'Upload encrypted backup?': 'Enviar backup criptografado?',
-  'The upload replaces the existing Shoko backup in this folder.':
-      'O envio substitui o backup do Shoko que já está nesta pasta.',
+  'This backup includes imported books and comics and replaces the existing backup in this folder.':
+      'Este backup inclui livros e quadrinhos importados e substitui o backup existente nesta pasta.',
   'Upload': 'Enviar',
   'Encrypted backup uploaded': 'Backup criptografado enviado',
   'Restore encrypted backup?': 'Restaurar backup criptografado?',

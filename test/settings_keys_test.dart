@@ -12,6 +12,7 @@ const _resetOnReset = {
   'ai_model',
   'ai_url',
   'app_accent',
+  'app_text_size',
   'app_theme',
   'auto_advance',
   'auto_delete_read',
